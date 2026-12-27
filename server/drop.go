@@ -40,7 +40,7 @@ type DroppedItem struct {
 
 // DropItem puts an item in the world. It's nil if there's nothing to drop. With motion nil it hops a little, as from a broken block.
 func (w *World) DropItem(pos Vec3, s item.Stack, motion *Vec3) *DroppedItem {
-	if s.Empty() || w.closed || !finite(pos.X, pos.Y, pos.Z) {
+	if s.Empty() || w.closed.Load() || !finite(pos.X, pos.Y, pos.Z) {
 		return nil
 	}
 	m := Vec3{X: rand.Float64()*0.2 - 0.1, Y: 0.2, Z: rand.Float64()*0.2 - 0.1}
@@ -55,8 +55,7 @@ func (w *World) DropItem(pos Vec3, s item.Stack, motion *Vec3) *DroppedItem {
 }
 
 func (w *World) newItem(pos Vec3, s item.Stack, motion Vec3) *DroppedItem {
-	d := &DroppedItem{w: w, id: w.s.nextEntity, stack: s, pos: pos, motion: motion, sentAt: pos, sent: motion, life: itemLife, delay: 10}
-	w.s.nextEntity++
+	d := &DroppedItem{w: w, id: w.s.nextEntity.Add(1), stack: s, pos: pos, motion: motion, sentAt: pos, sent: motion, life: itemLife, delay: 10}
 	return d
 }
 
@@ -257,7 +256,7 @@ func (w *World) tickItems() {
 	if len(w.items) == 0 {
 		return
 	}
-	players := slices.DeleteFunc(w.Players(), func(p *Player) bool { return p.mode == Spectator })
+	players := slices.DeleteFunc(w.here(), func(p *Player) bool { return p.mode == Spectator })
 	for d := range w.items {
 		if !d.removed {
 			d.tick(players)
@@ -289,7 +288,7 @@ func (d *DroppedItem) tick(players []*Player) {
 	if d.delay > 0 {
 		d.delay--
 	}
-	if moved && d.w.s.tick%2 == 0 && d.merge() {
+	if moved && d.w.now%2 == 0 && d.merge() {
 		return
 	}
 	if d.life >= 0 {
@@ -306,7 +305,7 @@ func (d *DroppedItem) tick(players []*Player) {
 		return
 	}
 	for _, p := range players {
-		if v := p.loc.Pos; !p.closed && !p.dead && p.loc.World == d.w && math.Abs(v.X-d.pos.X) < 1.3+itemSize/2 && math.Abs(v.Z-d.pos.Z) < 1.3+itemSize/2 &&
+		if v := p.loc.Pos; !p.closed.Load() && !p.dead && p.loc.World == d.w && math.Abs(v.X-d.pos.X) < 1.3+itemSize/2 && math.Abs(v.Z-d.pos.Z) < 1.3+itemSize/2 &&
 			d.pos.Y < v.Y+2.3 && d.pos.Y+itemSize > v.Y-0.5 {
 			if d.pickUp(p); d.removed {
 				return

@@ -156,6 +156,16 @@ func (w *World) Sound(p world.BlockPos, sound string) {
 	w.s.send(w.watching(p), protocol.LevelSoundEventPacket_NonActorSound(sound, at, false, -1))
 }
 
+// PlaySound plays a sound of the game or a resource pack by its name, such as "random.levelup", for everyone near.
+func (w *World) PlaySound(at Vec3, name string, volume, pitch float64) {
+	w.s.send(w.watching(blockAt(at)), protocol.PlaySoundPacket_Create(name, at.X, at.Y, at.Z, volume, pitch, 0, false, nil, nil, nil, nil))
+}
+
+// Particle shows a particle of the game or a resource pack by its name, such as "minecraft:heart_particle", to everyone near.
+func (w *World) Particle(at Vec3, name string) {
+	w.s.send(w.watching(blockAt(at)), protocol.SpawnParticleEffectPacket_Create(0, -1, at, name, nil))
+}
+
 func (w *World) blockSound(p world.BlockPos, sound string, id block.ID) {
 	at := middle(p)
 	w.s.sendFor(w.watching(p), func(proto int64) []protocol.Packet {
@@ -209,14 +219,14 @@ type laterWork struct {
 
 // later does something in this world after some ticks.
 func (w *World) later(ticks int64, f func()) {
-	w.work = append(w.work, laterWork{w.s.tick + ticks, f})
+	w.work = append(w.work, laterWork{w.now + ticks, f})
 }
 
 func (w *World) runLater() {
 	due := w.work
 	w.work = nil
 	for _, l := range due {
-		if l.at > w.s.tick {
+		if l.at > w.now {
 			w.work = append(w.work, l)
 		} else {
 			l.run()

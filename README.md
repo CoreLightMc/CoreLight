@@ -60,7 +60,7 @@ func init() {
 | `PluginBase::onEnable` | `Plugin.Enable` |
 | `Listener` و `@priority` | `server.On(ctx, server.High, func(e *server.…Event) {…})` |
 | `$event->cancel()` | `e.Cancel()` |
-| `scheduleRepeatingTask`، `scheduleDelayedTask` | `ctx.Every`، `ctx.Later` |
+| `scheduleRepeatingTask`، `scheduleDelayedTask` | برای بازیکن یا دنیا `ctx.EveryFor(p, 20, …)`، `ctx.LaterFor(w, 20, …)`؛ برای کل سرور `ctx.Every`، `ctx.Later` |
 | `AsyncTask` | `server.Async(ctx, کارِ کند, نتیجه)` |
 | `Config` | `ctx.Config("config.yml", پیش‌فرض, &متغیر)` |
 | `$player->getInventory()`، `getArmorInventory()` | `p.Inventory()`، `p.Armor()`، `p.OffHand()`، `p.EnderChest()` |
@@ -76,8 +76,27 @@ func init() {
 | `getHungerManager()`، `getXpManager()` | `p.SetHunger(20)`، `p.SetLevel(5)`، `p.AddXP(30)` |
 | `$world->setBlock()`، `getBlock()` | `w.SetBlock(pos, block.Of("stone"))`، `w.Block(pos)` |
 | `SimpleForm`، `ModalForm`، `CustomForm` | `server.Menu`، `server.Dialog`، `server.CustomForm` |
+| `EntityTeleportEvent` به دنیای دیگر | `server.PlayerChangeWorldEvent` با `e.From` و `e.To` |
+| باس‌بار | `p.SendBossBar(server.BossBar{Text: "…", Full: 0.5, Color: server.BarRed})`، `p.RemoveBossBar()` |
+| مخفی کردن بخش‌های صفحه | `p.HideHUD(server.HUDFood)`، `p.ShowHUD()` |
+| قفل حرکت، دوربین، پرش | `p.LockInput(server.LockWalking, server.LockCamera)`، و بدون ورودی برای باز کردن |
+| مختصات، برگشت بدون صفحه‌ی مرگ | `p.ShowCoordinates(true)`، `p.InstantRespawn(true)` |
+| اسم بالای سر، فقط برای یک بیننده | `p.ViewPlayer(o, server.View{NameTag: "§aدوست"})` |
+| `resetItemCooldown()`، `hasItemCooldown()` | `p.SetCooldown("minecraft:golden_apple", 100)`، `p.Cooldown(…)` |
+| `$world->addParticle()`، `addSound()` | `w.Particle(pos, "minecraft:heart_particle")`، `w.PlaySound(pos, "random.levelup", 1, 1)` |
+| مپی که تغییرش ذخیره نشود | `w.SetReadOnly(true)` یا `read-only-worlds` در `server.yml` |
 
-همه‌ی کدهای پلاگین در یک حلقه‌ی اصلی اجرا می‌شوند، پس قفل لازم نیست. کار کند (دیتابیس، وب) باید در `server.Async` باشد.
+### چند هسته‌ای: کد کجا اجرا می‌شود
+
+هر دنیا حلقه‌ی خودش را دارد و دنیاها هم‌زمان روی هسته‌های مختلف CPU اجرا می‌شوند. خود سرور هم یک حلقه دارد.
+
+- رویداد یک بازیکن، دستورهایش و جواب فرم‌هایش در حلقه‌ی دنیای همان بازیکن اجرا می‌شود. آنجا آن بازیکن، آن دنیا و بازیکن‌های همان دنیا را راحت استفاده کنید.
+- برای بازیکن یا دنیای **دیگر** از `p.Do(func() {…})` یا `w.Do(func() {…})` استفاده کنید. کار کمی بعد در حلقه‌ی درست اجرا می‌شود.
+- `SendMessage`، فرم، تایتل، اسکوربورد و باس‌بار از همه‌جا کار می‌کنند.
+- `ctx.Every`، `ctx.Later`، `Enable` و نتیجه‌ی `server.Async` در حلقه‌ی سرور اجرا می‌شوند. برای کار با بازیکن `ctx.EveryFor` و `ctx.LaterFor` هست که با رفتن بازیکن خودش تمام می‌شود.
+- `p.Teleport` به دنیای دیگر بعد از تمام شدن همان کار انجام می‌شود. برای ادامه در دنیای جدید: `p.TeleportThen(to, func() {…})`.
+- رویدادهای دو دنیا ممکن است هم‌زمان اجرا شوند. پس متغیری که پلاگین بین همه مشترک دارد (مثلاً یک `map`) باید `sync.Mutex` داشته باشد.
+- کار کند (دیتابیس، وب) باید در `server.Async` باشد.
 
 ## برای توسعه‌دهنده
 
@@ -87,6 +106,8 @@ func init() {
 - `tools/bot` با `-items` اینونتوری را هم امتحان می‌کند؛ بات‌ها باید در `ops.txt` باشند.
 - `tools/bot` با `-blocks -stay 22s` در یک دنیای flat بلاک می‌گذارد، می‌شکند و صندوق و در را امتحان می‌کند.
 - `tools/bot` با `-fight -stay 26s` در یک دنیای flat دو بات از هر نسخه را به جان هم می‌اندازد: ضربه، مرگ، برگشت، افتادن، افکت و غذا.
+- `tools/bot` با `-tour home,a,b -copies 10` بات‌ها را هر دو ثانیه به دنیای دیگری می‌فرستد. از پشت پراکسی، `-fight` به `-foe 1.21.50` نیاز دارد.
+- تست‌های `server` هر استفاده‌ی اشتباه از بازیکن یا دنیا در حلقه‌ی دیگر را پیدا می‌کنند.
 - `tools/bot` با ۲۵ نسخه‌ی بازی وارد سرور می‌شود و نقشه، حرکت، چت، دستور و فرم را بررسی می‌کند. نسخه‌ی ۱.۲۰.۶۰ در آن خطا می‌دهد، چون کتابخانه‌ی خودِ بات شماره‌ی نوع‌های دستور را برای این نسخه اشتباه دارد.
 
 </div>

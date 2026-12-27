@@ -10,7 +10,7 @@ import (
 
 // handle deals with a packet from the player.
 func (p *Player) handle(pk protocol.Packet) {
-	if p.closed {
+	if p.closed.Load() {
 		return
 	}
 	if p.s.Conf.Debug && pk.PID() != protocol.PlayerAuthInputPacket_NETWORK_ID {
@@ -39,7 +39,7 @@ func (p *Player) handle(pk protocol.Packet) {
 		p.join()
 		return
 	}
-	if !p.joined {
+	if !p.joined.Load() {
 		return
 	}
 	if p.dead {
@@ -146,10 +146,10 @@ func (p *Player) input(pk *protocol.PlayerAuthInputPacket) {
 		p.swing()
 	}
 	p.onGround = pk.Delta.Y <= 0 && p.loc.World.carries(p.loc.Pos)
-	if p.closed || p.dead {
+	if p.closed.Load() || p.dead {
 		return
 	}
-	if p.move(pk.Position, pk.Yaw, pk.Pitch, pk.HeadYaw); p.closed || p.dead {
+	if p.move(pk.Position, pk.Yaw, pk.Pitch, pk.HeadYaw); p.closed.Load() || p.dead {
 		return
 	}
 	if pk.ItemInteractionData != nil && pk.ItemInteractionData.TransactionData != nil {
@@ -180,7 +180,7 @@ func (p *Player) input(pk *protocol.PlayerAuthInputPacket) {
 			return
 		}
 		for _, a := range *pk.BlockActions {
-			if a != nil && !p.dead && !p.closed {
+			if a != nil && !p.dead && !p.closed.Load() {
 				p.blockAction(a.ActionType, a.BlockPosition, a.Face)
 			}
 		}
@@ -235,11 +235,11 @@ func (p *Player) Chat(message string) {
 
 func (s *Server) chat(p *Player, message string) {
 	to := []CommandSender{s.Console()}
-	for _, o := range s.online {
+	for _, o := range s.onlineNow() {
 		to = append(to, o)
 	}
 	e := Call(s, &PlayerChatEvent{Player: p, Message: message, Recipients: to,
-		Format: func(p *Player, m string) string { return "<" + p.display + "> " + m }})
+		Format: func(p *Player, m string) string { return "<" + p.DisplayName() + "> " + m }})
 	if e.Cancelled() {
 		return
 	}

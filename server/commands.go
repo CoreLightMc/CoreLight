@@ -47,7 +47,7 @@ func (s *Server) registerCommands() {
 
 	add("help", "[page|command]", "Shows the commands", nil, func(by CommandSender, args []string) error {
 		if len(args) == 1 {
-			if c := s.commands.byName[strings.ToLower(args[0])]; c != nil && c.allowed(by) {
+			if c := s.commands.find(args[0]); c != nil && c.allowed(by) {
 				by.SendMessage("§6/" + c.Name + "§f: " + c.Description + "\n§6Usage:§f " + c.Usage)
 				return nil
 			}
@@ -83,7 +83,7 @@ func (s *Server) registerCommands() {
 	}, "pl")
 	add("list", "", "Shows who is online", [][]Param{{}}, func(by CommandSender, _ []string) error {
 		var names []string
-		for _, p := range s.online {
+		for _, p := range s.onlineNow() {
 			names = append(names, p.Name())
 		}
 		by.SendMessage(fmt.Sprintf("Players online (%d/%d): %s", len(names), s.Conf.MaxPlayers, strings.Join(names, ", ")))
@@ -132,12 +132,14 @@ func (s *Server) registerCommands() {
 		if err != nil {
 			return err
 		}
-		r := strings.Join(args[1:], " ")
-		if !p.Kick("Kicked by the staff" + reasonText(r)) {
-			return errors.New("a plugin prevented it")
-		}
-		s.Broadcast("§e" + p.Name() + " was kicked" + reasonText(r))
-		return nil
+		return s.With(by, p, func() error {
+			r := strings.Join(args[1:], " ")
+			if !p.Kick("Kicked by the staff" + reasonText(r)) {
+				return errors.New("a plugin prevented it")
+			}
+			s.Broadcast("§e" + p.Name() + " was kicked" + reasonText(r))
+			return nil
+		})
 	})
 	add("ban", "<player> [reason]", "Bans a player", [][]Param{{target, {Name: "reason", Type: Text, Optional: true}}}, func(by CommandSender, args []string) error {
 		if len(args) == 0 {
@@ -148,28 +150,30 @@ func (s *Server) registerCommands() {
 			name = p.Name()
 			p.Disconnect("You are banned" + reasonText(r))
 		}
-		s.lists.bans = slices.DeleteFunc(s.lists.bans, func(b Ban) bool { return strings.EqualFold(b.Name, name) })
-		s.lists.bans = append(s.lists.bans, Ban{Name: name, Reason: r, By: by.Name(), Date: time.Now()})
 		by.SendMessage(name + " is banned")
-		return s.lists.save()
+		return s.lists.change(func() {
+			s.lists.pardon(name)
+			s.lists.bans = append(s.lists.bans, Ban{Name: name, Reason: r, By: by.Name(), Date: time.Now()})
+		})
 	})
 	add("pardon", "<player>", "Lifts a ban", nil, func(by CommandSender, args []string) error {
 		if len(args) != 1 {
 			return ErrUsage
 		}
-		n := len(s.lists.bans)
-		s.lists.bans = slices.DeleteFunc(s.lists.bans, func(b Ban) bool { return strings.EqualFold(b.Name, args[0]) })
-		if n == len(s.lists.bans) {
+		found := false
+		err := s.lists.change(func() {
+			n := len(s.lists.bans)
+			s.lists.pardon(args[0])
+			found = len(s.lists.bans) < n
+		})
+		if !found {
 			return errors.New("that player isn't banned")
 		}
 		by.SendMessage(args[0] + " isn't banned any more")
-		return s.lists.save()
+		return err
 	}, "unban")
 	add("banlist", "", "Shows the banned players", [][]Param{{}}, func(by CommandSender, _ []string) error {
-		var names []string
-		for _, b := range s.lists.bans {
-			names = append(names, b.Name)
-		}
+		_, names := s.lists.names()
 		by.SendMessage(fmt.Sprintf("Banned players (%d): %s", len(names), strings.Join(names, ", ")))
 		return nil
 	})
@@ -181,38 +185,40 @@ func (s *Server) registerCommands() {
 			}
 			switch a := strings.ToLower(args[0]); {
 			case a == "on" || a == "off":
-				s.Conf.Whitelist = a == "on"
+				s.whitelist.Store(a == "on")
 				by.SendMessage("The white list is " + a + " until the server restarts (see server.properties)")
 			case a == "list":
-				by.SendMessage(fmt.Sprintf("White list (%d): %s", len(s.lists.white), strings.Join(s.lists.white, ", ")))
+				names, _ := s.lists.names()
+				by.SendMessage(fmt.Sprintf("White list (%d): %s", len(names), strings.Join(names, ", ")))
 			case (a == "add" || a == "remove") && len(args) == 2:
-				s.lists.white = toggleName(s.lists.white, args[1], a == "add")
-				by.SendMessage("The white list has " + strconv.Itoa(len(s.lists.white)) + " players now")
-				return s.lists.save()
+				err := s.lists.change(func() { s.lists.white = toggleName(s.lists.white, args[1], a == "add") })
+				names, _ := s.lists.names()
+				by.SendMessage("The white list has " + strconv.Itoa(len(names)) + " players now")
+				return err
 			default:
 				return ErrUsage
 			}
 			return nil
 		})
 	add("stop", "", "Stops the server", [][]Param{{}}, func(by CommandSender, _ []string) error {
-		s.stopping = true
+		s.stopping.Store(true)
 		return nil
 	})
 	add("save-all", "", "Saves worlds and players", [][]Param{{}}, func(by CommandSender, _ []string) error {
 		s.SaveAll()
-		by.SendMessage("Saved")
+		by.SendMessage("Saving everything")
 		return nil
 	})
 	add("status", "", "Shows how the server does", [][]Param{{}}, func(by CommandSender, _ []string) error {
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)
 		tps, load := s.TPS()
-		chunks := 0
-		for _, w := range s.worlds {
-			chunks += len(w.chunks)
+		lines := []string{fmt.Sprintf("§6Uptime:§f %s\n§6TPS:§f %.1f (%.1f%% busy)\n§6Memory:§f %d MB\n§6Players:§f %d", time.Since(s.started).Round(time.Second), tps, load*100, m.Sys>>20, len(s.onlineNow()))}
+		for _, w := range s.Worlds() {
+			tps, load := w.TPS()
+			lines = append(lines, fmt.Sprintf("§6World %s:§f %.1f TPS (%.1f%% busy), %d players, %d chunks", w.Name(), tps, load*100, len(w.Players()), w.chunkCount.Load()))
 		}
-		by.SendMessage(fmt.Sprintf("§6Uptime:§f %s\n§6TPS:§f %.1f (%.1f%% busy)\n§6Memory:§f %d MB\n§6Players:§f %d\n§6Worlds:§f %d with %d chunks",
-			time.Since(s.started).Round(time.Second), tps, load*100, m.Sys>>20, len(s.online), len(s.worlds), chunks))
+		by.SendMessage(strings.Join(lines, "\n"))
 		return nil
 	}, "tps")
 	modes := []string{"survival", "creative", "adventure", "spectator"}
@@ -229,11 +235,13 @@ func (s *Server) registerCommands() {
 			if err != nil {
 				return err
 			}
-			if !p.SetGameMode(m) {
-				return errors.New("a plugin prevented it")
-			}
-			by.SendMessage(p.Name() + " is in " + strings.ToLower(m.String()) + " mode now")
-			return nil
+			return s.With(by, p, func() error {
+				if !p.SetGameMode(m) {
+					return errors.New("a plugin prevented it")
+				}
+				by.SendMessage(p.Name() + " is in " + strings.ToLower(m.String()) + " mode now")
+				return nil
+			})
 		}, "gm")
 	add("give", "<player> <item> [count]", "Gives an item to a player", [][]Param{{{Name: "player", Type: Target}, {Name: "item", Type: Word}, {Name: "count", Type: Integer, Optional: true}}},
 		func(by CommandSender, args []string) error {
@@ -244,25 +252,27 @@ func (s *Server) registerCommands() {
 			if err != nil {
 				return err
 			}
-			s, err := item.Parse(args[1], 1)
+			it, err := item.Parse(args[1], 1)
 			if err != nil {
 				return err
 			}
-			s.Count = s.MaxCount()
+			it.Count = it.MaxCount()
 			if len(args) == 3 {
-				if s.Count, err = strconv.Atoi(args[2]); err != nil || s.Count < 1 || s.Count > 32767 {
+				if it.Count, err = strconv.Atoi(args[2]); err != nil || it.Count < 1 || it.Count > 32767 {
 					return errors.New("the count must be from 1 to 32767")
 				}
 			}
-			n := s.Count
-			for _, s := range p.inv.Add(s) {
-				n -= s.Count
-			}
-			if n == 0 {
-				return errors.New("the inventory of " + p.Name() + " is full")
-			}
-			by.SendMessage(fmt.Sprintf("Gave %d x %s to %s", n, s.Name, p.Name()))
-			return nil
+			return s.With(by, p, func() error {
+				n := it.Count
+				for _, s := range p.inv.Add(it) {
+					n -= s.Count
+				}
+				if n == 0 {
+					return errors.New("the inventory of " + p.Name() + " is full")
+				}
+				by.SendMessage(fmt.Sprintf("Gave %d x %s to %s", n, it.Name, p.Name()))
+				return nil
+			})
 		})
 	add("clear", "[player] [item] [count]", "Takes items away", [][]Param{{{Name: "player", Type: Target, Optional: true}, {Name: "item", Type: Word, Optional: true},
 		{Name: "count", Type: Integer, Optional: true}}},
@@ -286,19 +296,21 @@ func (s *Server) registerCommands() {
 					return errors.New("the count must be a number above 0")
 				}
 			}
-			n := 0
-			for _, inv := range []*Inventory{p.inv, p.cursor, p.armor, p.offHand, p.grid} {
-				for i, s := range inv.Items() {
-					if s.Empty() || want.Name != "" && !matches(s, want) || left == 0 {
-						continue
+			return s.With(by, p, func() error {
+				n := 0
+				for _, inv := range []*Inventory{p.inv, p.cursor, p.armor, p.offHand, p.grid} {
+					for i, s := range inv.Items() {
+						if s.Empty() || want.Name != "" && !matches(s, want) || left == 0 {
+							continue
+						}
+						take := min(s.Count, left)
+						inv.SetItem(i, s.WithCount(s.Count-take))
+						n, left = n+take, left-take
 					}
-					take := min(s.Count, left)
-					inv.SetItem(i, s.WithCount(s.Count-take))
-					n, left = n+take, left-take
 				}
-			}
-			by.SendMessage(fmt.Sprintf("Took %d items from %s", n, p.Name()))
-			return nil
+				by.SendMessage(fmt.Sprintf("Took %d items from %s", n, p.Name()))
+				return nil
+			})
 		})
 	add("tp", "[player] <player | x y z>", "Teleports", [][]Param{{{Name: "to", Type: Target}}, {{Name: "position", Type: Position}},
 		{{Name: "who", Type: Target}, {Name: "to", Type: Target}}, {{Name: "who", Type: Target}, {Name: "position", Type: Position}}},
@@ -315,27 +327,40 @@ func (s *Server) registerCommands() {
 			if !ok {
 				return ErrUsage
 			}
-			to := p.loc
+			teleport := func(to Location) error {
+				if !p.Teleport(to) {
+					return errors.New("a plugin prevented it")
+				}
+				by.SendMessage(fmt.Sprintf("Teleported %s to %.1f %.1f %.1f", p.Name(), to.Pos.X, to.Pos.Y, to.Pos.Z))
+				return nil
+			}
 			switch len(args) {
 			case 1:
 				o, err := online(args)
 				if err != nil {
 					return err
 				}
-				to = o.loc
+				return s.With(by, o, func() error { // first find out where that player is, then move the other one
+					to := o.loc
+					return s.With(o, p, func() error {
+						if err := teleport(to); err != nil {
+							by.SendMessage("§cA plugin prevented it.")
+						}
+						return nil
+					})
+				})
 			case 3:
-				var err error
-				if to.Pos, err = parsePosition(args, p.loc.Pos); err != nil {
-					return err
-				}
+				return s.With(by, p, func() error {
+					to := p.loc
+					var err error
+					if to.Pos, err = parsePosition(args, p.loc.Pos); err != nil {
+						return err
+					}
+					return teleport(to)
+				})
 			default:
 				return ErrUsage
 			}
-			if !p.Teleport(to) {
-				return errors.New("a plugin prevented it")
-			}
-			by.SendMessage(fmt.Sprintf("Teleported %s to %.1f %.1f %.1f", p.Name(), to.Pos.X, to.Pos.Y, to.Pos.Z))
-			return nil
 		}, "teleport")
 	add("world", "<list | tp <world> | load <world> | unload <world> | create <world> [flat|void]>", "Controls the worlds",
 		[][]Param{{{Name: "list", Options: []string{"list"}}}, {{Name: "action", Options: []string{"tp", "load", "unload"}}, {Name: "world", Type: Word}},
@@ -344,7 +369,11 @@ func (s *Server) registerCommands() {
 			if len(args) == 0 || args[0] == "list" {
 				var names []string
 				for _, w := range s.Worlds() {
-					names = append(names, fmt.Sprintf("%s (%d players)", w.Name(), len(w.Players())))
+					note := ""
+					if w.ReadOnly() {
+						note = ", read-only"
+					}
+					names = append(names, fmt.Sprintf("%s (%d players%s)", w.Name(), len(w.Players()), note))
 				}
 				by.SendMessage("Worlds: " + strings.Join(names, ", "))
 				return nil
@@ -363,7 +392,7 @@ func (s *Server) registerCommands() {
 				if err != nil {
 					return fmt.Errorf("world %s couldn't be loaded", name)
 				}
-				p.Teleport(w.SafeSpawn())
+				p.Teleport(w.SpawnLocation())
 			case "load":
 				if _, err := s.LoadWorld(name); err != nil {
 					return err
@@ -374,10 +403,13 @@ func (s *Server) registerCommands() {
 				if w == nil {
 					return errors.New("that world isn't loaded")
 				}
-				if err := s.UnloadWorld(w); err != nil {
-					return err
-				}
-				by.SendMessage("World " + name + " is unloaded")
+				return s.UnloadWorld(w, func(err error) {
+					if err != nil {
+						by.SendMessage("§cWorld " + name + " couldn't be saved.")
+						return
+					}
+					by.SendMessage("World " + name + " is unloaded")
+				})
 			case "create":
 				kind := "flat"
 				if len(args) > 2 {
@@ -420,30 +452,38 @@ func (s *Server) registerCommands() {
 			if len(args) == 0 {
 				return ErrUsage
 			}
-			for _, w := range worlds {
-				switch args[0] {
-				case "stop", "start":
-					w.TimeStopped = args[0] == "stop"
-				case "query":
-				case "set", "add":
-					if len(args) != 2 {
-						return ErrUsage
-					}
-					t, ok := map[string]int64{"day": 1000, "noon": 6000, "night": 13000, "midnight": 18000}[args[1]]
-					if !ok {
-						var err error
-						if t, err = strconv.ParseInt(args[1], 10, 32); err != nil {
-							return ErrUsage
-						}
-					}
-					if args[0] == "add" {
-						t += w.time
-					}
-					w.SetTime(t)
-				default:
+			var change func(w *World)
+			switch args[0] {
+			case "stop", "start":
+				change = func(w *World) { w.TimeStopped = args[0] == "stop" }
+			case "query":
+				change = func(*World) {}
+			case "set", "add":
+				if len(args) != 2 {
 					return ErrUsage
 				}
-				by.SendMessage(fmt.Sprintf("Time in %s: %d", w.Name(), w.time))
+				t, ok := map[string]int64{"day": 1000, "noon": 6000, "night": 13000, "midnight": 18000}[args[1]]
+				if !ok {
+					var err error
+					if t, err = strconv.ParseInt(args[1], 10, 32); err != nil {
+						return ErrUsage
+					}
+				}
+				change = func(w *World) {
+					if args[0] == "add" {
+						w.SetTime(w.time + t)
+					} else {
+						w.SetTime(t)
+					}
+				}
+			default:
+				return ErrUsage
+			}
+			for _, w := range worlds {
+				w.Do(func() {
+					change(w)
+					by.SendMessage(fmt.Sprintf("Time in %s: %d", w.Name(), w.time))
+				})
 			}
 			return nil
 		})
@@ -455,8 +495,8 @@ func (s *Server) registerCommands() {
 		if err != nil || d < 0 || d > 3 {
 			return ErrUsage
 		}
-		for _, w := range s.worlds {
-			w.SetDifficulty(d)
+		for _, w := range s.Worlds() {
+			w.Do(func() { w.SetDifficulty(d) })
 		}
 		by.SendMessage(fmt.Sprintf("The difficulty is %d now", d))
 		return nil
@@ -505,11 +545,13 @@ func (s *Server) registerLifeCommands(add func(name, params, description string,
 		if err != nil {
 			return err
 		}
-		if !p.Kill() {
-			return errors.New(p.Name() + " can't be killed now")
-		}
-		by.SendMessage("Killed " + p.Name())
-		return nil
+		return s.With(by, p, func() error {
+			if !p.Kill() {
+				return errors.New(p.Name() + " can't be killed now")
+			}
+			by.SendMessage("Killed " + p.Name())
+			return nil
+		})
 	}, "suicide")
 	add("effect", "<player> <effect|clear> [seconds] [amplifier] [hideParticles]", "Gives or ends effects", [][]Param{
 		{target, {Name: "effect", Options: effect.Names()}, {Name: "seconds", Type: Integer, Optional: true}, {Name: "amplifier", Type: Integer, Optional: true},
@@ -523,9 +565,11 @@ func (s *Server) registerLifeCommands(add func(name, params, description string,
 				return err
 			}
 			if strings.EqualFold(args[1], "clear") {
-				p.ClearEffects()
-				by.SendMessage(p.Name() + " has no effects any more")
-				return nil
+				return s.With(by, p, func() error {
+					p.ClearEffects()
+					by.SendMessage(p.Name() + " has no effects any more")
+					return nil
+				})
 			}
 			t, ok := effect.Parse(args[1])
 			if !ok {
@@ -547,18 +591,20 @@ func (s *Server) registerLifeCommands(add func(name, params, description string,
 				}
 			}
 			e.Hidden = len(args) > 4 && strings.EqualFold(args[4], "true")
-			if e.Duration == 0 {
-				if !p.RemoveEffect(t) {
-					return errors.New(p.Name() + " doesn't have that effect")
+			return s.With(by, p, func() error {
+				if e.Duration == 0 {
+					if !p.RemoveEffect(t) {
+						return errors.New(p.Name() + " doesn't have that effect")
+					}
+					by.SendMessage(fmt.Sprintf("Ended %s of %s", t, p.Name()))
+					return nil
 				}
-				by.SendMessage(fmt.Sprintf("Ended %s of %s", t, p.Name()))
+				if !p.AddEffect(e) {
+					return errors.New(p.Name() + " has a stronger effect of that kind, or a plugin prevented it")
+				}
+				by.SendMessage(fmt.Sprintf("Gave %s %d to %s", t, e.Level(), p.Name()))
 				return nil
-			}
-			if !p.AddEffect(e) {
-				return errors.New(p.Name() + " has a stronger effect of that kind, or a plugin prevented it")
-			}
-			by.SendMessage(fmt.Sprintf("Gave %s %d to %s", t, e.Level(), p.Name()))
-			return nil
+			})
 		})
 	add("xp", "<amount[L]> [player]", "Gives or takes experience", [][]Param{{{Name: "amount", Type: Word}, {Name: "player", Type: Target, Optional: true}}},
 		func(by CommandSender, args []string) error {
@@ -574,15 +620,17 @@ func (s *Server) registerLifeCommands(add func(name, params, description string,
 			if err != nil {
 				return err
 			}
-			if levels {
-				if !p.SetLevel(p.level + n) {
+			return s.With(by, p, func() error {
+				if levels {
+					if !p.SetLevel(p.level + n) {
+						return errors.New("a plugin prevented it")
+					}
+				} else if !p.AddXP(n) {
 					return errors.New("a plugin prevented it")
 				}
-			} else if !p.AddXP(n) {
-				return errors.New("a plugin prevented it")
-			}
-			by.SendMessage(fmt.Sprintf("%s has level %d now", p.Name(), p.level))
-			return nil
+				by.SendMessage(fmt.Sprintf("%s has level %d now", p.Name(), p.level))
+				return nil
+			})
 		}, "experience")
 	names := item.EnchantmentNames()
 	slices.Sort(names)
@@ -605,13 +653,15 @@ func (s *Server) registerLifeCommands(add func(name, params, description string,
 					return err
 				}
 			}
-			held := p.HeldItem()
-			if held.Empty() {
-				return errors.New(p.Name() + " holds nothing")
-			}
-			p.SetHeldItem(held.WithEnchantment(id, level))
-			by.SendMessage("Enchanted the item of " + p.Name())
-			return nil
+			return s.With(by, p, func() error {
+				held := p.HeldItem()
+				if held.Empty() {
+					return errors.New(p.Name() + " holds nothing")
+				}
+				p.SetHeldItem(held.WithEnchantment(id, level))
+				by.SendMessage("Enchanted the item of " + p.Name())
+				return nil
+			})
 		})
 }
 

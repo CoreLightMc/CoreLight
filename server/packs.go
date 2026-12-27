@@ -267,7 +267,7 @@ func (d *packDownload) request(p *Player, pk *protocol.ResourcePackChunkRequestP
 }
 
 func (d *packDownload) next(p *Player) {
-	if d.busy || len(d.queue) == 0 || p.closed {
+	if d.busy || len(d.queue) == 0 || p.closed.Load() {
 		return
 	}
 	d.busy = true
@@ -281,5 +281,5 @@ func (d *packDownload) next(p *Player) {
 		p.Disconnect("Error downloading resource packs")
 		return
 	}
-	p.conn.SendBatch(b, func() { p.s.Do(func() { d.busy = false; d.next(p) }) })
+	p.conn.SendBatch(b, func() { p.Do(func() { d.busy = false; d.next(p) }) })
 }

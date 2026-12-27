@@ -286,6 +286,10 @@ func (p *Player) useHeld() {
 		return
 	}
 	s := p.HeldItem()
+	if p.Cooldown(s.Name) > 0 {
+		p.view.sendAll = true
+		return
+	}
 	if Call(p.s, &PlayerItemUseEvent{Player: p, Item: s}).Cancelled() {
 		return
 	}

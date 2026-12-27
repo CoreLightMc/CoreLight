@@ -68,7 +68,7 @@ func (p *Player) clickBlock(d *protocol.UseItemTransactionData) {
 		p.showAround(pos, face)
 		return
 	}
-	if id = w.Block(pos); p.closed || p.loc.World != w || id == block.Air() {
+	if id = w.Block(pos); p.closed.Load() || p.loc.World != w || id == block.Air() {
 		return
 	}
 	if (!p.sneaking || p.HeldItem().Empty()) && p.useBlock(pos, id) {
@@ -129,7 +129,7 @@ func (p *Player) place(clicked world.BlockPos, face block.Face, hit Vec3) bool {
 		}
 	}
 	e := Call(p.s, &BlockPlaceEvent{Player: p, World: w, Pos: at, Block: changes[0].Block, Item: held, Against: clicked})
-	if e.Cancelled() || p.closed || p.loc.World != w || !p.HeldItem().Equal(held) {
+	if e.Cancelled() || p.closed.Load() || p.loc.World != w || !p.HeldItem().Equal(held) {
 		return false
 	}
 	if len(changes) == 1 {
@@ -169,8 +169,8 @@ func (w *World) occupied(pos world.BlockPos, id block.ID) bool {
 	}
 	x, y, z := float64(pos.X), float64(pos.Y), float64(pos.Z)
 	const slack = 0.01
-	for _, p := range w.Players() {
-		if p.mode == Spectator || !p.joined || p.dead {
+	for _, p := range w.here() {
+		if p.mode == Spectator || !p.joined.Load() || p.dead {
 			continue
 		}
 		v, h := p.loc.Pos, 1.8

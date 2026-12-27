@@ -107,7 +107,7 @@ const (
 // ---- what a player can take
 
 // gone tells whether the player is dead and the body has disappeared.
-func (p *Player) gone() bool { return p.dead && p.s.tick >= p.deadAt+20 }
+func (p *Player) gone() bool { return p.dead && p.now >= p.deadAt+20 }
 
 // Alive tells whether the player isn't dead. A dead player waits on the death screen.
 func (p *Player) Alive() bool { return !p.dead }
@@ -179,7 +179,8 @@ func (p *Player) hitBy(attacker *Player, amount float64, cause Cause) *PlayerDam
 func (p *Player) Kill() bool { return p.Damage(p.maxHealth+p.absorption+1000, BySuicide) }
 
 func (p *Player) hurt(e *PlayerDamageEvent) bool {
-	if p.dead || !p.joined || p.closed || math.IsNaN(e.Base) {
+	p.mine()
+	if p.dead || !p.joined.Load() || p.closed.Load() || math.IsNaN(e.Base) {
 		return false
 	}
 	if e.Cause != BySuicide {
@@ -190,7 +191,7 @@ func (p *Player) hurt(e *PlayerDamageEvent) bool {
 		p.protect(e)
 	}
 	attacker := e.Attacker
-	if Call(p.s, e).Cancelled() || p.dead || p.closed || attacker != nil && attacker.closed {
+	if Call(p.s, e).Cancelled() || p.dead || p.closed.Load() || attacker != nil && attacker.closed.Load() {
 		return false
 	}
 	final := e.Final()
@@ -452,7 +453,7 @@ func (p *Player) Attack(target *Player) bool {
 // ---- death
 
 func (p *Player) die() {
-	p.dead, p.deadAt, p.health = true, p.s.tick, 0
+	p.dead, p.deadAt, p.health = true, p.now, 0
 	p.stopBreaking()
 	p.stopUsing()
 	p.view.close()
@@ -491,10 +492,10 @@ func (p *Player) die() {
 	}
 	p.s.send(append(p.Viewers(), p), protocol.ActorEventPacket_Create(p.id, protocol.ActorEvent_DEATH_ANIMATION, 0, nil))
 	p.sendAttributes()
-	if p.closed {
+	if p.closed.Load() {
 		return
 	}
-	p.Send(protocol.RespawnPacket_Create(offset(p.spawnPoint().Pos), protocol.RespawnPacket_SEARCHING_FOR_SPAWN, p.id),
+	p.Send(protocol.RespawnPacket_Create(offset(p.spawnPos()), protocol.RespawnPacket_SEARCHING_FOR_SPAWN, p.id),
 		protocol.DeathInfoPacket_Create(e.ScreenMessage, nil))
 }
 
@@ -504,7 +505,7 @@ func (p *Player) deathMessage() string {
 	if d != nil {
 		if d.Attacker != nil && (d.Cause == ByAttack || d.Cause == ByProjectile || d.Cause == ByExplosion) {
 			how := map[Cause]string{ByAttack: "was slain by ", ByProjectile: "was shot by ", ByExplosion: "was blown up by "}[d.Cause]
-			return p.display + " " + how + d.Attacker.display
+			return p.DisplayName() + " " + how + d.Attacker.DisplayName()
 		}
 		switch d.Cause {
 		case ByVoid:
@@ -535,14 +536,26 @@ func (p *Player) deathMessage() string {
 			text = "was squashed by a falling block"
 		}
 	}
-	return p.display + " " + text
+	return p.DisplayName() + " " + text
 }
 
 func (p *Player) spawnPoint() Location {
-	if p.respawnAt != nil && p.respawnAt.World != nil && !p.respawnAt.World.closed {
+	if p.respawnAt != nil && p.respawnAt.World != nil && !p.respawnAt.World.closed.Load() {
 		return *p.respawnAt
 	}
-	return p.s.defaultWorld.SafeSpawn()
+	return p.s.defaultWorld.SpawnLocation()
+}
+
+// spawnPos is where the client may already show the spawn. If that's in another world, it's here.
+func (p *Player) spawnPos() Vec3 {
+	switch l := p.spawnPoint(); {
+	case l.World != p.loc.World:
+		return p.loc.Pos
+	case l.spawn:
+		return l.World.SafeSpawn().Pos
+	default:
+		return l.Pos
+	}
 }
 
 // SetSpawn changes where the player comes back after death. With nil it's the spawn of the first world.
@@ -550,11 +563,11 @@ func (p *Player) SetSpawn(l *Location) { p.respawnAt = l }
 
 // Respawn brings a dead player back.
 func (p *Player) Respawn() {
-	if !p.dead || p.closed {
+	if !p.dead || p.closed.Load() {
 		return
 	}
 	e := Call(p.s, &PlayerRespawnEvent{Player: p, To: p.spawnPoint()})
-	if p.closed || !p.dead {
+	if p.closed.Load() || !p.dead {
 		return
 	}
 	for _, o := range p.Viewers() { // they see a body, if anything
@@ -569,7 +582,7 @@ func (p *Player) Respawn() {
 	p.absorption, p.food, p.saturation, p.exhaustion, p.foodTicks = 0, 20, 20, 0, 0
 	p.health = p.maxHealth
 	if !p.teleport(e.To, true) {
-		p.teleport(p.s.defaultWorld.SafeSpawn(), true)
+		p.teleport(p.s.defaultWorld.SpawnLocation(), true)
 	}
 	p.sendAttributes()
 	p.sendMetadata()
@@ -588,7 +601,7 @@ func (p *Player) handleDead(pk protocol.Packet) {
 		}
 	case *protocol.RespawnPacket:
 		if pk.RespawnState == protocol.RespawnPacket_CLIENT_READY_TO_SPAWN {
-			p.Send(protocol.RespawnPacket_Create(offset(p.spawnPoint().Pos), protocol.RespawnPacket_READY_TO_SPAWN, p.id))
+			p.Send(protocol.RespawnPacket_Create(offset(p.spawnPos()), protocol.RespawnPacket_READY_TO_SPAWN, p.id))
 		}
 	case *protocol.ContainerClosePacket:
 		p.view.clientClosed(pk.WindowId)
@@ -737,7 +750,7 @@ func (p *Player) touchBlocks() {
 					wet = true
 				}
 				p.touch(id)
-				if p.dead || p.closed || p.loc.World != w {
+				if p.dead || p.closed.Load() || p.loc.World != w {
 					return
 				}
 			}
@@ -817,6 +830,8 @@ func (p *Player) Extinguish() {
 // ---- every tick
 
 func (p *Player) live() {
+	p.mine()
+	p.now++
 	defer p.flushState()
 	if p.dead {
 		if p.gone() {
@@ -836,7 +851,7 @@ func (p *Player) live() {
 	}
 	steps := []func(){p.touchBlocks, p.burn, p.tickEffects, p.suffocate, p.breathe, p.tickHunger, p.tickUsing}
 	for _, f := range steps {
-		if p.dead || p.closed {
+		if p.dead || p.closed.Load() {
 			return
 		}
 		f()
@@ -885,7 +900,7 @@ func (p *Player) breathe() {
 			p.Damage(2, ByDrowning)
 		}
 	}
-	if p.air != before && (p.air == fullAir || before == fullAir || p.s.tick%5 == 0) {
+	if p.air != before && (p.air == fullAir || before == fullAir || p.now%5 == 0) {
 		p.dirtyMetadata = true
 	}
 }

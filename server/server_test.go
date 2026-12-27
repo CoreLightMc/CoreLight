@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -9,13 +10,28 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"apex/block"
 	"apex/network"
+	"apex/protocol"
 	"apex/world"
 )
+
+// The tests also find out whether something is used in the wrong loop.
+func TestMain(m *testing.M) {
+	checkLoops.Store(true)
+	var once sync.Once
+	strayed = func(s string) { once.Do(func() { fmt.Println(s) }) } // the first is enough to find it
+	code := m.Run()
+	if n := strays.Load(); n > 0 {
+		fmt.Println(n, "times something was used in the wrong loop")
+		code = 1
+	}
+	os.Exit(code)
+}
 
 func start(t *testing.T, dir string, plugins ...Plugin) *Server {
 	t.Helper()
@@ -39,7 +55,8 @@ func stop(t *testing.T, s *Server) {
 }
 
 func fake(s *Server, name string) *Player {
-	p := &Player{s: s, login: &network.Login{Name: name}, attachments: map[string]bool{}, stage: stagePacks}
+	p := &Player{s: s, login: &network.Login{Name: name}, attachments: map[string]bool{}, stage: stagePacks, conn: network.Nobody(protocol.CURRENT_PROTOCOL), hasLeft: make(chan struct{})}
+	p.SetDisplayName(name)
 	return p
 }
 
@@ -49,7 +66,7 @@ func TestWorldSurvivesRestart(t *testing.T) {
 	stone := block.Of("minecraft:stone")
 	spots := []world.BlockPos{{X: 5, Y: 10, Z: -7}, {X: -200, Y: -60, Z: 300}, {X: 0, Y: 319, Z: 0}}
 	s := start(t, dir)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := s.DefaultWorld()
 		if b := w.Block(world.BlockPos{X: 100, Y: 3, Z: 100}); b.Name() != "minecraft:grass_block" {
 			t.Errorf("the flat world has %s at the top", b)
@@ -67,7 +84,7 @@ func TestWorldSurvivesRestart(t *testing.T) {
 	stop(t, s)
 	s = start(t, dir)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := s.DefaultWorld()
 		for _, p := range spots {
 			if w.Block(p) != stone {
@@ -156,7 +173,7 @@ func TestCommandsAndPermissions(t *testing.T) {
 	}
 	s := start(t, t.TempDir())
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		p := fake(s, "Steve")
 		check := func(name string, want bool) {
 			t.Helper()
@@ -176,7 +193,7 @@ func TestCommandsAndPermissions(t *testing.T) {
 		s.SetOp("steve", false)
 		check("pocketmine.command.stop", false)
 		for _, line := range []string{"stop", "op Steve", "ban x", "STOP"} {
-			c := s.commands.byName[strings.ToLower(SplitArgs(line)[0])]
+			c := s.commands.find(SplitArgs(line)[0])
 			if c.allowed(p) {
 				t.Errorf("anyone may use /%s", line)
 			}
@@ -219,7 +236,7 @@ func TestPlayerDataAndLists(t *testing.T) {
 	}
 	s := start(t, dir)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		d, err := loadPlayerData(dir, "Steve")
 		if err != nil || !d.new {
 			t.Fatal(err)
@@ -240,9 +257,10 @@ func TestPlayerDataAndLists(t *testing.T) {
 		}
 		s.Execute(s.Console(), "ban Griefer too much noise")
 		s.Execute(s.Console(), "whitelist add Steve")
-		l, err := loadLists(dir)
+		var l lists
+		err = l.load(dir)
 		if b, ok := l.banned("GRIEFER"); err != nil || !ok || b.Reason != "too much noise" || !l.whitelisted("steve") {
-			t.Errorf("lists: %+v %v", l, err)
+			t.Errorf("lists: %v %v %v", l.white, l.bans, err)
 		}
 	})
 }

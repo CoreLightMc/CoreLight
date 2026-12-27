@@ -40,10 +40,8 @@ func enable(ctx *server.Context) error {
 			p.SendMessage(fill(c.Message, p))
 		}
 		if c.Title != "" {
-			ctx.Later(20, func() { // the loading screen needs a moment to go away
-				if p.Online() {
-					p.SendTitle(fill(c.Title, p), "", 10, 40, 10)
-				}
+			ctx.LaterFor(p, 20, func() { // the loading screen needs a moment to go away
+				p.SendTitle(fill(c.Title, p), "", 10, 40, 10)
 			})
 		}
 	})

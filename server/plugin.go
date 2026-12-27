@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"gopkg.in/yaml.v3"
 )
@@ -17,7 +18,7 @@ type Plugin struct {
 	Version string
 	// Depend are the names of plugins that must be enabled before this one.
 	Depend []string
-	// Enable starts the plugin. If it returns an error, the plugin stays off.
+	// Enable starts the plugin, in the server's loop. If it returns an error, the plugin stays off.
 	Enable func(*Context) error
 	// Disable is called when the server stops. It may be nil.
 	Disable func(*Context)
@@ -34,7 +35,7 @@ type Context struct {
 	Plugin Plugin
 	Log    *slog.Logger
 
-	enabled bool
+	enabled atomic.Bool
 }
 
 func (c *Context) protect(what string, f func()) {
@@ -74,6 +75,8 @@ func (c *Context) SaveConfig(name string, v any) error {
 
 // Plugins returns the enabled plugins.
 func (s *Server) Plugins() []Plugin {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	var out []Plugin
 	for _, c := range s.plugins {
 		out = append(out, c.Plugin)
@@ -111,7 +114,8 @@ func (s *Server) enablePlugins() {
 }
 
 func (s *Server) enable(p Plugin) bool {
-	c := &Context{Server: s, Plugin: p, Log: s.Log.With("plugin", p.Name), enabled: true}
+	c := &Context{Server: s, Plugin: p, Log: s.Log.With("plugin", p.Name)}
+	c.enabled.Store(true)
 	err := fmt.Errorf("it crashed")
 	c.protect("start", func() { err = p.Enable(c) })
 	if err != nil {
@@ -119,13 +123,15 @@ func (s *Server) enable(p Plugin) bool {
 		c.remove()
 		return false
 	}
+	s.mu.Lock()
 	s.plugins = append(s.plugins, c)
+	s.mu.Unlock()
 	c.Log.Info("plugin enabled", "version", p.Version)
 	return true
 }
 
 func (c *Context) disable() {
-	if !c.enabled {
+	if !c.enabled.Load() {
 		return
 	}
 	if c.Plugin.Disable != nil {
@@ -135,12 +141,14 @@ func (c *Context) disable() {
 }
 
 func (c *Context) remove() {
-	c.enabled = false
+	c.enabled.Store(false)
 	c.Server.events.removePlugin(c)
 	c.Server.commands.removePlugin(c)
+	c.Server.mu.Lock()
+	defer c.Server.mu.Unlock()
 	for _, t := range c.Server.tasks {
 		if t.ctx == c {
-			t.done = true
+			t.done.Store(true)
 		}
 	}
 }

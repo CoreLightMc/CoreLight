@@ -217,17 +217,22 @@ func (c *CustomForm) answer(p *Player, data []byte) bool {
 
 // SendForm shows a form.
 func (p *Player) SendForm(f Form) {
+	p.ui.Lock()
 	p.formID++
-	p.forms[p.formID] = f
-	p.Send(protocol.ModalFormRequestPacket_Create(p.formID, toJSON(f.json())))
+	id := p.formID
+	p.forms[id] = f
+	p.ui.Unlock()
+	p.Send(protocol.ModalFormRequestPacket_Create(id, toJSON(f.json())))
 }
 
 func (p *Player) formResponse(pk *protocol.ModalFormResponsePacket) {
+	p.ui.Lock()
 	f, ok := p.forms[pk.FormId]
+	delete(p.forms, pk.FormId)
+	p.ui.Unlock()
 	if !ok {
 		return
 	}
-	delete(p.forms, pk.FormId)
 	data := []byte("null")
 	if pk.FormData != nil && len(*pk.FormData) < 1<<20 {
 		data = []byte(*pk.FormData)

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -39,6 +40,7 @@ type Config struct {
 	XboxAuth          bool
 
 	Worlds               []string `yaml:"worlds"`
+	ReadOnlyWorlds       []string `yaml:"read-only-worlds"`
 	Proxies              []string `yaml:"proxies"`
 	Encryption           bool     `yaml:"encryption"`
 	CompressionLevel     int      `yaml:"compression-level"`
@@ -73,6 +75,8 @@ xbox-auth=on
 
 const defaultYAML = `# More worlds to load at the start (folders in "worlds").
 worlds: []
+# Worlds whose changes are forgotten when they are closed, such as lobbies and the maps of small games.
+read-only-worlds: []
 # Addresses of WaterdogPE proxies in front of this server, for example [127.0.0.1].
 # Their word on a player's real IP and Xbox number is taken, so put nothing else here.
 proxies: []
@@ -176,6 +180,7 @@ type Ban struct {
 }
 
 type lists struct {
+	mu         sync.RWMutex
 	path       string
 	ops, white []string
 	bans       []Ban
@@ -193,13 +198,13 @@ func readNames(path string) ([]string, error) {
 	return out, err
 }
 
-func loadLists(path string) (l lists, err error) {
+func (l *lists) load(path string) (err error) {
 	l.path = path
 	if l.ops, err = readNames(filepath.Join(path, "ops.txt")); err != nil {
-		return l, err
+		return err
 	}
 	if l.white, err = readNames(filepath.Join(path, "white-list.txt")); err != nil {
-		return l, err
+		return err
 	}
 	b, err := fileOr(filepath.Join(path, "bans.json"), "[]")
 	if err == nil {
@@ -207,7 +212,29 @@ func loadLists(path string) (l lists, err error) {
 			err = fmt.Errorf("bans.json: %w", err)
 		}
 	}
-	return l, err
+	return err
+}
+
+// change changes the lists and saves them.
+func (l *lists) change(f func()) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	f()
+	return l.save()
+}
+
+// names returns the names on the white list and the bans.
+func (l *lists) names() (white, banned []string) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	for _, b := range l.bans {
+		banned = append(banned, b.Name)
+	}
+	return slices.Clone(l.white), banned
+}
+
+func (l *lists) pardon(name string) {
+	l.bans = slices.DeleteFunc(slices.Clone(l.bans), func(b Ban) bool { return strings.EqualFold(b.Name, name) })
 }
 
 func (l *lists) save() error {
@@ -217,9 +244,21 @@ func (l *lists) save() error {
 		writeFile(filepath.Join(l.path, "white-list.txt"), []byte(strings.Join(l.white, "\n")+"\n")))
 }
 
-func (l *lists) isOp(n string) bool        { return slices.Contains(l.ops, strings.ToLower(n)) }
-func (l *lists) whitelisted(n string) bool { return slices.Contains(l.white, strings.ToLower(n)) }
+func (l *lists) isOp(n string) bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return slices.Contains(l.ops, strings.ToLower(n))
+}
+
+func (l *lists) whitelisted(n string) bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return slices.Contains(l.white, strings.ToLower(n))
+}
+
 func (l *lists) banned(n string) (Ban, bool) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
 	for _, b := range l.bans {
 		if strings.EqualFold(b.Name, n) && (b.Until.IsZero() || time.Now().Before(b.Until)) {
 			return b, true

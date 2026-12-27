@@ -224,7 +224,7 @@ func (d *playerData) loadLife(p *Player) {
 		p.maxHealth, p.food, p.saturation, p.exhaustion, p.foodTicks = 20, 20, 20, 0, 0
 		p.air, p.fire, p.absorption = fullAir, 0, 0
 		p.health = p.maxHealth
-		p.loc = p.spawnPoint()
+		p.put(p.spawnPoint())
 	}
 }
 

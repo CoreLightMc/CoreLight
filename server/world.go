@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"apex/block"
 	"apex/protocol"
@@ -23,6 +24,8 @@ type Location struct {
 	World      *World
 	Pos        Vec3
 	Yaw, Pitch float64
+
+	spawn bool // the world finds the place itself when someone arrives
 }
 
 // Block is the position of the block at the location.
@@ -41,19 +44,26 @@ type World struct {
 	// VoidY is how deep players fall until it kills them.
 	VoidY float64
 
-	s       *Server
-	folder  string
-	storage *world.Storage
-	gen     generator
-	chunks  map[world.ChunkPos]*column
-	items   map[*DroppedItem]struct{}
-	io      chan func() // the world's reads and writes, in order
-	ioDone  chan struct{}
-	time    int64
+	loop
+	s        *Server
+	folder   string
+	now      int64     // ticks since the world was loaded
+	players  []*Player // everyone who is here, also those still loading
+	over     bool
+	err      error // from closing
+	storage  *world.Storage
+	gen      generator
+	chunks   map[world.ChunkPos]*column
+	items    map[*DroppedItem]struct{}
+	io       chan func() // the world's reads and writes, in order
+	ioDone   chan struct{}
+	time     int64
+	readOnly atomic.Bool
 	// TimeStopped keeps the time as it is.
 	TimeStopped bool
-	closed      bool
+	closed      atomic.Bool
 	work        []laterWork
+	chunkCount  atomic.Int64             // the number of chunks
 	pressed     map[world.BlockPos]int64 // buttons, and when they come out again
 }
 
@@ -85,29 +95,49 @@ func (s *Server) worldPath(name string) (string, error) {
 
 // LoadWorld opens a world from the folder "worlds", or returns it if it's open already.
 func (s *Server) LoadWorld(name string) (*World, error) {
+	w, fresh, err := s.openWorld(name)
+	if fresh {
+		Call(s, &WorldLoadEvent{World: w})
+	}
+	return w, err
+}
+
+func (s *Server) openWorld(name string) (w *World, fresh bool, err error) {
+	s.loading.Lock()
+	defer s.loading.Unlock()
 	if w := s.World(name); w != nil {
-		return w, nil
+		return w, false, nil
 	}
 	path, err := s.worldPath(name)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if _, err := os.Stat(filepath.Join(path, "level.dat")); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	st, err := world.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return s.addWorld(name, st), nil
+	return s.addWorld(name, st), true, nil
 }
 
 // CreateWorld makes a new world of the type "flat" or "void".
 func (s *Server) CreateWorld(name, kind, options string, seed int64) (*World, error) {
+	w, err := s.makeWorld(name, kind, options, seed)
+	if err == nil {
+		Call(s, &WorldLoadEvent{World: w})
+	}
+	return w, err
+}
+
+func (s *Server) makeWorld(name, kind, options string, seed int64) (*World, error) {
 	path, err := s.worldPath(name)
 	if err != nil {
 		return nil, err
 	}
+	s.loading.Lock()
+	defer s.loading.Unlock()
 	if _, err := os.Stat(path); err == nil {
 		return nil, fmt.Errorf("the folder of world %s exists already", name)
 	}
@@ -133,6 +163,7 @@ func (s *Server) addWorld(name string, st *world.Storage) *World {
 		time: st.Level.Time()}
 	log := s.Log.With("world", name)
 	st.Report = func(problem string) { log.Warn("problem in the map", "problem", problem) }
+	w.readOnly.Store(slices.ContainsFunc(s.Conf.ReadOnlyWorlds, func(n string) bool { return strings.EqualFold(n, name) }))
 	kind, options := st.Level.Generator()
 	var err error
 	if w.gen, err = newGenerator(kind, options); err != nil {
@@ -145,19 +176,29 @@ func (s *Server) addWorld(name string, st *world.Storage) *World {
 			f()
 		}
 	}()
+	w.init()
+	s.open.Add(1)
+	s.mu.Lock()
 	s.worlds[strings.ToLower(name)] = w
-	Call(s, &WorldLoadEvent{World: w})
+	s.mu.Unlock()
+	go w.live()
 	return w
 }
 
 // World returns the loaded world with the name of its folder, or nil.
-func (s *Server) World(name string) *World { return s.worlds[strings.ToLower(name)] }
+func (s *Server) World(name string) *World {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.worlds[strings.ToLower(name)]
+}
 
 // DefaultWorld is where new players start.
 func (s *Server) DefaultWorld() *World { return s.defaultWorld }
 
 // Worlds returns the loaded worlds, sorted by name.
 func (s *Server) Worlds() []*World {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	out := make([]*World, 0, len(s.worlds))
 	for _, n := range sorted(s.worlds) {
 		out = append(out, s.worlds[n])
@@ -165,43 +206,109 @@ func (s *Server) Worlds() []*World {
 	return out
 }
 
-// UnloadWorld saves and closes a world. Its players are sent to the default world.
-func (s *Server) UnloadWorld(w *World) error {
+// UnloadWorld saves and closes a world. Its players are sent to the default world. It doesn't wait; done is called in the
+// server's loop when the world is closed, and may be nil.
+func (s *Server) UnloadWorld(w *World, done func(error)) error {
 	if w == s.defaultWorld {
 		return errors.New("the default world can't be unloaded")
 	}
-	if w.closed || Call(s, &WorldUnloadEvent{World: w}).Cancelled() {
+	if w.closed.Load() || Call(s, &WorldUnloadEvent{World: w}).Cancelled() || w.closed.Swap(true) {
 		return errors.New("the world wasn't unloaded")
 	}
-	for _, p := range mapValues(s.players) {
-		if p.loc.World == w {
-			p.teleport(s.defaultWorld.SafeSpawn(), true)
-		}
-	}
+	s.mu.Lock()
 	delete(s.worlds, strings.ToLower(w.folder))
-	return w.close()
+	s.mu.Unlock()
+	w.end()
+	go func() {
+		<-w.ended
+		s.Do(func() {
+			if w.err != nil {
+				s.Log.Error("world couldn't be saved", "world", w.folder, "err", w.err)
+			}
+			if done != nil {
+				done(w.err)
+			}
+		})
+	}()
+	return nil
+}
+
+// end stops the world's loop, after its players have gone.
+func (w *World) end() {
+	w.Do(func() {
+		if w != w.s.defaultWorld {
+			for _, p := range slices.Clone(w.players) {
+				home := w.s.defaultWorld.SpawnLocation()
+				w.s.protect("leaving world "+w.folder, func() { p.teleport(home, true) })
+				if p.to == nil {
+					p.goTo(home)
+				}
+			}
+		}
+		w.over = true
+	})
+}
+
+// live is the world's own goroutine.
+func (w *World) live() {
+	w.run(w.s, w.tick, func() bool { return w.over })
+	w.finish(w.s)
+	w.s.protect("closing world "+w.folder, func() { w.err = w.close() })
+	close(w.ended)
+	w.s.open.Done()
 }
 
 // Name is the name of the world's folder.
 func (w *World) Name() string { return w.folder }
 
-// Players returns the players in the world.
+// Players returns the players in the world. It can be called from anywhere.
 func (w *World) Players() []*Player {
-	return slices.DeleteFunc(w.s.Players(), func(p *Player) bool { return p.loc.World != w })
+	return slices.DeleteFunc(w.s.Players(), func(p *Player) bool { return !p.in(w) })
 }
 
+// here is Players for use in the world's own loop.
+func (w *World) here() []*Player {
+	return slices.DeleteFunc(slices.Clone(w.players), func(p *Player) bool { return !p.joined.Load() })
+}
+
+// Server is the server that the world belongs to.
+func (w *World) Server() *Server { return w.s }
+
+// SpawnLocation is the world's spawn as a place to teleport to. Unlike SafeSpawn it can be used from everywhere: the
+// exact place is found when the player arrives.
+func (w *World) SpawnLocation() Location { return Location{World: w, spawn: true} }
+
 func (w *World) close() error {
-	w.closed = true
+	w.closed.Store(true)
 	w.save(true)
 	close(w.io)
 	<-w.ioDone
 	return w.storage.Close()
 }
 
+func (w *World) saveAll() {
+	w.Save()
+	for _, p := range w.players {
+		if p.joined.Load() {
+			p.save()
+		}
+	}
+}
+
 // Save writes what has changed to the disk, in the background.
 func (w *World) Save() { w.save(false) }
 
+// ReadOnly tells whether the world stays on the disk as it is.
+func (w *World) ReadOnly() bool { return w.readOnly.Load() }
+
+// SetReadOnly makes a world forget its changes when it's closed instead of saving them. That's good for the maps of small games:
+// after unloading and loading, the map is as new. It works from everywhere.
+func (w *World) SetReadOnly(on bool) { w.readOnly.Store(on) }
+
 func (w *World) save(closing bool) {
+	if w.ReadOnly() {
+		return
+	}
 	w.storage.Level.SetTime(w.time)
 	for pos, c := range w.chunks {
 		if c.Changed() && !c.damaged {
@@ -216,6 +323,9 @@ func (w *World) save(closing bool) {
 }
 
 func (w *World) saveLevel() {
+	if w.ReadOnly() {
+		return
+	}
 	if err := w.storage.SaveLevel(); err != nil {
 		w.s.Log.Error("level.dat couldn't be saved", "world", w.folder, "err", err)
 	}
@@ -236,7 +346,7 @@ func (w *World) saveChunk(pos world.ChunkPos, c *column) {
 		if err != nil {
 			w.s.Log.Error("chunk couldn't be saved", "world", w.folder, "err", err)
 		}
-		w.s.Do(func() {
+		w.Do(func() {
 			c.saving = false
 			if err != nil {
 				c.BlocksChanged, c.OtherChanged = true, true // try again next time
@@ -245,7 +355,7 @@ func (w *World) saveChunk(pos world.ChunkPos, c *column) {
 	}
 }
 
-// read loads or makes a chunk. It runs outside the main loop.
+// read loads or makes a chunk. It runs outside the loop.
 func (w *World) read(pos world.ChunkPos) (*world.Chunk, error) {
 	c, err := w.storage.Load(pos)
 	if errors.Is(err, world.ErrNoChunk) {
@@ -266,7 +376,7 @@ func (w *World) add(pos world.ChunkPos, c *world.Chunk, err error) *column {
 		w.s.Log.Error("chunk couldn't be loaded", "world", w.folder, "err", err)
 		c = world.NewChunk(world.Ocean)
 	}
-	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, items: map[*DroppedItem]struct{}{}, idle: w.s.tick, encoded: map[int64]encodedChunk{}, damaged: err != nil, boxes: map[world.BlockPos]*blockInventory{}}
+	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, items: map[*DroppedItem]struct{}{}, idle: w.now, encoded: map[int64]encodedChunk{}, damaged: err != nil, boxes: map[world.BlockPos]*blockInventory{}}
 	w.chunks[pos] = col
 	w.takeItems(col)
 	w.joinBorders(pos)
@@ -275,16 +385,17 @@ func (w *World) add(pos world.ChunkPos, c *world.Chunk, err error) *column {
 
 // column returns a chunk, waiting for the disk if it isn't loaded.
 func (w *World) column(pos world.ChunkPos) *column {
+	w.mine()
 	c := w.chunks[pos]
 	if c == nil {
 		raw, err := w.read(pos)
 		c = w.add(pos, raw, err)
 	}
-	c.idle = w.s.tick
+	c.idle = w.now
 	return c
 }
 
-// withColumn passes a chunk to f, as soon as it's loaded. It doesn't hold up the main loop.
+// withColumn passes a chunk to f, as soon as it's loaded. It doesn't hold up the loop.
 func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 	if c := w.chunks[pos]; c != nil {
 		f(c)
@@ -293,42 +404,48 @@ func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 	select {
 	case w.io <- func() {
 		raw, err := w.read(pos)
-		w.s.Do(func() {
-			if !w.closed {
-				f(w.add(pos, raw, err))
-			}
-		})
+		w.Do(func() { f(w.add(pos, raw, err)) })
 	}:
-	default: // the disk is far behind; don't let the main loop hang on a full queue
-		go w.s.Do(func() { f(w.column(pos)) })
+	default: // the disk is far behind; don't let the loop hang on a full queue
+		w.Do(func() { f(w.column(pos)) })
 	}
 }
 
 func (w *World) tick() {
+	w.now++
+	for _, p := range slices.Clone(w.players) {
+		w.s.protect("tick of a player", p.tick)
+	}
+	if n := int64(w.s.Conf.AutosaveMinutes) * 60 * TicksPerSecond; n > 0 && w.now%n == 0 {
+		w.saveAll()
+	}
 	if !w.TimeStopped {
 		w.time++
 	}
-	if w.s.tick%(30*TicksPerSecond) == 0 {
-		for _, p := range w.Players() {
+	if w.now%(30*TicksPerSecond) == 0 {
+		for _, p := range w.here() {
 			p.Send(protocol.SetTimePacket_Create(w.time))
 		}
 	}
 	w.tickItems()
 	w.runLater()
-	if w.s.tick%TicksPerSecond != 0 {
+	if w.now%TicksPerSecond != 0 {
 		return
 	}
+	w.chunkCount.Store(int64(len(w.chunks)))
 	for pos, c := range w.chunks {
 		if len(c.viewers) > 0 {
-			c.idle = w.s.tick
+			c.idle = w.now
 			continue
 		}
 		clear(c.encoded)
-		if c.saving || w.s.tick-c.idle < 30*TicksPerSecond {
+		if c.saving || w.now-c.idle < 30*TicksPerSecond {
 			continue
 		}
 		if c.Changed() && !c.damaged {
-			w.saveChunk(pos, c)
+			if !w.ReadOnly() { // otherwise it stays in memory, or the change would be lost too early
+				w.saveChunk(pos, c)
+			}
 			continue // it's removed when that is done
 		}
 		for d := range c.items {
@@ -392,7 +509,7 @@ func (w *World) Time() int64 { return w.time }
 // SetTime changes the time for everyone in the world.
 func (w *World) SetTime(t int64) {
 	w.time = t
-	w.s.send(w.Players(), protocol.SetTimePacket_Create(t))
+	w.s.send(w.here(), protocol.SetTimePacket_Create(t))
 }
 
 // Spawn is the block where players appear.
@@ -402,7 +519,7 @@ func (w *World) Spawn() world.BlockPos { return w.storage.Level.Spawn() }
 func (w *World) SetSpawn(p world.BlockPos) {
 	w.storage.Level.SetSpawn(p)
 	w.saveLevel()
-	w.s.send(w.Players(), protocol.SetSpawnPositionPacket_WorldSpawn(netPos(p), protocol.DimensionIds_OVERWORLD))
+	w.s.send(w.here(), protocol.SetSpawnPositionPacket_WorldSpawn(netPos(p), protocol.DimensionIds_OVERWORLD))
 }
 
 // Difficulty is 0 (peaceful) to 3 (hard).
@@ -411,7 +528,7 @@ func (w *World) Difficulty() int { return w.storage.Level.Difficulty() }
 // SetDifficulty changes the difficulty.
 func (w *World) SetDifficulty(d int) {
 	w.storage.Level.SetDifficulty(d)
-	w.s.send(w.Players(), protocol.SetDifficultyPacket_Create(int64(d)))
+	w.s.send(w.here(), protocol.SetDifficultyPacket_Create(int64(d)))
 }
 
 // solid is a rough check for blocks one can't stand in.

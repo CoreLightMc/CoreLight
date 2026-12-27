@@ -1,18 +1,21 @@
 package server
 
-import "slices"
+import (
+	"slices"
+	"sync/atomic"
+)
 
-// Task is something a plugin has planned.
+// Task is something a plugin has planned. It runs in the server's loop; use Player.Do and World.Do in it to work with those.
 type Task struct {
 	ctx    *Context
 	next   int64
 	period int64
 	run    func()
-	done   bool
+	done   atomic.Bool
 }
 
 // Cancel stops the task from running (again).
-func (t *Task) Cancel() { t.done = true }
+func (t *Task) Cancel() { t.done.Store(true) }
 
 // TicksPerSecond is how often the server does its work.
 const TicksPerSecond = 20
@@ -23,14 +26,55 @@ func (c *Context) Later(ticks int64, f func()) *Task { return c.schedule(ticks, 
 // Every runs f again and again, with a number of ticks between.
 func (c *Context) Every(ticks int64, f func()) *Task { return c.schedule(ticks, max(1, ticks), f) }
 
-func (c *Context) schedule(delay, period int64, f func()) *Task {
-	t := &Task{ctx: c, next: c.Server.tick + max(1, delay), period: period, run: f}
-	c.Server.tasks = append(c.Server.tasks, t)
+// Place is where code can run: a Player, a World or the Server.
+type Place interface{ Do(func()) bool }
+
+// LaterFor is Later for work with a player or world: f runs in the right loop, wherever the player is by then. If the
+// player has left or the world is closed, f doesn't run.
+func (c *Context) LaterFor(at Place, ticks int64, f func()) *Task {
+	return c.Later(ticks, func() { at.Do(c.guarded(f)) })
+}
+
+// EveryFor is Every for work with a player or world. It ends by itself when the player leaves or the world is closed.
+func (c *Context) EveryFor(at Place, ticks int64, f func()) *Task {
+	t := &Task{ctx: c, period: max(1, ticks)}
+	work := c.guarded(func() {
+		if !t.done.Load() {
+			f()
+		}
+	})
+	t.run = func() {
+		if !at.Do(work) {
+			t.Cancel()
+		}
+	}
+	c.add(t, ticks)
 	return t
 }
 
-// Async runs work outside the main loop, for slow things such as databases and the web, and then passes its
-// result to done in the main loop. work must not touch players or worlds; done may be nil.
+func (c *Context) guarded(f func()) func() {
+	return func() {
+		if c.enabled.Load() {
+			c.protect("task", f)
+		}
+	}
+}
+
+func (c *Context) schedule(delay, period int64, f func()) *Task {
+	t := &Task{ctx: c, period: period, run: f}
+	c.add(t, delay)
+	return t
+}
+
+func (c *Context) add(t *Task, delay int64) {
+	t.next = c.Server.tick.Load() + max(1, delay)
+	c.Server.mu.Lock()
+	defer c.Server.mu.Unlock()
+	c.Server.tasks = append(c.Server.tasks, t)
+}
+
+// Async runs work outside all loops, for slow things such as databases and the web, and then passes its
+// result to done in the server's loop. work must not touch players or worlds; done may be nil.
 func Async[T any](c *Context, work func() T, done func(T)) {
 	go func() {
 		var v T
@@ -38,7 +82,7 @@ func Async[T any](c *Context, work func() T, done func(T)) {
 		c.protect("async task", func() { v = work(); ok = true })
 		if ok && done != nil {
 			c.Server.Do(func() {
-				if c.enabled {
+				if c.enabled.Load() {
 					c.protect("async task", func() { done(v) })
 				}
 			})
@@ -47,17 +91,22 @@ func Async[T any](c *Context, work func() T, done func(T)) {
 }
 
 func (s *Server) runTasks() {
-	due := s.tasks
+	now := s.tick.Load()
+	s.mu.Lock()
+	due := slices.Clone(s.tasks)
+	s.mu.Unlock()
 	for _, t := range due {
-		if t.done || t.next > s.tick {
+		if t.done.Load() || t.next > now {
 			continue
 		}
 		if t.period > 0 {
-			t.next = s.tick + t.period
+			t.next = now + t.period
 		} else {
-			t.done = true
+			t.done.Store(true)
 		}
 		t.ctx.protect("task", t.run)
 	}
-	s.tasks = slices.DeleteFunc(s.tasks, func(t *Task) bool { return t.done })
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tasks = slices.DeleteFunc(s.tasks, func(t *Task) bool { return t.done.Load() })
 }

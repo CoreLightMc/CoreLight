@@ -78,7 +78,7 @@ func TestPlaceAndBreak(t *testing.T) {
 func testPlaceAndBreak(t *testing.T, proto int64) {
 	s, c := setup(t, proto)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		p := c.p
 		w := field(p)
 		top := Vec3{X: 0.5, Y: 1, Z: 0.5}
@@ -192,7 +192,7 @@ func testChests(t *testing.T, proto int64) {
 	c := &client{t: t}
 	const ui = protocol.ContainerUIIds_LEVEL_ENTITY
 	a, b := pos(8, 64, 10), pos(7, 64, 10)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		c.p = ghost(s, proto, func(pk protocol.Packet) {
 			pk.EncodePayload(protocol.NewWriter(), proto)
 			if r, ok := pk.(*protocol.ItemStackResponsePacket); ok {
@@ -236,7 +236,7 @@ func testChests(t *testing.T, proto int64) {
 
 	s = start(t, dir)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		c.p = ghost(s, proto, nil)
 		p := c.p
 		p.mode = Survival
@@ -269,7 +269,7 @@ func testChests(t *testing.T, proto int64) {
 func TestShulker(t *testing.T) {
 	s, c := setup(t, 766)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		p := c.p
 		w := field(p)
 		at := pos(8, 64, 10)
@@ -308,7 +308,7 @@ func at2(container, slot int64) *protocol.ItemStackRequestSlotInfo { return at(c
 func TestSign(t *testing.T) {
 	s, c := setup(t, 766)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		p := c.p
 		w := field(p)
 		at := pos(8, 64, 10)
@@ -333,7 +333,7 @@ func TestSign(t *testing.T) {
 func TestChestNoItemsFromNothing(t *testing.T) {
 	s, c := setup(t, 766)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		r := rand.New(rand.NewPCG(3, 4))
 		p := c.p
 		w := field(p)
@@ -435,7 +435,7 @@ func TestChestNoItemsFromNothing(t *testing.T) {
 func TestCarries(t *testing.T) {
 	s, c := setup(t, 766)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := field(c.p)
 		w.SetBlock(pos(4, 65, 4), block.Of("stone"))
 		w.SetBlock(pos(10, 64, 4), block.Of("oak_fence"))
@@ -457,7 +457,7 @@ func TestOldMapsJoin(t *testing.T) {
 	s := start(t, dir)
 	at := []world.BlockPos{pos(4, 70, 4), pos(5, 70, 4), pos(15, 70, 4), pos(16, 70, 4)}
 	fence := block.Of("oak_fence")
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := s.DefaultWorld()
 		for _, p := range at {
 			w.column(p.Chunk()).SetBlock(uint8(p.X&15), p.Y, uint8(p.Z&15), 0, fence)
@@ -466,7 +466,7 @@ func TestOldMapsJoin(t *testing.T) {
 	stop(t, s)
 	s = start(t, dir)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := s.DefaultWorld()
 		var cols []*column
 		for _, p := range at {
@@ -486,7 +486,7 @@ func TestOldMapsJoin(t *testing.T) {
 func TestCreativeBreaksOnce(t *testing.T) {
 	s, c := setup(t, 748)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := field(c.p)
 		c.p.mode = Creative
 		for y := int32(64); y < 67; y++ {
