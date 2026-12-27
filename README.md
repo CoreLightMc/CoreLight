@@ -11,7 +11,7 @@
 
 1. روی `start.bat` دوبار کلیک کنید.
 2. در بازی یک سرور با آدرس `127.0.0.1` و پورت `19134` اضافه کنید. از گوشی، به‌جای آن آدرسِ این کامپیوتر در شبکه را بزنید.
-3. برای اپراتور شدن، در پنجره‌ی سرور بنویسید `op اسم‌شما`. بعد در بازی مثلاً `/give اسم‌شما diamond 10` یا `/effect اسم‌شما speed 60 1` کار می‌کند.
+3. برای اپراتور شدن، در پنجره‌ی سرور بنویسید `op اسم‌شما`. بعد در بازی مثلاً `/give اسم‌شما diamond 10` یا `/effect اسم‌شما speed 60 1` کار می‌کند. با `/summon zombie`، `/summon npc اسم`، `/summon text متن` و `/summon xp 50` همان‌جا که ایستاده‌اید موجود می‌سازید و با `/clearentities npcs` (یا `mobs`، `texts`، `items`، `all`) پاکشان می‌کنید.
 4. برای خاموش کردن بنویسید `stop`. پنجره را با ضربدر نبندید، چون تغییرهای چند دقیقه‌ی آخر ذخیره نمی‌شود.
 
 چند کپی از مپ‌های آریانا در `run/worlds` است: `/world tp city-10`، `/world tp farm`، `/world tp mine1`، `/world tp fishing`.
@@ -84,6 +84,14 @@ func init() {
 | اسم بالای سر، فقط برای یک بیننده | `p.ViewPlayer(o, server.View{NameTag: "§aدوست"})` |
 | `resetItemCooldown()`، `hasItemCooldown()` | `p.SetCooldown("minecraft:golden_apple", 100)`، `p.Cooldown(…)` |
 | `$world->addParticle()`، `addSound()` | `w.Particle(pos, "minecraft:heart_particle")`، `w.PlaySound(pos, "random.levelup", 1, 1)` |
+| NPC (`Human`) | `n := w.SpawnNPC(loc, "§aفروشگاه", skin)`، `n.OnClick = func(p *server.Player) {…}`، `n.Watches = 8` (نگاه کردن به بازیکن)، `n.Keep()` (ذخیره در مپ) |
+| اسکین | `p.Skin()`، `server.LoadSkin("skin.png")`، `server.NewSkin(…)` |
+| متن شناور (`FloatingTextParticle`) | `t := w.SpawnText(pos, "خط ۱\nخط ۲")`، `t.SetText(…)`، متن جدا برای یک نفر: `p.ViewEntity(t, server.View{NameTag: "…"})` |
+| موب | `m := w.SpawnMob("zombie", loc)`، `m.SetMaxHealth(100)`، `m.Drops`، `m.XP` |
+| `$world->getEntities()`، `getNearbyEntities()` | `w.Entities()`، `w.EntitiesNear(pos, 10)` |
+| `$world->dropExperience()` | `w.DropXP(pos, 30)` |
+| تیر و پرتابی | `w.Launch(server.ArrowProjectile, p, pos, motion, stack)`، `server.PlayerShootBowEvent`، `server.ProjectileHitEvent` |
+| `PlayerEntityInteractEvent`، ضربه به موجودات | `server.PlayerClickEntityEvent`، `server.MobDamageEvent`، `server.MobDeathEvent` |
 | مپی که تغییرش ذخیره نشود | `w.SetReadOnly(true)` یا `read-only-worlds` در `server.yml` |
 
 ### چند هسته‌ای: کد کجا اجرا می‌شود

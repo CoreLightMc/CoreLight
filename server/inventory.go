@@ -281,9 +281,12 @@ func (p *Player) pickBlock(s item.Stack) {
 
 // useHeld is a right click into the air.
 func (p *Player) useHeld() {
-	if p.using {
+	if p.using && !drawn(p.usingItem) {
 		p.finishUsing()
 		return
+	}
+	if p.using && p.HeldItem().SameType(p.usingItem) {
+		return // still drawing the bow
 	}
 	s := p.HeldItem()
 	if p.Cooldown(s.Name) > 0 {
@@ -302,6 +305,9 @@ func (p *Player) useHeld() {
 		if s.Count > 1 {
 			p.Give(s.WithCount(s.Count - 1))
 		}
+	}
+	if p.throwHeld() {
+		return
 	}
 	p.startUsing()
 }

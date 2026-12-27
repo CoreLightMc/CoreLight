@@ -18,6 +18,10 @@ const (
 	Sharpness            = 9
 	Knockback            = 12
 	FireAspect           = 13
+	Power                = 19
+	Punch                = 20
+	Flame                = 21
+	Infinity             = 22
 	Mending              = 26
 	Vanishing            = 28
 )

@@ -193,8 +193,8 @@ func testRequests(t *testing.T, proto int64) {
 			t.Errorf("%d stones in %v", n, p.inv.Items())
 		}
 		check("drop", c.ask(&protocol.DropStackRequestAction{Count: 30, Source: c.known(hotbar, 0)}), true)
-		if len(p.loc.World.items) != 1 || p.inv.Item(0).Count != 2 {
-			t.Errorf("%d items on the ground, %v in the hand", len(p.loc.World.items), p.inv.Item(0))
+		if len(p.loc.World.items()) != 1 || p.inv.Item(0).Count != 2 {
+			t.Errorf("%d items on the ground, %v in the hand", len(p.loc.World.items()), p.inv.Item(0))
 		}
 
 		p.mode = Creative
@@ -240,7 +240,7 @@ func TestNoItemsFromNothing(t *testing.T) {
 				}
 				n += inv.Count(k)
 			}
-			for d := range p.loc.World.items {
+			for d := range p.loc.World.items() {
 				if d.stack.SameType(k) {
 					n += d.stack.Count
 				}
@@ -330,10 +330,10 @@ func TestDropByKey(t *testing.T) {
 		drop(10, 1, "stone") // has 9
 		drop(9, 1, "diamond")
 		drop(9, 10, "stone")
-		if n := len(p.loc.World.items); n != 1 || p.inv.Item(3).Count != 9 {
+		if n := len(p.loc.World.items()); n != 1 || p.inv.Item(3).Count != 9 {
 			t.Errorf("%d dropped, %v left", n, p.inv.Item(3))
 		}
-		for d := range p.loc.World.items {
+		for d := range p.loc.World.items() {
 			if d.stack.CustomName() != "Mine" || d.stack.Count != 1 {
 				t.Errorf("dropped %v", d.stack)
 			}
@@ -348,7 +348,7 @@ func TestDroppedItems(t *testing.T) {
 	step := func(n int) {
 		for range n {
 			s.defaultWorld.now++
-			s.defaultWorld.tickItems()
+			s.defaultWorld.tickEntities()
 		}
 	}
 	s.defaultWorld.Wait(func() {
@@ -362,8 +362,8 @@ func TestDroppedItems(t *testing.T) {
 		thrown := w.DropItem(Vec3{X: 18.5, Y: 6.4, Z: 20.5}, gold, &Vec3{X: 0.6})
 		w.DropItem(Vec3{X: 0.5, Y: -200, Z: 0.5}, stone, still)
 		step(100)
-		if len(w.items) != 3 {
-			t.Errorf("%d items", len(w.items))
+		if len(w.items()) != 3 {
+			t.Errorf("%d items", len(w.items()))
 		}
 		if onGlass.removed || onGlass.pos.Y != 7 || onGlass.stack.Count != 50 {
 			t.Errorf("on the glass: %+v", onGlass)
@@ -382,7 +382,7 @@ func TestDroppedItems(t *testing.T) {
 		p.inv.SetItem(5, stone.WithCount(1))
 		step(200) // 50 + 30: 4 into the left hand, 63 into the slot
 		left := 0
-		for d := range w.items {
+		for d := range w.items() {
 			if d.stack.SameType(stone) {
 				left += d.stack.Count
 			}
@@ -394,8 +394,8 @@ func TestDroppedItems(t *testing.T) {
 		thrown.SetPickupDelay(-1)
 		thrown.SetLife(-1)
 		step(itemLife + 10)
-		if len(w.items) != 1 || thrown.removed {
-			t.Errorf("%d items after five minutes", len(w.items))
+		if len(w.items()) != 1 || thrown.removed {
+			t.Errorf("%d items after five minutes", len(w.items()))
 		}
 		p.inv.Clear()
 		p.inv.SetItem(35, gold)
@@ -420,10 +420,10 @@ func TestDroppedItems(t *testing.T) {
 	s.defaultWorld.Wait(func() {
 		w := s.defaultWorld
 		w.Block(world.BlockPos{X: 19, Z: 20})
-		if len(w.items) != 1 {
-			t.Fatalf("%d items after a restart", len(w.items))
+		if len(w.items()) != 1 {
+			t.Fatalf("%d items after a restart", len(w.items()))
 		}
-		for d := range w.items {
+		for d := range w.items() {
 			if !d.stack.Equal(gold) || d.life != -1 || d.delay != -1 || d.pos.Y != 4 {
 				t.Errorf("came back as %+v", d)
 			}

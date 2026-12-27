@@ -138,7 +138,10 @@ type Player struct {
 	attachments map[string]bool
 	ui          sync.Mutex // for the forms, the sidebar and the boss bar
 	bossBar     *BossBar
-	views       map[int64]View   // how the player sees others, by their ID
+	views       map[int64]View // how the player sees others, by their ID
+	nextOrb     int64          // the tick from which the player can take the next orb
+	lastTouched int64          // the last clicked NPC
+	touchedAt   int64
 	cooldowns   map[string]int64 // until when
 	formID      int64
 	forms       map[int64]Form
@@ -352,7 +355,7 @@ func (p *Player) join() {
 	p.updateSeen()
 	for pos := range p.known {
 		if c := p.loc.World.chunks[pos]; c != nil {
-			p.showItems(c)
+			p.showEntities(c)
 		}
 	}
 	s.Log.Info("joined", "player", p.Name(), "world", p.loc.World.Name())
@@ -545,7 +548,7 @@ func (p *Player) forget(pos world.ChunkPos) {
 	delete(p.known, pos)
 	if c := p.loc.World.chunks[pos]; c != nil {
 		if p.joined.Load() {
-			p.hideItems(c)
+			p.hideEntities(c)
 		}
 		delete(c.viewers, p)
 	}
@@ -621,7 +624,7 @@ func (p *Player) sendChunk(w *World, pos world.ChunkPos, c *column, b []byte) {
 		}
 		return
 	}
-	p.showItems(c)
+	p.showEntities(c)
 	for _, o := range w.players {
 		if o.loc.Block().Chunk() == pos {
 			p.updateOne(o)

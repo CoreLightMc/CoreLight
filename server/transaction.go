@@ -316,7 +316,7 @@ func (p *Player) inventoryTransaction(pk *protocol.InventoryTransactionPacket) {
 		p.clickEntity(d)
 	case *protocol.ReleaseItemTransactionData:
 		p.clientSelects(d.HotbarSlot)
-		p.stopUsing()
+		p.release()
 	}
 	v.settle()
 	if pk.RequestChangedSlots != nil {

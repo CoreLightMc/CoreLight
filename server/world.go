@@ -54,7 +54,7 @@ type World struct {
 	storage  *world.Storage
 	gen      generator
 	chunks   map[world.ChunkPos]*column
-	items    map[*DroppedItem]struct{}
+	entities map[int64]Entity
 	io       chan func() // the world's reads and writes, in order
 	ioDone   chan struct{}
 	time     int64
@@ -70,13 +70,13 @@ type World struct {
 // column is a loaded chunk.
 type column struct {
 	*world.Chunk
-	viewers map[*Player]struct{}
-	items   map[*DroppedItem]struct{}
-	idle    int64 // the tick since when nobody has used it
-	saving  bool
-	damaged bool // couldn't be read, so it must not be written either
-	encoded map[int64]encodedChunk
-	boxes   map[world.BlockPos]*blockInventory // what is in the chests that were opened
+	viewers  map[*Player]struct{}
+	entities map[int64]Entity
+	idle     int64 // the tick since when nobody has used it
+	saving   bool
+	damaged  bool // couldn't be read, so it must not be written either
+	encoded  map[int64]encodedChunk
+	boxes    map[world.BlockPos]*blockInventory // what is in the chests that were opened
 }
 
 type encodedChunk struct {
@@ -159,7 +159,7 @@ func (s *Server) makeWorld(name, kind, options string, seed int64) (*World, erro
 }
 
 func (s *Server) addWorld(name string, st *world.Storage) *World {
-	w := &World{VoidY: world.MinY - 16, s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, items: map[*DroppedItem]struct{}{}, io: make(chan func(), 1024), ioDone: make(chan struct{}),
+	w := &World{VoidY: world.MinY - 16, s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, entities: map[int64]Entity{}, io: make(chan func(), 1024), ioDone: make(chan struct{}),
 		time: st.Level.Time()}
 	log := s.Log.With("world", name)
 	st.Report = func(problem string) { log.Warn("problem in the map", "problem", problem) }
@@ -336,8 +336,10 @@ func (w *World) saveChunk(pos world.ChunkPos, c *column) {
 		b.store()
 	}
 	snapshot := c.Clone()
-	for d := range c.items {
-		snapshot.Entities = append(snapshot.Entities, d.save())
+	for _, e := range c.entities {
+		if t := e.save(); t != nil {
+			snapshot.Entities = append(snapshot.Entities, t)
+		}
 	}
 	c.BlocksChanged, c.BiomesChanged, c.OtherChanged = false, false, false
 	c.saving = true
@@ -376,9 +378,9 @@ func (w *World) add(pos world.ChunkPos, c *world.Chunk, err error) *column {
 		w.s.Log.Error("chunk couldn't be loaded", "world", w.folder, "err", err)
 		c = world.NewChunk(world.Ocean)
 	}
-	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, items: map[*DroppedItem]struct{}{}, idle: w.now, encoded: map[int64]encodedChunk{}, damaged: err != nil, boxes: map[world.BlockPos]*blockInventory{}}
+	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, entities: map[int64]Entity{}, idle: w.now, encoded: map[int64]encodedChunk{}, damaged: err != nil, boxes: map[world.BlockPos]*blockInventory{}}
 	w.chunks[pos] = col
-	w.takeItems(col)
+	w.takeEntities(col)
 	w.joinBorders(pos)
 	return col
 }
@@ -427,7 +429,7 @@ func (w *World) tick() {
 			p.Send(protocol.SetTimePacket_Create(w.time))
 		}
 	}
-	w.tickItems()
+	w.tickEntities()
 	w.runLater()
 	if w.now%TicksPerSecond != 0 {
 		return
@@ -448,8 +450,8 @@ func (w *World) tick() {
 			}
 			continue // it's removed when that is done
 		}
-		for d := range c.items {
-			d.forget()
+		for _, e := range c.entities {
+			e.get().forget()
 		}
 		delete(w.chunks, pos)
 	}

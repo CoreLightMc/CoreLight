@@ -57,14 +57,14 @@ func (c *client) dig(at world.BlockPos, ticks int) {
 
 func ground(w *World) map[string]int {
 	out := map[string]int{}
-	for d := range w.items {
+	for d := range w.items() {
 		out[d.stack.Name] += d.stack.Count
 	}
 	return out
 }
 
 func sweep(w *World) {
-	for d := range w.items {
+	for d := range w.items() {
 		d.Remove()
 	}
 }
@@ -288,10 +288,10 @@ func TestShulker(t *testing.T) {
 		p.view.close()
 		c.dig(at, 200)
 		var box item.Stack
-		for d := range w.items {
+		for d := range w.items() {
 			box = d.stack
 		}
-		if len(w.items) != 1 || box.Name != "minecraft:red_shulker_box" || box.CustomName() != "Box" {
+		if len(w.items()) != 1 || box.Name != "minecraft:red_shulker_box" || box.CustomName() != "Box" {
 			t.Fatalf("dropped %v", ground(w))
 		}
 		sweep(w)
@@ -365,7 +365,7 @@ func TestChestNoItemsFromNothing(t *testing.T) {
 					n += inv.Count(k)
 				}
 			}
-			for d := range w.items {
+			for d := range w.items() {
 				if d.stack.SameType(k) {
 					n += d.stack.Count
 				}
@@ -494,7 +494,7 @@ func TestCreativeBreaksOnce(t *testing.T) {
 		}
 		c.act(protocol.PlayerAction_START_BREAK, pos(8, 64, 10))
 		c.act(protocol.PlayerAction_PREDICT_DESTROY_BLOCK, pos(8, 64, 10))
-		if w.Block(pos(8, 65, 10)).Name() != "minecraft:sand" || w.Block(pos(8, 66, 10)) != block.Air() || len(w.items) != 0 {
+		if w.Block(pos(8, 65, 10)).Name() != "minecraft:sand" || w.Block(pos(8, 66, 10)) != block.Air() || len(w.items()) != 0 {
 			t.Error("not one block was broken", w.Block(pos(8, 65, 10)), w.Block(pos(8, 66, 10)))
 		}
 	})
