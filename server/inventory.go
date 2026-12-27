@@ -10,7 +10,7 @@ import (
 type Inventory struct {
 	slots    []item.Stack
 	accepts  func(slot int, s item.Stack) bool // what players may put in; nil for anything
-	onChange []func(slot int, before item.Stack)
+	onChange []*func(slot int, before item.Stack)
 }
 
 // NewInventory makes an empty inventory.
@@ -22,9 +22,12 @@ func newArmor() *Inventory {
 	return inv
 }
 
-// OnChange calls f after every change of a slot, with what was in it before.
-func (inv *Inventory) OnChange(f func(slot int, before item.Stack)) {
-	inv.onChange = append(inv.onChange, f)
+// OnChange calls f after every change of a slot, with what was in it before, until stop is called.
+func (inv *Inventory) OnChange(f func(slot int, before item.Stack)) (stop func()) {
+	inv.onChange = append(slices.Clip(inv.onChange), &f)
+	return func() {
+		inv.onChange = slices.DeleteFunc(slices.Clone(inv.onChange), func(o *func(int, item.Stack)) bool { return o == &f })
+	}
 }
 
 // Size is the number of slots.
@@ -49,7 +52,7 @@ func (inv *Inventory) SetItem(slot int, s item.Stack) {
 	before := inv.slots[slot]
 	inv.slots[slot] = s
 	for _, f := range inv.onChange {
-		f(slot, before)
+		(*f)(slot, before)
 	}
 }
 

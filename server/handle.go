@@ -4,10 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"apex/block"
 	"apex/item"
 	"apex/protocol"
-	"apex/world"
 )
 
 // handle deals with a packet from the player.
@@ -69,8 +67,15 @@ func (p *Player) handle(pk protocol.Packet) {
 		p.view.clientClosed(pk.WindowId)
 	case *protocol.BlockPickRequestPacket:
 		if pos, ok := p.reach(pk.BlockPosition); ok {
-			p.pickBlock(item.OfBlock(p.loc.World.Block(pos), 1))
+			w := p.loc.World
+			s := item.PickBlock(w.Block(pos), 1)
+			if t := w.Tile(pos); t != nil && !isShulker(s.Name) {
+				s = keepTile(s, t)
+			}
+			p.pickBlock(s)
 		}
+	case *protocol.BlockActorDataPacket:
+		p.signText(pk)
 	case *protocol.PlayerActionPacket:
 		p.blockAction(pk.Action, pk.BlockPosition, pk.Face)
 	case *protocol.AnimatePacket:
@@ -132,7 +137,7 @@ func (p *Player) input(pk *protocol.PlayerAuthInputPacket) {
 	if in.Get(protocol.PlayerAuthInputFlags_MISSED_SWING) {
 		p.swing()
 	}
-	p.onGround = pk.Delta.Y <= 0 && p.loc.World.Block(blockAt(Vec3{X: p.loc.Pos.X, Y: p.loc.Pos.Y - 0.01, Z: p.loc.Pos.Z})).Height() > 0
+	p.onGround = pk.Delta.Y <= 0 && p.loc.World.carries(p.loc.Pos)
 	if p.closed {
 		return
 	}
@@ -149,7 +154,13 @@ func (p *Player) input(pk *protocol.PlayerAuthInputPacket) {
 		p.view.settle()
 		p.view.request = 0
 	}
+	p.view.mining = 0
 	if pk.ItemStackRequest != nil {
+		for _, a := range pk.ItemStackRequest.Actions {
+			if _, ok := a.(*protocol.MineBlockStackRequestAction); ok {
+				p.view.mining = pk.ItemStackRequest.RequestId
+			}
+		}
 		answer := p.stackRequest(pk.ItemStackRequest)
 		defer func() { p.Send(protocol.ItemStackResponsePacket_Create([]*protocol.ItemStackResponse{answer()})) }()
 	}
@@ -180,98 +191,6 @@ func (p *Player) toggleFlight(on bool) {
 
 func (p *Player) swing() {
 	p.s.send(p.Viewers(), protocol.AnimatePacket_Create(p.id, protocol.AnimatePacket_ACTION_SWING_ARM, 0, nil, protocol.HandSlot_MAINHAND))
-}
-
-// reach returns the position if the player can touch the block there.
-func (p *Player) reach(b *protocol.BlockPosition) (pos world.BlockPos, ok bool) {
-	if b == nil || b.Y < world.MinY || b.Y >= world.MaxY || p.mode == Spectator {
-		return pos, false
-	}
-	pos = world.BlockPos{X: int32(b.X), Y: int32(b.Y), Z: int32(b.Z)}
-	limit := 7.0
-	if p.mode == Creative {
-		limit = 13
-	}
-	if _, known := p.known[pos.Chunk()]; !known {
-		return pos, false
-	}
-	return pos, Distance(offset(p.loc.Pos), Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 0.5, Z: float64(pos.Z) + 0.5}) <= limit
-}
-
-func (p *Player) blockAction(action int64, at *protocol.BlockPosition, face int64) {
-	switch action {
-	case protocol.PlayerAction_START_BREAK:
-		if pos, ok := p.reach(at); ok {
-			w := p.loc.World
-			if Call(p.s, &PlayerInteractEvent{Player: p, World: w, Pos: pos, Block: w.Block(pos), Face: int(face), Left: true}).Cancelled() {
-				p.sendBlock(pos, w.Block(pos))
-				return
-			}
-			p.breaking = &pos
-			if p.mode == Creative {
-				p.breakBlock(pos)
-			}
-		}
-	case protocol.PlayerAction_CREATIVE_PLAYER_DESTROY_BLOCK, protocol.PlayerAction_PREDICT_DESTROY_BLOCK:
-		if at == nil {
-			return
-		}
-		pos, ok := p.reach(at)
-		if ok && p.mode == Creative {
-			p.breakBlock(pos)
-			return
-		}
-		// Breaking in survival comes with the items. Until then the block stays.
-		p.sendBlock(pos, p.loc.World.Block(pos))
-	case protocol.PlayerAction_ABORT_BREAK, protocol.PlayerAction_STOP_BREAK:
-		p.breaking = nil
-	}
-}
-
-func (p *Player) breakBlock(pos world.BlockPos) {
-	w := p.loc.World
-	id := w.Block(pos)
-	if id == block.Air() {
-		p.sendBlock(pos, id)
-		return
-	}
-	if Call(p.s, &BlockBreakEvent{Player: p, World: w, Pos: pos, Block: id}).Cancelled() {
-		p.sendBlock(pos, id)
-		return
-	}
-	w.SetBlock(pos, block.Air())
-}
-
-func (p *Player) useItem(d *protocol.UseItemTransactionData) {
-	p.clientSelects(d.HotbarSlot)
-	switch d.ActionType {
-	case protocol.UseItemTransactionData_ACTION_CLICK_AIR:
-		if p.mode != Spectator {
-			p.useHeld()
-		}
-	case protocol.UseItemTransactionData_ACTION_CLICK_BLOCK:
-		pos, ok := p.reach(d.BlockPosition)
-		if !ok {
-			return
-		}
-		w := p.loc.World
-		Call(p.s, &PlayerInteractEvent{Player: p, World: w, Pos: pos, Block: w.Block(pos), Face: int(d.Face)})
-		// The client may think that something changed.
-		p.sendBlock(pos, w.Block(pos))
-		if side, ok := sideOf(pos, d.Face); ok {
-			p.sendBlock(side, w.Block(side))
-		}
-	case protocol.UseItemTransactionData_ACTION_BREAK_BLOCK:
-		p.blockAction(protocol.PlayerAction_PREDICT_DESTROY_BLOCK, d.BlockPosition, d.Face)
-	}
-}
-
-func sideOf(p world.BlockPos, face int64) (world.BlockPos, bool) {
-	if face < 0 || face > 5 {
-		return p, false
-	}
-	o := [6][3]int32{{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}}[face]
-	return p.Add(o[0], o[1], o[2]), true
 }
 
 // typed limits how fast a player can send chat messages and commands.
