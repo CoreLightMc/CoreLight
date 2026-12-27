@@ -1,0 +1,76 @@
+<div dir="rtl">
+
+# ApexPM
+
+سرور ماینکرفت بدراک که از صفر با زبان Go نوشته می‌شود و رفتارش از نرم‌افزار فعلی ما (PocketMine-MP نسخه‌ی NetherGames) گرفته شده است.
+فقط RakNet و چند کتابخانه‌ی پایه آماده است؛ پروتکل، دنیا، بلاک، آیتم، بازیکن، دستورها و API پلاگین مال خودمان است.
+
+**هنوز برای سرور اصلی آماده نیست.** آنچه هست و نیست در [ROADMAP.md](ROADMAP.md) آمده است.
+
+## امتحان کردن
+
+1. روی `start.bat` دوبار کلیک کنید.
+2. در بازی یک سرور با آدرس `127.0.0.1` و پورت `19134` اضافه کنید. از گوشی، به‌جای آن آدرسِ این کامپیوتر در شبکه را بزنید.
+3. برای اپراتور شدن، در پنجره‌ی سرور بنویسید `op اسم‌شما`.
+4. برای خاموش کردن بنویسید `stop`. پنجره را با ضربدر نبندید، چون تغییرهای چند دقیقه‌ی آخر ذخیره نمی‌شود.
+
+چند کپی از مپ‌های آریانا در `run/worlds` است: `/world tp city-10`، `/world tp farm`، `/world tp mine1`، `/world tp fishing`.
+
+> مپی که این سرور ذخیره کند شاید دیگر در سرور فعلی باز نشود. همیشه با **کپی** مپ کار کنید.
+
+## پوشه‌ی سرور (`run`)
+
+| فایل | کارش |
+|---|---|
+| `server.properties` | تنظیمات اصلی، با همان نام‌های PocketMine |
+| `server.yml` | دنیاهای دیگر، پراکسی، فشرده‌سازی، ذخیره‌ی خودکار |
+| `worlds/` | مپ‌ها (همان فرمت LevelDB) |
+| `players/` | بازیکن‌ها، با همان فرمت PocketMine |
+| `resource_packs/` | پک‌ها؛ پک رمزدار با `Pack.zip.key` کنارش |
+| `plugin_data/` | فایل‌های پلاگین‌ها |
+| `ops.txt`، `white-list.txt`، `bans.json` | اپراتورها، لیست سفید، بن‌ها |
+
+پشت WaterdogPE: در `server.properties` مقدار `xbox-auth=off` و در `server.yml` مقدار `proxies: [آدرس پراکسی]` را بگذارید.
+در این حالت پورت سرور نباید از بیرون باز باشد، وگرنه هر کسی می‌تواند با اسم دیگری وارد شود.
+
+## نوشتن پلاگین
+
+هر پلاگین یک پوشه در `plugins/` است که در `plugins/plugins.go` اضافه می‌شود. نمونه‌ی کامل: [plugins/welcome/welcome.go](plugins/welcome/welcome.go).
+
+</div>
+
+```go
+func init() {
+	server.Register(server.Plugin{Name: "Hello", Version: "1.0.0", Enable: func(ctx *server.Context) error {
+		server.On(ctx, server.Normal, func(e *server.PlayerJoinEvent) { e.Player.SendMessage("Hello!") })
+		ctx.AddCommand(server.Command{Name: "hi", Run: func(by server.CommandSender, args []string) error {
+			by.SendMessage("Hi " + by.Name())
+			return nil
+		}})
+		ctx.Every(20*60, func() { ctx.Server.Broadcast("One minute has passed") })
+		return nil
+	}})
+}
+```
+
+<div dir="rtl">
+
+| PocketMine | اینجا |
+|---|---|
+| `PluginBase::onEnable` | `Plugin.Enable` |
+| `Listener` و `@priority` | `server.On(ctx, server.High, func(e *server.…Event) {…})` |
+| `$event->cancel()` | `e.Cancel()` |
+| `scheduleRepeatingTask`، `scheduleDelayedTask` | `ctx.Every`، `ctx.Later` |
+| `AsyncTask` | `server.Async(ctx, کارِ کند, نتیجه)` |
+| `Config` | `ctx.Config("config.yml", پیش‌فرض, &متغیر)` |
+| `SimpleForm`، `ModalForm`، `CustomForm` | `server.Menu`، `server.Dialog`، `server.CustomForm` |
+
+همه‌ی کدهای پلاگین در یک حلقه‌ی اصلی اجرا می‌شوند، پس قفل لازم نیست. کار کند (دیتابیس، وب) باید در `server.Async` باشد.
+
+## برای توسعه‌دهنده
+
+- `protocol/*_gen.go` با `tools/protogen` از BedrockProtocol نتر‌گیمز ساخته می‌شود؛ دستی تغییرش ندهید. `gamedata/gamedata.zip` با `tools/gamedata`.
+- تست‌ها: `go test ./...` و برای مپ‌های واقعی `MAPS=<پوشه‌ی کپی مپ‌ها> go test ./world`.
+- `tools/bot` با ۲۵ نسخه‌ی بازی وارد سرور می‌شود و نقشه، حرکت، چت، دستور و فرم را بررسی می‌کند. نسخه‌ی ۱.۲۰.۶۰ در آن خطا می‌دهد، چون کتابخانه‌ی خودِ بات شماره‌ی نوع‌های دستور را برای این نسخه اشتباه دارد.
+
+</div>
