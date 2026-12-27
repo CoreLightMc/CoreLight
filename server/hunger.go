@@ -112,6 +112,12 @@ func (p *Player) startUsing() {
 	if p.Cooldown(p.HeldItem().Name) > 0 {
 		return
 	}
+	if s := p.HeldItem(); drawn(s) {
+		if p.canDraw(s) {
+			p.using, p.usingSince, p.usingItem, p.dirtyMetadata = true, p.now, s, true
+		}
+		return
+	}
 	if f, ok := p.HeldItem().Food(); ok && p.canEat(f) {
 		p.using, p.usingSince, p.usingItem, p.dirtyMetadata = true, p.now, p.HeldItem(), true
 	} else if ok {
@@ -130,6 +136,12 @@ func (p *Player) tickUsing() {
 		return
 	}
 	s := p.HeldItem()
+	if drawn(p.usingItem) {
+		if !s.SameType(p.usingItem) {
+			p.stopUsing()
+		}
+		return
+	}
 	f, ok := s.Food()
 	n := p.now - p.usingSince
 	if !ok || !s.SameType(p.usingItem) || n > int64(f.Ticks)+100 {

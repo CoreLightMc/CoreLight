@@ -111,7 +111,7 @@ func TestReadOnlyWorld(t *testing.T) {
 	})
 	reload()
 	w.Wait(func() {
-		if w.Block(at) != block.Of("stone") || len(w.items) != 0 {
+		if w.Block(at) != block.Of("stone") || len(w.items()) != 0 {
 			t.Error("a read-only world was saved")
 		}
 	})

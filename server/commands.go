@@ -553,6 +553,78 @@ func (s *Server) registerLifeCommands(add func(name, params, description string,
 			return nil
 		})
 	}, "suicide")
+	kinds := append(MobKinds(), "npc", "text", "xp")
+	add("summon", "<mob|npc|text|xp> [name|text|amount]", "Puts a mob, a figure with your looks, a text or experience where you stand", [][]Param{{{Name: "what", Options: kinds},
+		{Name: "name", Type: Text, Optional: true}}}, func(by CommandSender, args []string) error {
+		p, ok := by.(*Player)
+		if !ok {
+			return errors.New("only players can use it")
+		}
+		if len(args) == 0 {
+			return ErrUsage
+		}
+		w, at, name := p.loc.World, p.loc, strings.ReplaceAll(strings.Join(args[1:], " "), "\\n", "\n")
+		switch what := strings.ToLower(args[0]); what {
+		case "npc":
+			if name == "" {
+				name = p.DisplayName()
+			}
+			n := w.SpawnNPC(at, name, p.Skin())
+			if n == nil {
+				return errors.New("that didn't work here")
+			}
+			n.Watches = 8
+			n.SetHeldItem(p.HeldItem())
+			n.Keep()
+		case "text":
+			if name == "" {
+				return ErrUsage
+			}
+			t := w.SpawnText(Vec3{X: at.Pos.X, Y: at.Pos.Y + 1.5, Z: at.Pos.Z}, name)
+			if t == nil {
+				return errors.New("that didn't work here")
+			}
+			t.Keep()
+		case "xp":
+			n, err := strconv.Atoi(name)
+			if err != nil || n < 1 || n > 100_000 {
+				return errors.New("the amount must be from 1 to 100000")
+			}
+			d := at.Direction()
+			w.DropXP(Vec3{X: at.Pos.X + d.X*3, Y: at.Pos.Y + 1, Z: at.Pos.Z + d.Z*3}, n)
+		default:
+			at.Pitch = 0
+			m := w.SpawnMob(what, at)
+			if m == nil {
+				return errors.New("there is no mob " + Clean(what))
+			}
+			if name != "" {
+				m.SetNameTag(name)
+			}
+		}
+		by.SendMessage("Summoned " + Clean(args[0]))
+		return nil
+	})
+	sorts := []string{"all", "items", "xp", "projectiles", "mobs", "npcs", "texts"}
+	add("clearentities", "<all|items|xp|projectiles|mobs|npcs|texts> [world]", "Removes entities from the loaded part of a world; all leaves NPCs and texts", [][]Param{{{Name: "what", Options: sorts},
+		{Name: "world", Type: Word, Optional: true}}}, func(by CommandSender, args []string) error {
+		if len(args) == 0 || len(args) > 2 || !slices.Contains(sorts, strings.ToLower(args[0])) {
+			return ErrUsage
+		}
+		w := s.defaultWorld
+		if p, ok := by.(*Player); ok {
+			w = p.loc.World
+		}
+		if len(args) == 2 {
+			if w = s.World(args[1]); w == nil {
+				return errors.New("that world isn't loaded")
+			}
+		}
+		w.Do(func() {
+			by.SendMessage(fmt.Sprintf("Removed %d from %s", w.removeKind(strings.ToLower(args[0])), w.Name()))
+		})
+		return nil
+	})
 	add("effect", "<player> <effect|clear> [seconds] [amplifier] [hideParticles]", "Gives or ends effects", [][]Param{
 		{target, {Name: "effect", Options: effect.Names()}, {Name: "seconds", Type: Integer, Optional: true}, {Name: "amplifier", Type: Integer, Optional: true},
 			{Name: "hideParticles", Options: []string{"true", "false"}, Optional: true}}, {target, {Name: "clear", Options: []string{"clear"}}}},

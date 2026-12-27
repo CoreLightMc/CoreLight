@@ -78,8 +78,9 @@ type PlayerDamageEvent struct {
 	Cancellable
 	Player         *Player
 	Cause          Cause
-	Attacker       *Player // nil if nobody did it
-	Base           float64 // without the modifiers
+	Attacker       *Player     // nil if nobody did it
+	Projectile     *Projectile // what has hit the player, or nil
+	Base           float64     // without the modifiers
 	Modifiers      [modifierCount]float64
 	Knockback      float64 // how hard the attacker pushes
 	KnockbackLimit float64 // how fast it can throw the player up
@@ -198,7 +199,9 @@ func (p *Player) hurt(e *PlayerDamageEvent) bool {
 	p.lastDamage, p.lastBase = e, e.Base
 	if p.hurtTicks <= 0 {
 		p.hurtTicks = e.Cooldown
-		if attacker != nil {
+		if a := e.Projectile; a != nil {
+			p.push(a.motion.X, a.motion.Z, e.Knockback, e.KnockbackLimit)
+		} else if attacker != nil {
 			from := attacker.loc.Pos
 			p.push(p.loc.Pos.X-from.X, p.loc.Pos.Z-from.Z, e.Knockback, e.KnockbackLimit)
 		}
@@ -380,6 +383,10 @@ func (p *Player) clickEntity(d *protocol.UseItemOnEntityTransactionData) {
 			target = o
 		}
 	}
+	if e := p.loc.World.entities[d.ActorRuntimeId]; e != nil {
+		p.touchEntity(e, d.ActionType == protocol.UseItemOnEntityTransactionData_ACTION_ATTACK)
+		return
+	}
 	if target == nil || !target.Online() || target.loc.World != p.loc.World {
 		return
 	}
@@ -390,6 +397,32 @@ func (p *Player) clickEntity(d *protocol.UseItemOnEntityTransactionData) {
 		}
 	case protocol.UseItemOnEntityTransactionData_ACTION_ATTACK:
 		p.Attack(target)
+	}
+}
+
+// touchEntity is a click on something that isn't a player.
+func (p *Player) touchEntity(e Entity, attack bool) {
+	b := e.get()
+	if _, ok := b.col.viewers[p]; !ok || p.dead || p.mode == Spectator || !p.canReach(b.pos) && !p.canReach(Vec3{X: b.pos.X, Y: b.pos.Y + b.height, Z: b.pos.Z}) {
+		return
+	}
+	n, _ := e.(*NPC)
+	if n != nil {
+		// Some clients send both a click and a hit, and go on while the button is down.
+		if p.lastTouched == b.id && p.now-p.touchedAt < 5 {
+			p.touchedAt = p.now
+			return
+		}
+		p.lastTouched, p.touchedAt = b.id, p.now
+	}
+	if Call(p.s, &PlayerClickEntityEvent{Player: p, Entity: e, Attack: attack, Item: p.HeldItem()}).Cancelled() || b.removed || p.closed.Load() {
+		return
+	}
+	if n != nil && n.OnClick != nil {
+		n.OnClick(p)
+	}
+	if m, ok := e.(*Mob); ok && attack {
+		p.AttackMob(m)
 	}
 }
 
@@ -417,8 +450,7 @@ func (p *Player) Attack(target *Player) bool {
 	if l := held.Enchantment(item.Sharpness); l > 0 {
 		e.Modifiers[ModWeapon] = 0.5 * float64(l+1)
 	}
-	_, blind := p.effects[effect.Blindness]
-	if !p.sprinting && !p.flying && p.fallen > 0 && !blind && !p.underwater() {
+	if p.criticalHit() {
 		e.Modifiers[ModCritical] = e.Final() / 2
 	}
 	hit := target.hurt(e)
@@ -448,6 +480,11 @@ func (p *Player) Attack(target *Player) bool {
 	}
 	p.exhaust(0.1, ExhaustAttack)
 	return true
+}
+
+// criticalHit tells whether a hit now is stronger because the player is falling.
+func (p *Player) criticalHit() bool {
+	return !p.sprinting && !p.flying && p.fallen > 0 && !p.has(effect.Blindness) && !p.underwater()
 }
 
 // ---- death
@@ -485,6 +522,7 @@ func (p *Player) die() {
 		}
 	}
 	if !e.KeepXP {
+		p.loc.World.DropXP(p.loc.Pos, e.XP)
 		p.setXP(0, 0)
 	}
 	if e.Message != "" {

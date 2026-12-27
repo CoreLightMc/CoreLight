@@ -229,6 +229,7 @@ func (p *Player) breakBlock(pos world.BlockPos) bool {
 		for _, at := range parts {
 			e.Drops = append(e.Drops, w.drops(at, w.Block(at), tool)...)
 		}
+		e.XP = blockXP(id, tool)
 	} else if isShulker(id.Name()) && w.Tile(pos).GetListTag("Items").Len() > 0 {
 		e.Drops = w.drops(pos, id, tool)
 	}
@@ -248,6 +249,7 @@ func (p *Player) breakBlock(pos world.BlockPos) bool {
 		w.set(at, w.left(at))
 	}
 	w.spill(pos, e.Drops)
+	w.DropXP(middle(pos), e.XP)
 	w.spill(pos, inside)
 	w.Update(parts...)
 	if p.mode != Creative && p.HeldItem().Equal(tool) && !tool.Empty() {

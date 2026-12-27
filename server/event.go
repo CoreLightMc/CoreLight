@@ -213,7 +213,7 @@ type (
 		Drops         []item.Stack // what falls out; plugins may change it
 		KeepInventory bool
 		KeepXP        bool
-		XP            int    // what would fall out as experience orbs; the server doesn't have those yet
+		XP            int    // the experience that falls out
 		Message       string // sent to everyone; "" for none
 		ScreenMessage string // for the death screen
 	}
@@ -290,6 +290,7 @@ type (
 		Block  block.ID
 		Item   item.Stack   // what the player holds
 		Drops  []item.Stack // what will fall out; plugins may change it. It's empty in the creative mode.
+		XP     int          // the experience that will fall out
 	}
 	// BlockPlaceEvent is called before a player places a block.
 	BlockPlaceEvent struct {
@@ -374,6 +375,49 @@ type (
 		Cancellable
 		Player *Player
 		Item   *DroppedItem
+	}
+	// PlayerPickupProjectileEvent is called before a player takes an arrow or a trident out of a block.
+	PlayerPickupProjectileEvent struct {
+		Cancellable
+		Player     *Player
+		Projectile *Projectile
+		Item       item.Stack
+	}
+	// PlayerClickEntityEvent is called when a player clicks an entity, or hits it. Cancelling it prevents the damage and NPC.OnClick.
+	PlayerClickEntityEvent struct {
+		Cancellable
+		Player *Player
+		Entity Entity
+		Attack bool
+		Item   item.Stack
+	}
+	// PlayerShootBowEvent is called before a player shoots. The arrow may be changed.
+	PlayerShootBowEvent struct {
+		Cancellable
+		Player *Player
+		Bow    item.Stack
+		Arrow  *Projectile
+	}
+	// ProjectileLaunchEvent is called before a projectile starts to fly.
+	ProjectileLaunchEvent struct {
+		Cancellable
+		Projectile *Projectile
+		Player     *Player // who throws it, or nil
+	}
+	// ProjectileHitEvent is called when a projectile has hit something: a player, a mob or a block. The other two are nil. For the
+	// damage see PlayerDamageEvent and MobDamageEvent.
+	ProjectileHitEvent struct {
+		Projectile *Projectile
+		Player     *Player
+		Mob        *Mob
+		Block      *BlockHit
+		At         Vec3
+	}
+	// MobSpawnEvent is called before a new mob comes into a world.
+	MobSpawnEvent struct {
+		Cancellable
+		Mob   *Mob
+		World *World
 	}
 	// ItemSpawnEvent is called when an item was dropped into a world.
 	ItemSpawnEvent struct{ Item *DroppedItem }

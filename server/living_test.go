@@ -176,7 +176,7 @@ func TestDeath(t *testing.T) {
 		}
 		count := func() (n int) {
 			for _, c := range w.chunks {
-				for d := range c.items {
+				for d := range c.items() {
 					n += d.stack.Count
 				}
 			}

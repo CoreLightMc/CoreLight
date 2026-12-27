@@ -42,6 +42,7 @@ var (
 	things  = flag.Bool("items", false, "test the inventory; the bots need the permission for /give and /clear")
 	builds  = flag.Bool("blocks", false, "test placing, breaking and chests in a flat world; needs -stay 22s and the same permissions")
 	fights  = flag.Bool("fight", false, "test health, death, effects and food in a flat world; needs -stay 26s and the same permissions")
+	lives   = flag.Bool("entities", false, "test mobs, NPCs, arrows and experience in a flat world; needs -stay 20s and the same permissions")
 	enemy   = flag.String("foe", "", "with -fight: the game version of the opponents, empty for the same one. A proxy takes two new bots without an account for one player")
 	saved   = flag.Bool("saved", false, "with -items: the inventory of the last time must be there")
 	tour    = flag.String("tour", "", "comma separated worlds between which the bots go all the time; they need the permission for /world")
@@ -98,6 +99,7 @@ func main() {
 				}()
 				defer func() { <-done }()
 			}
+			b.living = newEntities(24+int32(i)*12, max(0, p.ID()-2200))
 			err := b.run(len(protos))
 			mu.Lock()
 			defer mu.Unlock()
@@ -137,6 +139,7 @@ type bot struct {
 	build   blockTest
 	fight   fightTest
 	trip    trip
+	living  entityTest
 }
 
 func (b *bot) report(format string, a ...any) {
@@ -232,6 +235,9 @@ func (b *bot) run(others int) error {
 	if *builds {
 		return b.checkBlocks()
 	}
+	if *lives {
+		return b.checkEntities()
+	}
 	if *script == "" && len(b.texts) == 0 {
 		return errors.New("no message came")
 	}
@@ -260,6 +266,10 @@ func (b *bot) act(stop chan struct{}) {
 		}
 		if *builds {
 			_ = b.conn.WritePacket(b.actBlocks(i))
+			continue
+		}
+		if *lives {
+			_ = b.conn.WritePacket(b.actEntities(i))
 			continue
 		}
 		if *tour != "" {
@@ -314,7 +324,10 @@ func (b *bot) handle(pk packet.Packet) error {
 	if *fights {
 		b.handleFight(pk)
 	}
-	if *things || *builds || *fights {
+	if *lives {
+		b.handleEntities(pk)
+	}
+	if *things || *builds || *fights || *lives {
 		b.handleItems(pk)
 	}
 	switch pk := pk.(type) {
