@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"apex/protocol"
@@ -75,6 +76,7 @@ var ErrUsage = errors.New("wrong usage")
 var ErrNoPlayer = errors.New("that player isn't online")
 
 type commandMap struct {
+	mu     sync.RWMutex
 	byName map[string]*Command
 }
 
@@ -83,13 +85,15 @@ type commandMap struct {
 func (c *Context) AddCommand(cmd Command) {
 	cmd.ctx = c
 	c.Server.addCommand(cmd)
-	for _, p := range c.Server.online {
-		p.sendCommands()
+	for _, p := range c.Server.onlineNow() {
+		p.Do(p.sendCommands)
 	}
 }
 
 func (s *Server) addCommand(cmd Command) {
 	m := &s.commands
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.byName == nil {
 		m.byName = map[string]*Command{}
 	}
@@ -104,7 +108,15 @@ func (s *Server) addCommand(cmd Command) {
 	}
 }
 
+func (m *commandMap) find(name string) *Command {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.byName[strings.ToLower(name)]
+}
+
 func (m *commandMap) removePlugin(ctx *Context) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	for n, c := range m.byName {
 		if c.ctx == ctx {
 			delete(m.byName, n)
@@ -114,6 +126,8 @@ func (m *commandMap) removePlugin(ctx *Context) {
 
 // Commands returns all commands, sorted by name.
 func (s *Server) Commands() []*Command {
+	s.commands.mu.RLock()
+	defer s.commands.mu.RUnlock()
 	var out []*Command
 	for _, n := range sorted(s.commands.byName) {
 		if c := s.commands.byName[n]; c.Name == n {
@@ -127,7 +141,8 @@ func (c *Command) allowed(by CommandSender) bool {
 	return c.Permission == "" || by.HasPermission(c.Permission)
 }
 
-// Execute runs a command line (without the slash) as someone.
+// Execute runs a command line (without the slash) as someone. It must be called in the loop where the sender is: the
+// player's, or the server's for the console.
 func (s *Server) Execute(by CommandSender, line string) {
 	e := Call(s, &CommandEvent{Sender: by, Line: strings.TrimSpace(line)})
 	if e.Cancelled() {
@@ -140,13 +155,17 @@ func (s *Server) Execute(by CommandSender, line string) {
 	if by.Name() != "CONSOLE" {
 		s.Log.Info("command", "player", by.Name(), "line", s.commands.forLog(e.Line))
 	}
-	cmd := s.commands.byName[strings.ToLower(args[0])]
+	cmd := s.commands.find(args[0])
 	if cmd == nil || !cmd.allowed(by) {
 		by.SendMessage("§cUnknown command: " + Clean(args[0]) + ". Use /help for a list.")
 		return
 	}
 	err := errors.New("the command crashed; the staff can find out more in the log")
 	s.protect("command /"+cmd.Name, func() { err = cmd.Run(by, args[1:]) })
+	cmd.answer(by, err)
+}
+
+func (cmd *Command) answer(by CommandSender, err error) {
 	switch {
 	case errors.Is(err, ErrUsage):
 		usage := cmd.Usage
@@ -157,6 +176,20 @@ func (s *Server) Execute(by CommandSender, line string) {
 	case err != nil:
 		by.SendMessage("§c" + strings.ToUpper(err.Error()[:1]) + err.Error()[1:] + ".")
 	}
+}
+
+// With runs f, a part of a command that works on a player who may be in another world. If the player is where the sender is,
+// f runs at once. Otherwise it runs in the player's loop, and the sender gets to see an error later.
+func (s *Server) With(by CommandSender, p *Player, f func() error) error {
+	if me, ok := by.(*Player); ok {
+		if w := me.home.Load(); me == p || w != nil && p.in(w) {
+			return f()
+		}
+	}
+	if !p.Do(func() { new(Command).answer(by, f()) }) {
+		return ErrNoPlayer
+	}
+	return nil
 }
 
 // secret commands of login plugins: what follows them is a password and must not be in the log.
@@ -265,7 +298,11 @@ const (
 )
 
 // AddPermission says who has a permission from the start. Permissions that weren't added are for ops.
-func (s *Server) AddPermission(name string, d Default) { s.permissions[strings.ToLower(name)] = d }
+func (s *Server) AddPermission(name string, d Default) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.permissions[strings.ToLower(name)] = d
+}
 
 // HasPermission tells whether the player may do something. What was set for the player counts first, then the default.
 func (p *Player) HasPermission(name string) bool {
@@ -282,7 +319,10 @@ func (p *Player) HasPermission(name string) bool {
 	if v, ok := p.attachments["*"]; ok {
 		return v
 	}
-	switch p.s.permissions[name] {
+	p.s.mu.RLock()
+	d := p.s.permissions[name]
+	p.s.mu.RUnlock()
+	switch d {
 	case ForEveryone:
 		return true
 	case ForNobody:
@@ -308,10 +348,9 @@ func (p *Player) IsOp() bool { return p.s.lists.isOp(p.Name()) }
 
 // SetOp makes someone an operator, or not any more. They needn't be online.
 func (s *Server) SetOp(name string, on bool) error {
-	s.lists.ops = toggleName(s.lists.ops, name, on)
+	err := s.lists.change(func() { s.lists.ops = toggleName(s.lists.ops, name, on) })
 	if p := s.Player(name); p != nil {
-		p.sendAbilities()
-		p.sendCommands()
+		p.Do(func() { p.sendAbilities(); p.sendCommands() })
 	}
-	return s.lists.save()
+	return err
 }

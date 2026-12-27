@@ -64,6 +64,8 @@ func TestGarbage(t *testing.T) {
 	s.Wait(func() { before = s.Tick(); s.Execute(s.Console(), "list") })
 	time.Sleep(200 * time.Millisecond)
 	s.Wait(func() {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
 		if s.Tick() == before || len(s.players) != 0 {
 			t.Errorf("tick %d -> %d, %d players", before, s.Tick(), len(s.players))
 		}

@@ -1,8 +1,11 @@
 package server
 
 import (
+	"maps"
 	"reflect"
 	"slices"
+	"sync"
+	"sync/atomic"
 
 	"apex/block"
 	"apex/effect"
@@ -46,11 +49,36 @@ type handler struct {
 	call           func(any)
 }
 
-type events struct{ byType map[reflect.Type][]handler }
+// events holds the handlers. The map is never changed, only replaced, so that all worlds can read it at the same time.
+type events struct {
+	mu     sync.Mutex
+	byType atomic.Pointer[map[reflect.Type][]handler]
+}
+
+func (e *events) of(t reflect.Type) []handler {
+	if m := e.byType.Load(); m != nil {
+		return (*m)[t]
+	}
+	return nil
+}
+
+func (e *events) change(f func(map[reflect.Type][]handler)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	m := map[reflect.Type][]handler{}
+	if old := e.byType.Load(); old != nil {
+		maps.Copy(m, *old)
+	}
+	f(m)
+	e.byType.Store(&m)
+}
 
 // On calls f for every event of its type, such as:
 //
 //	server.On(ctx, server.Normal, func(e *server.PlayerJoinEvent) { ... })
+//
+// Events run in the loop of the world where they happen, so handlers can run at the same time in several worlds: what a
+// plugin shares between them needs a lock. An event's own player and world may be used freely in it; for others see Player.Do.
 //
 // Handlers don't see events that were cancelled before them, except with OnAll.
 func On[E any](ctx *Context, p Priority, f func(*E)) { listen(ctx, p, false, f) }
@@ -60,18 +88,16 @@ func OnAll[E any](ctx *Context, p Priority, f func(*E)) { listen(ctx, p, true, f
 
 func listen[E any](ctx *Context, p Priority, all bool, f func(*E)) {
 	t := reflect.TypeFor[E]()
-	ev := &ctx.Server.events
-	if ev.byType == nil {
-		ev.byType = map[reflect.Type][]handler{}
-	}
-	hs := append(slices.Clone(ev.byType[t]), handler{ctx, p, all, func(e any) { f(e.(*E)) }})
-	slices.SortStableFunc(hs, func(a, b handler) int { return int(a.priority - b.priority) })
-	ev.byType[t] = hs
+	ctx.Server.events.change(func(m map[reflect.Type][]handler) {
+		hs := append(slices.Clone(m[t]), handler{ctx, p, all, func(e any) { f(e.(*E)) }})
+		slices.SortStableFunc(hs, func(a, b handler) int { return int(a.priority - b.priority) })
+		m[t] = hs
+	})
 }
 
 // Call passes an event to its handlers and returns it. Plugins can call events of their own types as well.
 func Call[E any](s *Server, e *E) *E {
-	for _, h := range s.events.byType[reflect.TypeFor[E]()] {
+	for _, h := range s.events.of(reflect.TypeFor[E]()) {
 		if c, ok := any(e).(cancellable); ok && c.Cancelled() && !h.evenIfCanceled {
 			continue
 		}
@@ -80,12 +106,14 @@ func Call[E any](s *Server, e *E) *E {
 	return e
 }
 
-func hasHandlers[E any](s *Server) bool { return len(s.events.byType[reflect.TypeFor[E]()]) > 0 }
+func hasHandlers[E any](s *Server) bool { return len(s.events.of(reflect.TypeFor[E]())) > 0 }
 
 func (e *events) removePlugin(ctx *Context) {
-	for t, hs := range e.byType {
-		e.byType[t] = slices.DeleteFunc(slices.Clone(hs), func(h handler) bool { return h.plugin == ctx })
-	}
+	e.change(func(m map[reflect.Type][]handler) {
+		for t, hs := range m {
+			m[t] = slices.DeleteFunc(slices.Clone(hs), func(h handler) bool { return h.plugin == ctx })
+		}
+	})
 }
 
 type (
@@ -95,7 +123,7 @@ type (
 		Login  *network.Login
 		Refuse string
 	}
-	// PlayerLoginEvent is called when the player's data is loaded, before the world is sent. World and Position may be changed.
+	// PlayerLoginEvent is called when the player's data is loaded, before the world is sent. Player.Teleport works here.
 	PlayerLoginEvent struct {
 		Player *Player
 		Refuse string
@@ -142,6 +170,11 @@ type (
 		Cancellable
 		Player   *Player
 		From, To Location
+	}
+	// PlayerChangeWorldEvent is called when a player has arrived in another world, in the new world's loop.
+	PlayerChangeWorldEvent struct {
+		Player   *Player
+		From, To *World
 	}
 	// PlayerGameModeChangeEvent is called before the game mode changes.
 	PlayerGameModeChangeEvent struct {

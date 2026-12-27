@@ -63,7 +63,7 @@ func (p *Player) blockAction(action int64, at *protocol.BlockPosition, face int6
 			}
 			return
 		case p.mode == Creative:
-			if w.Block(pos) != block.Air() && (p.broke != pos || p.s.tick > p.brokeAt+5) { // START_BREAK has done it already, and sand may have fallen there since
+			if w.Block(pos) != block.Air() && (p.broke != pos || p.now > p.brokeAt+5) { // START_BREAK has done it already, and sand may have fallen there since
 				p.breakBlock(pos)
 			}
 			return
@@ -103,7 +103,7 @@ func (p *Player) startBreaking(pos world.BlockPos, face int64) {
 		w.Update(at)
 	}
 	if p.mode == Creative {
-		p.broke, p.brokeAt = pos, p.s.tick
+		p.broke, p.brokeAt = pos, p.now
 		p.breakBlock(pos)
 		return
 	}

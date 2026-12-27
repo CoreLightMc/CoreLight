@@ -45,7 +45,7 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 		w.change(pos, id.WithBit("open_bit", open))
 		sound(open, protocol.LevelSoundEvent_FENCE_GATE_OPEN, protocol.LevelSoundEvent_FENCE_GATE_CLOSE)
 	case strings.HasSuffix(n, "_button"):
-		if id.Bit("button_pressed_bit") && w.pressed[pos] > w.s.tick {
+		if id.Bit("button_pressed_bit") && w.pressed[pos] > w.now {
 			return true
 		}
 		wait := int64(30)
@@ -55,7 +55,7 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 		if w.pressed == nil {
 			w.pressed = map[world.BlockPos]int64{}
 		}
-		w.pressed[pos] = w.s.tick + wait
+		w.pressed[pos] = w.now + wait
 		w.change(pos, id.WithBit("button_pressed_bit", true))
 		w.Sound(pos, protocol.LevelSoundEvent_POWER_ON)
 		w.later(wait, func() {

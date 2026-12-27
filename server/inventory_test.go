@@ -3,6 +3,8 @@ package server
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
+	"strings"
 	"testing"
 
 	"apex/block"
@@ -19,14 +21,28 @@ func ghost(s *Server, proto int64, sent func(protocol.Packet)) *Player {
 	c.Login = &network.Login{Name: "Alex"}
 	p := newPlayer(s, c)
 	p.loc = s.defaultWorld.SafeSpawn()
-	p.stage, p.joined, p.viewDistance = stagePlaying, true, 4
+	p.stage, p.viewDistance = stagePlaying, 4
+	p.joined.Store(true)
+	p.home.Store(s.defaultWorld)
+	s.defaultWorld.players = append(s.defaultWorld.players, p)
+	s.mu.Lock()
 	s.players["alex"] = p
-	s.online = append(s.online, p)
+	s.online = append(slices.Clone(s.online), p)
+	s.mu.Unlock()
 	if sent != nil {
 		On(&Context{Server: s}, Normal, func(e *PacketSendEvent) { sent(e.Packet) })
 	}
 	p.view.sync()
 	return p
+}
+
+// forget takes a ghost out of the game without saving anything.
+func forget(p *Player) {
+	p.vanish()
+	p.s.mu.Lock()
+	p.s.online = nil
+	delete(p.s.players, strings.ToLower(p.Name()))
+	p.s.mu.Unlock()
 }
 
 func TestInventory(t *testing.T) {
@@ -96,7 +112,7 @@ func (c *client) ask(actions ...protocol.ItemStackRequestAction) bool {
 func setup(t *testing.T, proto int64) (*Server, *client) {
 	s := start(t, t.TempDir())
 	c := &client{t: t}
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		c.p = ghost(s, proto, func(pk protocol.Packet) {
 			w := protocol.NewWriter() // everything must be possible to send
 			pk.EncodePayload(w, proto)
@@ -122,7 +138,7 @@ func TestRequests(t *testing.T) {
 func testRequests(t *testing.T, proto int64) {
 	s, c := setup(t, proto)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		p := c.p
 		check := func(what string, ok, want bool) {
 			t.Helper()
@@ -211,7 +227,7 @@ func testRequests(t *testing.T, proto int64) {
 func TestNoItemsFromNothing(t *testing.T) {
 	s, c := setup(t, 766)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		p, r := c.p, rand.New(rand.NewPCG(1, 2))
 		kinds := []item.Stack{item.Must("stone", 1), item.Must("diamond", 1), item.Must("ender_pearl", 1), item.Must("diamond_sword", 1), item.Must("diamond_boots", 1)}
 		p.inv.Add(kinds[0].WithCount(150), kinds[1].WithCount(100), kinds[2].WithCount(40), kinds[3].WithCount(3), kinds[4].WithCount(2))
@@ -299,7 +315,7 @@ func TestNoItemsFromNothing(t *testing.T) {
 func TestDropByKey(t *testing.T) {
 	s, c := setup(t, 766)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		p := c.p
 		p.inv.SetItem(3, item.Must("stone", 10).WithCustomName("Mine"))
 		window := protocol.ContainerIds_INVENTORY
@@ -331,11 +347,11 @@ func TestDroppedItems(t *testing.T) {
 	stone, gold := item.Must("stone", 40), item.Must("gold_ingot", 5).WithCustomName("Coin")
 	step := func(n int) {
 		for range n {
-			s.tick++
+			s.defaultWorld.now++
 			s.defaultWorld.tickItems()
 		}
 	}
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := s.defaultWorld
 		w.SetBlock(world.BlockPos{X: 20, Y: 6, Z: 20}, block.Of("glass"))
 		w.SetBlock(world.BlockPos{X: 30, Y: 4, Z: 30}, block.Of("stone_block_slab"))
@@ -395,14 +411,13 @@ func TestDroppedItems(t *testing.T) {
 		if err := d.save(); err != nil {
 			t.Fatal(err)
 		}
-		s.online = nil
-		delete(s.players, "alex")
+		forget(p)
 	})
 	stop(t, s)
 
 	s = start(t, dir)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := s.defaultWorld
 		w.Block(world.BlockPos{X: 19, Z: 20})
 		if len(w.items) != 1 {
@@ -423,7 +438,6 @@ func TestDroppedItems(t *testing.T) {
 			p.enderChest.Item(26).Name != "minecraft:red_wool" || p.held != 4 || d.tag.GetListTag(lostItems).Len() != 1 {
 			t.Errorf("the player has %v, %v, %v; held %d", p.inv.Items(), p.armor.Items(), p.offHand.Items(), p.held)
 		}
-		s.online = nil
-		delete(s.players, "alex")
+		forget(p)
 	})
 }

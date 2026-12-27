@@ -112,6 +112,13 @@ func (b *bot) actFight(tick uint64) packet.Packet {
 			wrong("%s is %v instead of %v", name, got, want)
 		}
 	}
+	// theirID is the foe as this bot sees it. Behind a proxy that isn't the number the foe has for itself.
+	theirID := func() uint64 {
+		if ids := t.added[t.foe.name]; len(ids) > 0 {
+			return ids[0]
+		}
+		return 0
+	}
 	theirs := func(check func()) {
 		t.foe.mu.Lock()
 		defer t.foe.mu.Unlock()
@@ -149,7 +156,7 @@ func (b *bot) actFight(tick uint64) packet.Packet {
 			if f.pushed == 0 {
 				wrong("the hit doesn't push")
 			}
-			if f.events[t.foe.me()][packet.ActorEventHurt] == 0 || t.events[t.foe.me()][packet.ActorEventHurt] == 0 {
+			if f.events[t.foe.me()][packet.ActorEventHurt] == 0 || t.events[theirID()][packet.ActorEventHurt] == 0 {
 				wrong("the hit can't be seen")
 			}
 		})
@@ -164,12 +171,12 @@ func (b *bot) actFight(tick uint64) packet.Packet {
 	case 105:
 		theirs(func() {
 			is(f, "health", 0)
-			if !f.screen || !f.spawnOK || t.events[t.foe.me()][packet.ActorEventDeath] == 0 {
-				wrong("death: screen %v, answer %v, seen %v", f.screen, f.spawnOK, t.events[t.foe.me()])
+			if !f.screen || !f.spawnOK || t.events[theirID()][packet.ActorEventDeath] == 0 {
+				wrong("death: screen %v, answer %v, seen %v", f.screen, f.spawnOK, t.events[theirID()])
 			}
 		})
 	case 125:
-		if t.removed[t.foe.me()] == 0 {
+		if t.removed[theirID()] == 0 {
 			wrong("the body stays")
 		}
 		_ = t.foe.conn.WritePacket(&packet.PlayerAction{EntityRuntimeID: t.foe.me(), ActionType: protocol.PlayerActionRespawn})

@@ -109,8 +109,11 @@ func (p *Player) canEat(f item.Food) bool {
 
 // startUsing begins to eat or drink what is in the hand.
 func (p *Player) startUsing() {
+	if p.Cooldown(p.HeldItem().Name) > 0 {
+		return
+	}
 	if f, ok := p.HeldItem().Food(); ok && p.canEat(f) {
-		p.using, p.usingSince, p.usingItem, p.dirtyMetadata = true, p.s.tick, p.HeldItem(), true
+		p.using, p.usingSince, p.usingItem, p.dirtyMetadata = true, p.now, p.HeldItem(), true
 	} else if ok {
 		p.dirtyAttributes = true // the client thinks to be hungry
 	}
@@ -128,7 +131,7 @@ func (p *Player) tickUsing() {
 	}
 	s := p.HeldItem()
 	f, ok := s.Food()
-	n := p.s.tick - p.usingSince
+	n := p.now - p.usingSince
 	if !ok || !s.SameType(p.usingItem) || n > int64(f.Ticks)+100 {
 		p.stopUsing()
 		return
@@ -149,7 +152,7 @@ func (p *Player) finishUsing() {
 		p.stopUsing()
 		return
 	}
-	if p.s.tick-p.usingSince < int64(f.Ticks)*3/4 { // packets don't arrive evenly
+	if p.now-p.usingSince < int64(f.Ticks)*3/4 { // packets don't arrive evenly
 		p.dirtyAttributes, p.view.sendAll = true, true
 		return
 	}
@@ -321,10 +324,10 @@ func (p *Player) tickEffects() {
 		}
 		left := int64(e.Duration)
 		if e.Duration == effect.Forever {
-			left = p.s.tick
+			left = p.now
 		}
 		if every > 0 && left%int64(every) == 0 {
-			if p.apply(e); p.dead || p.closed {
+			if p.apply(e); p.dead || p.closed.Load() {
 				return
 			}
 		}

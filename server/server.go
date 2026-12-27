@@ -1,8 +1,9 @@
 // Package server is the game itself: worlds, players, commands and plugins. It follows PocketMine-MP (NetherGames)
 // in how it behaves and in the names plugins use.
 //
-// One goroutine, the main loop, runs all of it, so plugins need no locks. Only network traffic, reading and writing
-// worlds and encoding chunks happen elsewhere. Code from other goroutines gets into the main loop with Server.Do.
+// Every world has a goroutine of its own, its loop, so worlds run at the same time on different cores. All that belongs to
+// a world - its blocks, items and players - may only be used in its loop. The server has a loop too, for the console,
+// logins and the tasks of plugins. World.Do, Player.Do and Server.Do bring code into the right loop.
 package server
 
 import (
@@ -34,32 +35,31 @@ type Server struct {
 	Conf Config
 	Log  *slog.Logger
 
-	listener *network.Listener
-	started  time.Time
-	tick     int64
-	tasks    []*Task
-	events   events
-	plugins  []*Context
-	commands commandMap
-	packs    *packs
-
-	worlds       map[string]*World
-	defaultWorld *World
-	players      map[string]*Player // everyone who has logged in, by lower-case name
-	online       []*Player          // those who have joined, in that order
-	nextEntity   int64
+	loop
+	listener     *network.Listener
+	started      time.Time
+	tick         atomic.Int64
+	events       events
+	commands     commandMap
+	packs        *packs
 	lists        lists
-	permissions  map[string]Default
+	defaultWorld *World
+	nextEntity   atomic.Int64
+	stopping     atomic.Bool
+	whitelist    atomic.Bool
+	pong         atomic.Pointer[string]
+	encoding     chan struct{}  // limits the goroutines that encode chunks
+	loading      sync.Mutex     // held while a world is opened
+	open         sync.WaitGroup // the worlds whose loop hasn't ended
+	roster       sync.Mutex     // held while the clients' lists of players are changed
 
-	mu       sync.Mutex
-	queue    []func()
-	wake     chan struct{}
-	stopping bool
-	stopped  chan struct{}
-	pong     atomic.Pointer[string]
-	encoding chan struct{} // limits the goroutines that encode chunks
-
-	tickTimes [100]time.Duration
+	mu          sync.RWMutex // for what follows
+	worlds      map[string]*World
+	players     map[string]*Player // everyone who has logged in, by lower-case name
+	online      []*Player          // those who have joined, in that order. It's replaced, never changed.
+	tasks       []*Task
+	plugins     []*Context
+	permissions map[string]Default
 }
 
 // Start loads everything in a folder and starts the server. Plugins must be registered before.
@@ -70,9 +70,11 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, players: map[string]*Player{},
-		nextEntity: 1, permissions: map[string]Default{}, wake: make(chan struct{}, 1), stopped: make(chan struct{}),
-		encoding: make(chan struct{}, max(1, runtime.NumCPU()-1))}
-	if s.lists, err = loadLists(path); err != nil {
+		permissions: map[string]Default{}, encoding: make(chan struct{}, max(1, runtime.NumCPU()-1))}
+	s.loop.main = true
+	s.loop.init()
+	s.whitelist.Store(conf.Whitelist)
+	if err = s.lists.load(path); err != nil {
 		return nil, err
 	}
 	if s.packs, err = loadPacks(filepath.Join(path, "resource_packs")); err != nil {
@@ -97,7 +99,7 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 			log.Error("world couldn't be loaded", "err", err)
 		}
 	}
-	s.defaultWorld = s.worlds[strings.ToLower(conf.LevelName)]
+	s.defaultWorld = s.World(conf.LevelName)
 	s.updatePong()
 	s.enablePlugins()
 	s.listener, err = network.Listen(network.Config{
@@ -109,67 +111,16 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 	s.updatePong()
-	go s.loop()
+	go func() {
+		s.run(s, s.doTick, s.stopping.Load)
+		s.shutdown()
+	}()
 	log.Info("server is ready", "address", s.listener.Addr(), "took", time.Since(begin).Round(time.Millisecond))
 	return s, nil
 }
 
 func (s *Server) compression() network.Compression {
 	return network.Compression{Level: s.Conf.CompressionLevel, Threshold: s.Conf.CompressionThreshold}
-}
-
-// Do runs f in the main loop, soon. It can be called from any goroutine.
-func (s *Server) Do(f func()) {
-	s.mu.Lock()
-	s.queue = append(s.queue, f)
-	s.mu.Unlock()
-	select {
-	case s.wake <- struct{}{}:
-	default:
-	}
-}
-
-// Wait is Do that waits until f is done. It must not be called in the main loop. It returns false if the server stopped.
-func (s *Server) Wait(f func()) bool {
-	done := make(chan struct{})
-	s.Do(func() { defer close(done); f() })
-	select {
-	case <-done:
-		return true
-	case <-s.stopped:
-		return false
-	}
-}
-
-func (s *Server) loop() {
-	t := time.NewTicker(time.Second / TicksPerSecond)
-	defer t.Stop()
-	for !s.stopping {
-		select {
-		case <-s.wake:
-			s.runQueue()
-		case <-t.C:
-			begin := time.Now()
-			s.protect("tick", s.doTick)
-			d := time.Since(begin)
-			s.tickTimes[s.tick%int64(len(s.tickTimes))] = d
-			if d > time.Second {
-				s.Log.Warn("a tick took very long", "took", d.Round(time.Millisecond))
-			}
-		}
-	}
-	s.shutdown()
-	close(s.stopped)
-}
-
-func (s *Server) runQueue() {
-	s.mu.Lock()
-	q := s.queue
-	s.queue = nil
-	s.mu.Unlock()
-	for _, f := range q {
-		s.protect("work", f)
-	}
 }
 
 // protect keeps a bug in one part from stopping the server.
@@ -188,20 +139,10 @@ func stack() string {
 }
 
 func (s *Server) doTick() {
-	s.tick++
-	s.runTasks()
-	for _, p := range s.players {
-		p.tick()
-	}
-	for _, w := range s.worlds {
-		w.tick()
-	}
-	if s.tick%TicksPerSecond == 0 {
+	if s.tick.Add(1)%TicksPerSecond == 0 {
 		s.updatePong()
 	}
-	if n := int64(s.Conf.AutosaveMinutes) * 60 * TicksPerSecond; n > 0 && s.tick%n == 0 {
-		s.SaveAll()
-	}
+	s.runTasks()
 }
 
 func (s *Server) updatePong() {
@@ -215,33 +156,58 @@ func (s *Server) updatePong() {
 	}
 	motd := strings.NewReplacer(";", "\\;", "\n", " ").Replace(s.Conf.Motd)
 	p := fmt.Sprintf("MCPE;%s;%d;%s;%d;%d;%d;%s;%s;1;%d;%d;", motd, protocol.CURRENT_PROTOCOL, protocol.MINECRAFT_VERSION_NETWORK,
-		len(s.online), s.Conf.MaxPlayers, id, Name, mode, s.Conf.Port, s.Conf.Port)
+		len(s.onlineNow()), s.Conf.MaxPlayers, id, Name, mode, s.Conf.Port, s.Conf.Port)
 	s.pong.Store(&p)
 }
 
 // Stop ends the server after the current work. Wait for Stopped to know when all is saved.
-func (s *Server) Stop() { s.Do(func() { s.stopping = true }) }
+func (s *Server) Stop() { s.Do(func() { s.stopping.Store(true) }) }
 
 // Stopped is closed when the server has stopped.
-func (s *Server) Stopped() <-chan struct{} { return s.stopped }
+func (s *Server) Stopped() <-chan struct{} { return s.ended }
 
 func (s *Server) shutdown() {
+	defer close(s.ended)
+	s.stopping.Store(true) // whoever comes to a world now has to leave
 	s.Log.Info("stopping")
-	for _, p := range s.players {
+	s.mu.RLock()
+	players := mapValues(s.players)
+	s.mu.RUnlock()
+	for _, p := range players {
 		p.Disconnect("Server closed")
+		p.Do(func() { p.leave("Server closed") })
 	}
-	// The connections end by themselves; what's left of the players is cleaned up here.
-	for _, p := range mapValues(s.players) {
-		s.protect("goodbye", func() { p.leave("Server closed") }) // the worlds must be saved whatever happens
-	}
-	for i := len(s.plugins) - 1; i >= 0; i-- {
-		s.plugins[i].disable()
-	}
-	for _, w := range s.worlds {
-		if err := w.close(); err != nil {
-			s.Log.Error("world couldn't be saved", "world", w.Name(), "err", err)
+	late := time.After(15 * time.Second)
+	for _, p := range players {
+		for gone := false; !gone; {
+			select {
+			case <-p.hasLeft:
+				gone = true
+			case <-s.wake: // players who are still loading leave in this loop
+				s.work(s)
+			case <-late:
+				s.Log.Error("a player couldn't be saved in time", "player", p.Name())
+				late = time.After(time.Second)
+				gone = true
+			}
 		}
 	}
+	s.mu.RLock()
+	plugins := slices.Clone(s.plugins)
+	s.mu.RUnlock()
+	for _, c := range slices.Backward(plugins) {
+		c.disable()
+	}
+	for _, w := range s.Worlds() {
+		w.end()
+	}
+	s.open.Wait()
+	for _, w := range s.Worlds() {
+		if w.err != nil {
+			s.Log.Error("world couldn't be saved", "world", w.Name(), "err", w.err)
+		}
+	}
+	s.finish(s)
 	if s.listener != nil {
 		time.Sleep(300 * time.Millisecond) // let the last messages reach the players
 		s.listener.Close()
@@ -249,41 +215,83 @@ func (s *Server) shutdown() {
 	s.Log.Info("stopped")
 }
 
-// SaveAll saves all worlds and players.
+// SaveAll saves all worlds and players, in the background.
 func (s *Server) SaveAll() {
-	for _, w := range s.worlds {
-		w.Save()
-	}
-	for _, p := range s.online {
-		p.save()
+	for _, w := range s.Worlds() {
+		w.Do(w.saveAll)
 	}
 }
 
 // Tick is the number of ticks since the start.
-func (s *Server) Tick() int64 { return s.tick }
+func (s *Server) Tick() int64 { return s.tick.Load() }
 
-// TPS is how many ticks per second the server manages, and load how much of its time it needs (0 to 1).
+// TPS is how many ticks per second the slowest world manages, and load how much of its time it needs (0 to 1).
 func (s *Server) TPS() (tps, load float64) {
-	var sum time.Duration
-	n := min(s.tick, int64(len(s.tickTimes)))
-	for _, d := range s.tickTimes {
-		sum += d
+	tps, load = s.loop.TPS()
+	for _, w := range s.Worlds() {
+		if t, l := w.TPS(); l > load {
+			tps, load = t, l
+		}
 	}
-	if n == 0 {
-		return TicksPerSecond, 0
-	}
-	load = sum.Seconds() / float64(n) * TicksPerSecond
-	return min(TicksPerSecond, TicksPerSecond/max(load, 1e-9)), load
+	return tps, load
 }
 
 // ---- players
 
 // Players returns everyone who has joined.
-func (s *Server) Players() []*Player { return slices.Clone(s.online) }
+func (s *Server) Players() []*Player { return slices.Clone(s.onlineNow()) }
+
+// onlineNow is Players without a copy. The list must not be changed.
+func (s *Server) onlineNow() []*Player {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.online
+}
+
+// addOnline shows a new player in everyone's list. The player's client got the list when loading began, so it's told
+// what has changed since.
+func (s *Server) addOnline(p *Player) {
+	s.roster.Lock()
+	defer s.roster.Unlock()
+	s.mu.Lock()
+	others := s.online
+	s.online = append(slices.Clone(others), p)
+	s.mu.Unlock()
+	s.send(others, protocol.PlayerListPacket_Create([]*protocol.PlayerListEntry{p.listEntry()}))
+	var come, gone []*protocol.PlayerListEntry
+	for _, o := range others {
+		if !p.listed[o] {
+			come = append(come, o.listEntry())
+		}
+		delete(p.listed, o)
+	}
+	for o := range p.listed {
+		gone = append(gone, protocol.PlayerListEntry_CreateRemovalEntry(o.UUID()))
+	}
+	p.listed = nil
+	if gone != nil {
+		p.Send(protocol.PlayerListPacket_Create(gone))
+	}
+	if come != nil {
+		p.Send(protocol.PlayerListPacket_Create(come))
+	}
+}
+
+func (s *Server) removeOnline(p *Player) {
+	s.roster.Lock()
+	defer s.roster.Unlock()
+	s.mu.Lock()
+	s.online = slices.DeleteFunc(slices.Clone(s.online), func(o *Player) bool { return o == p })
+	left := s.online
+	s.mu.Unlock()
+	s.send(left, protocol.PlayerListPacket_Create([]*protocol.PlayerListEntry{protocol.PlayerListEntry_CreateRemovalEntry(p.UUID())}))
+}
 
 // Player finds a player by their exact name; upper and lower case don't matter.
 func (s *Server) Player(name string) *Player {
-	if p := s.players[strings.ToLower(name)]; p != nil && p.joined {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if p := s.players[strings.ToLower(name)]; p != nil && p.joined.Load() {
 		return p
 	}
 	return nil
@@ -295,7 +303,7 @@ func (s *Server) FindPlayer(prefix string) *Player {
 		return p
 	}
 	var best *Player
-	for _, p := range s.online {
+	for _, p := range s.onlineNow() {
 		if strings.HasPrefix(strings.ToLower(p.Name()), strings.ToLower(prefix)) && (best == nil || len(p.Name()) < len(best.Name())) {
 			best = p
 		}
@@ -306,7 +314,7 @@ func (s *Server) FindPlayer(prefix string) *Player {
 // Broadcast sends a message to all players and the console.
 func (s *Server) Broadcast(message string) {
 	s.Log.Info(Clean(message))
-	s.send(s.online, protocol.TextPacket_Raw(message))
+	s.send(s.onlineNow(), protocol.TextPacket_Raw(message))
 }
 
 // send sends packets to several players, encoding them only once for each version.
@@ -328,20 +336,32 @@ func (s *Server) send(to []*Player, packets ...protocol.Packet) {
 
 // accept lets a player who has signed in into the server and handles their packets. It runs in its own goroutine.
 func (s *Server) accept(c *network.Conn) {
-	var p *Player
-	if !s.Wait(func() { p = s.login(c) }) || p == nil {
-		<-c.Done()
-		return
+	var p, old *Player
+	for {
+		if !s.Wait(func() { p, old = s.login(c) }) || p == nil && old == nil {
+			<-c.Done()
+			return
+		}
+		if p != nil {
+			break
+		}
+		select { // the same player is still in the game and must be saved first
+		case <-old.hasLeft:
+		case <-c.Done():
+			return
+		case <-s.ended:
+			return
+		}
 	}
-	waiting := make(chan struct{}, 256) // a player can't fill the main loop's queue
+	waiting := make(chan struct{}, 256) // a player can't fill the loop's queue
 	problems := 0
 	err := c.Read(func(pk protocol.Packet) {
 		select {
 		case waiting <- struct{}{}:
-		case <-s.stopped:
+		case <-p.hasLeft:
 			return
 		}
-		s.Do(func() {
+		p.Do(func() {
 			defer func() { <-waiting }()
 			p.handle(pk)
 		})
@@ -357,20 +377,21 @@ func (s *Server) accept(c *network.Conn) {
 		reason = "left"
 		s.Log.Debug("connection ended", "player", p.Name(), "err", err)
 	}
-	s.Do(func() { p.leave(reason) })
+	p.Do(func() { p.leave(reason) })
 }
 
 // login checks whether the player may come in, and starts with the resource packs. It returns nil if not.
-func (s *Server) login(c *network.Conn) *Player {
+// If the same player is online already, it returns that one, who has to leave first.
+func (s *Server) login(c *network.Conn) (p, old *Player) {
 	l := c.Login
 	log := s.Log.With("player", l.Name)
-	refuse := func(message string) *Player {
+	refuse := func(message string) (p, old *Player) {
 		log.Info("refused", "ip", l.IP, "reason", Clean(message))
 		c.Send(disconnectPacket(message))
 		c.Close(message)
-		return nil
+		return nil, nil
 	}
-	if s.stopping {
+	if s.stopping.Load() {
 		return refuse("Server closed")
 	}
 	if e := Call(s, &PlayerPreLoginEvent{Login: l}); e.Refuse != "" {
@@ -380,13 +401,16 @@ func (s *Server) login(c *network.Conn) *Player {
 		return refuse("You are banned" + reasonText(b.Reason))
 	}
 	op := s.lists.isOp(l.Name)
-	if s.Conf.Whitelist && !op && !s.lists.whitelisted(l.Name) {
+	if s.whitelist.Load() && !op && !s.lists.whitelisted(l.Name) {
 		return refuse("Server is white-listed")
 	}
-	if len(s.players) >= s.Conf.MaxPlayers && !op {
+	s.mu.RLock()
+	players := mapValues(s.players)
+	s.mu.RUnlock()
+	if len(players) >= s.Conf.MaxPlayers && !op {
 		return refuse("Server is full")
 	}
-	for _, old := range s.players {
+	for _, old := range players {
 		same := old.UUID() == l.UUID
 		if !same && !strings.EqualFold(old.Name(), l.Name) {
 			continue
@@ -396,13 +420,16 @@ func (s *Server) login(c *network.Conn) *Player {
 			return refuse("Someone with this name is already playing")
 		}
 		old.Disconnect("Logged in from another location")
-		old.leave("logged in from another location")
+		old.Do(func() { old.leave("logged in from another location") })
+		return nil, old
 	}
-	p := newPlayer(s, c)
+	p = newPlayer(s, c)
+	s.mu.Lock()
 	s.players[strings.ToLower(l.Name)] = p
+	s.mu.Unlock()
 	log.Info("logged in", "ip", l.IP, "version", l.Client.GameVersion, "protocol", c.Protocol())
 	c.Send(protocol.PlayStatusPacket_Create(protocol.PlayStatusPacket_LOGIN_SUCCESS), s.packs.info())
-	return p
+	return p, nil
 }
 
 func reasonText(r string) string {

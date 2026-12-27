@@ -5,6 +5,8 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"apex/block"
@@ -65,17 +67,27 @@ type Player struct {
 	login    *network.Login
 	id       int64
 	loc      Location
+	home     atomic.Pointer[World] // nil before the first world
+	mail     mailbox
+	away     atomic.Bool // between two worlds
+	to       *Location   // another world to go to
+	now      int64       // ticks in the game
 	headYaw  float64
 	mode     GameMode
 	data     *playerData
-	display  string // name in chat
+	display  atomic.Pointer[string] // name in chat
 	nameTag  string
 	scoreTag string
 	joinedAt time.Time
 
 	stage    stage
-	joined   bool
-	closed   bool
+	joined   atomic.Bool
+	closed   atomic.Bool
+	prepared bool
+	left     bool
+	hasLeft  chan struct{}
+	listed   map[*Player]bool // those the client knew from the start
+	arrived  func()           // what to do in the next world
 	packWork packDownload
 
 	viewDistance int // in chunks; 0 until the client asked
@@ -85,7 +97,8 @@ type Player struct {
 	center       world.ChunkPos
 	sentChunks   int
 
-	seen, hidden map[*Player]struct{}
+	seen   map[*Player]struct{}
+	hidden map[int64]struct{}
 
 	onGround, sneaking, sprinting, swimming, gliding, crawling, flying bool
 	allowFlight, invisible, immobile, noClip                           bool
@@ -123,9 +136,13 @@ type Player struct {
 	dirtyAttributes, dirtyMetadata  bool
 
 	attachments map[string]bool
+	ui          sync.Mutex // for the forms, the sidebar and the boss bar
+	bossBar     *BossBar
+	views       map[int64]View   // how the player sees others, by their ID
+	cooldowns   map[string]int64 // until when
 	formID      int64
 	forms       map[int64]Form
-	sidebar     []string
+	sidebar     bool
 }
 
 type stage int
@@ -137,11 +154,11 @@ const (
 )
 
 func newPlayer(s *Server, c *network.Conn) *Player {
-	p := &Player{s: s, conn: c, login: c.Login, id: s.nextEntity, display: c.Login.Name, nameTag: c.Login.Name, speed: 0.1, flySpeed: 0.05,
-		known: map[world.ChunkPos]struct{}{}, loading: map[world.ChunkPos]struct{}{}, seen: map[*Player]struct{}{}, hidden: map[*Player]struct{}{},
+	p := &Player{s: s, conn: c, login: c.Login, id: s.nextEntity.Add(1), hasLeft: make(chan struct{}), nameTag: c.Login.Name, speed: 0.1, flySpeed: 0.05,
+		known: map[world.ChunkPos]struct{}{}, loading: map[world.ChunkPos]struct{}{}, seen: map[*Player]struct{}{}, hidden: map[int64]struct{}{},
 		attachments: map[string]bool{}, forms: map[int64]Form{}, joinedAt: time.Now(),
 		health: 20, maxHealth: 20, food: 20, saturation: 20, air: fullAir, effects: map[effect.Type]effect.Effect{}}
-	s.nextEntity++
+	p.SetDisplayName(c.Login.Name)
 	p.makeInventories()
 	return p
 }
@@ -171,20 +188,20 @@ func (p *Player) Ping() time.Duration { return p.conn.Latency() }
 func (p *Player) ID() int64 { return p.id }
 
 // Online tells whether the player is still in the game.
-func (p *Player) Online() bool { return p.joined && !p.closed }
+func (p *Player) Online() bool { return p.joined.Load() && !p.closed.Load() }
 
 // Location is where the player is.
 func (p *Player) Location() Location { return p.loc }
 
 // World is the world the player is in.
-func (p *Player) World() *World { return p.loc.World }
+func (p *Player) World() *World { return p.home.Load() }
 
 // Server is the server the player is on.
 func (p *Player) Server() *Server { return p.s }
 
 // Send sends packets as they are. It works for all versions the packet exists in.
 func (p *Player) Send(packets ...protocol.Packet) {
-	if p.closed {
+	if p.closed.Load() {
 		return
 	}
 	if hasHandlers[PacketSendEvent](p.s) {
@@ -205,37 +222,58 @@ func (p *Player) sendBlock(pos world.BlockPos, id block.ID) {
 
 // ---- coming and going
 
-// spawn puts the player in a world and sends all the client must know before the world shows.
+// spawn finds out where the player belongs, and sends them to that world.
 func (p *Player) spawn() {
 	s := p.s
-	p.stage = stageSpawning
-	p.packWork = packDownload{}
-	var err error
-	if p.data, err = loadPlayerData(s.Path, p.Name()); err != nil {
+	if p.data != nil || p.closed.Load() {
+		return
+	}
+	data, err := loadPlayerData(s.Path, p.Name())
+	if err != nil {
 		s.Log.Error("player data couldn't be loaded", "player", p.Name(), "err", err)
 		p.Disconnect("Your player data couldn't be loaded. Please tell the staff.") // joining anyway would overwrite it
 		return
 	}
-	p.mode = s.Conf.GameMode
-	p.loc = s.defaultWorld.SafeSpawn()
-	if !p.data.new {
-		if m, ok := p.data.gameMode(); ok && !s.Conf.ForceGameMode {
-			p.mode = m
+	p.data = data
+	w := s.World(data.world())
+	if w == nil {
+		w = s.defaultWorld
+	}
+	p.goTo(w.SpawnLocation())
+}
+
+// enter is called when the player comes to a world for the first time. A plugin may still send them to another one.
+func (p *Player) enter() {
+	s := p.s
+	if !p.prepared {
+		p.prepared = true
+		p.mode = s.Conf.GameMode
+		if !p.data.new {
+			if m, ok := p.data.gameMode(); ok && !s.Conf.ForceGameMode {
+				p.mode = m
+			}
+			if w := p.loc.World; strings.EqualFold(w.folder, p.data.world()) {
+				p.loc = p.data.location(w)
+			}
+			p.data.loadItems(p)
+			p.data.loadLife(p)
 		}
-		if w := s.World(p.data.world()); w != nil {
-			p.loc = p.data.location(w)
+		p.resetFlight()
+		if e := Call(s, &PlayerLoginEvent{Player: p}); e.Refuse != "" {
+			p.Disconnect(e.Refuse)
+			return
 		}
-		p.data.loadItems(p)
-		p.data.loadLife(p)
 	}
-	p.resetFlight()
-	if e := Call(s, &PlayerLoginEvent{Player: p}); e.Refuse != "" {
-		p.Disconnect(e.Refuse)
-		return
+	if !p.closed.Load() && p.to == nil {
+		p.begin()
 	}
-	if p.closed {
-		return
-	}
+}
+
+// begin sends all the client must know before the world shows.
+func (p *Player) begin() {
+	s := p.s
+	p.stage = stageSpawning
+	p.packWork = packDownload{}
 	w := p.loc.World
 	proto := p.Protocol()
 	if proto >= protocol.PROTOCOL_1_26_50 {
@@ -280,7 +318,9 @@ func (p *Player) spawn() {
 	p.sendCreative()
 	p.Send(protocol.CraftingDataPacket_Create(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, true, nil))
 	list := []*protocol.PlayerListEntry{p.listEntry()}
-	for _, o := range s.online {
+	p.listed = map[*Player]bool{}
+	for _, o := range s.onlineNow() {
+		p.listed[o] = true
 		list = append(list, o.listEntry())
 	}
 	p.Send(protocol.PlayerListPacket_Create(list))
@@ -294,14 +334,13 @@ func (p *Player) ready() {
 }
 
 func (p *Player) join() {
-	if p.joined || p.closed || p.stage != stageSpawning || p.sentChunks == 0 {
+	if p.joined.Load() || p.closed.Load() || p.stage != stageSpawning || p.sentChunks == 0 {
 		return
 	}
 	p.stage = stagePlaying
-	p.joined = true
+	p.joined.Store(true)
 	s := p.s
-	s.send(s.online, protocol.PlayerListPacket_Create([]*protocol.PlayerListEntry{p.listEntry()}))
-	s.online = append(s.online, p)
+	s.addOnline(p)
 	s.updatePong()
 	p.sendTime()
 	p.safeTicks = 60
@@ -317,68 +356,107 @@ func (p *Player) join() {
 		}
 	}
 	s.Log.Info("joined", "player", p.Name(), "world", p.loc.World.Name())
-	if e := Call(s, &PlayerJoinEvent{Player: p, Message: "§e" + p.display + " joined the game"}); e.Message != "" {
+	if e := Call(s, &PlayerJoinEvent{Player: p, Message: "§e" + p.DisplayName() + " joined the game"}); e.Message != "" {
 		s.Broadcast(e.Message)
 	}
 }
 
 func (p *Player) listEntry() *protocol.PlayerListEntry {
-	return protocol.PlayerListEntry_CreateAdditionEntry(p.UUID(), p.id, p.display, p.login.Skin, p.XUID(), "", "", p.Client().DeviceOS, false, false, false,
+	return protocol.PlayerListEntry_CreateAdditionEntry(p.UUID(), p.id, p.DisplayName(), p.login.Skin, p.XUID(), "", "", p.Client().DeviceOS, false, false, false,
 		&protocol.Color{R: 255, G: 255, B: 255, A: 255})
 }
 
 // leave removes the player from the game. The connection has ended or is about to.
 func (p *Player) leave(reason string) {
-	if p.closed {
-		if p.s.players[strings.ToLower(p.Name())] != p {
-			return
-		}
+	if p.left {
+		return
 	}
-	if p.joined {
-		p.view.forgetBox()
-		p.emptyHands()
-	}
-	p.closed = true
+	p.left = true
 	s := p.s
-	for pos := range p.known {
-		if c := p.loc.World.chunks[pos]; c != nil {
-			delete(c.viewers, p)
+	defer func() { // whatever happens before, the player must be able to come back
+		s.mu.Lock()
+		if s.players[strings.ToLower(p.Name())] == p { // only now, or the player could come back before the file is written
+			delete(s.players, strings.ToLower(p.Name()))
 		}
+		s.mu.Unlock()
+		p.mail.mu.Lock()
+		p.mail.shut = true
+		p.mail.mu.Unlock()
+		close(p.hasLeft)
+	}()
+	p.stay()
+	if p.joined.Load() {
+		p.s.protect("goodbye", func() { p.view.forgetBox(); p.emptyHands() })
 	}
-	clear(p.known)
-	for o := range s.each() {
-		delete(o.hidden, p)
+	p.closed.Store(true)
+	if w := p.home.Load(); w != nil {
+		for pos := range p.known {
+			if c := w.chunks[pos]; c != nil {
+				delete(c.viewers, p)
+			}
+		}
+		clear(p.known)
+		p.vanish()
+	}
+	clear(p.seen)
+	if p.joined.Load() {
+		s.removeOnline(p)
+		s.protect("goodbye", func() {
+			e := Call(s, &PlayerQuitEvent{Player: p, Message: "§e" + p.DisplayName() + " left the game", Reason: reason})
+			if e.Message != "" {
+				s.Broadcast(e.Message)
+			}
+		})
+		s.protect("saving a player", p.save)
+		p.joined.Store(false)
+	}
+	s.Log.Info("disconnected", "player", p.Name(), "reason", Clean(reason))
+}
+
+// vanish takes the player out of the list of the world, and out of the sight of the others.
+func (p *Player) vanish() {
+	w := p.home.Load()
+	w.players = slices.DeleteFunc(w.players, func(o *Player) bool { return o == p })
+	for _, o := range w.players {
 		if _, ok := o.seen[p]; ok {
 			delete(o.seen, p)
 			o.Send(protocol.RemoveActorPacket_Create(p.id))
 		}
 	}
-	clear(p.seen)
-	if s.players[strings.ToLower(p.Name())] == p {
-		delete(s.players, strings.ToLower(p.Name()))
-	}
-	if p.joined {
-		s.online = slices.DeleteFunc(s.online, func(o *Player) bool { return o == p })
-		s.send(s.online, protocol.PlayerListPacket_Create([]*protocol.PlayerListEntry{protocol.PlayerListEntry_CreateRemovalEntry(p.UUID())}))
-		e := Call(s, &PlayerQuitEvent{Player: p, Message: "§e" + p.display + " left the game", Reason: reason})
-		p.save()
-		if e.Message != "" {
-			s.Broadcast(e.Message)
-		}
-		p.joined = false
-	}
-	s.updatePong()
-	s.Log.Info("disconnected", "player", p.Name(), "reason", Clean(reason))
 }
 
-// each goes over all players, also those still loading.
-func (s *Server) each() func(func(*Player) bool) {
-	return func(yield func(*Player) bool) {
-		for _, p := range s.players {
-			if !yield(p) {
-				return
-			}
-		}
+// disappear removes everything of the old world when the player goes to another one.
+func (p *Player) disappear() {
+	p.stopBreaking()
+	p.stopUsing()
+	p.signEdit = nil
+	if p.view.box != nil {
+		p.view.close()
+	}
+	for pos := range p.known {
+		p.forget(pos)
+	}
+	clear(p.loading)
+	p.wanted = nil
+	for o := range p.seen {
+		p.Send(protocol.RemoveActorPacket_Create(o.id))
+	}
+	clear(p.seen)
+	p.vanish()
+}
+
+// appear shows the new world to a player who comes from another one.
+func (p *Player) appear() {
+	if p.viewDistance == 0 {
+		return
+	}
+	p.sendPosition(protocol.MovePlayerPacket_MODE_TELEPORT)
+	p.orderChunks()
+	if p.joined.Load() {
+		w := p.loc.World
+		p.updateSeen()
+		p.sendTime()
+		p.Send(protocol.SetDifficultyPacket_Create(int64(w.Difficulty())), protocol.SetSpawnPositionPacket_WorldSpawn(netPos(w.Spawn()), protocol.DimensionIds_OVERWORLD))
 	}
 }
 
@@ -416,12 +494,12 @@ func (p *Player) save() {
 // ---- the world around the player
 
 func (p *Player) tick() {
-	if p.closed || p.stage == stagePacks || p.viewDistance == 0 {
+	if p.closed.Load() || p.stage == stagePacks || p.viewDistance == 0 {
 		return
 	}
 	p.sendChunks()
-	if p.joined {
-		if p.live(); p.closed {
+	if p.joined.Load() {
+		if p.live(); p.closed.Load() {
 			return
 		}
 	}
@@ -466,7 +544,7 @@ func (p *Player) orderChunks() {
 func (p *Player) forget(pos world.ChunkPos) {
 	delete(p.known, pos)
 	if c := p.loc.World.chunks[pos]; c != nil {
-		if p.joined {
+		if p.joined.Load() {
 			p.hideItems(c)
 		}
 		delete(c.viewers, p)
@@ -475,7 +553,7 @@ func (p *Player) forget(pos world.ChunkPos) {
 
 func (p *Player) sendChunks() {
 	limit := p.s.Conf.ChunksPerTick
-	if !p.joined {
+	if !p.joined.Load() {
 		limit *= 4 // nobody likes loading screens
 	}
 	for n := 0; n < limit && len(p.wanted) > 0 && len(p.loading) < 4*p.s.Conf.ChunksPerTick; n++ {
@@ -489,15 +567,18 @@ func (p *Player) sendChunks() {
 
 // wants tells whether a chunk that was being prepared is still of use.
 func (p *Player) wants(w *World, pos world.ChunkPos) bool {
+	if !p.in(w) { // first, because the player's other fields belong to another loop then
+		return false
+	}
 	_, loading := p.loading[pos]
-	return !p.closed && p.loc.World == w && loading
+	return !p.closed.Load() && p.loc.World == w && loading
 }
 
 func (p *Player) encodeAndSend(w *World, pos world.ChunkPos, c *column) {
 	if !p.wants(w, pos) {
 		return
 	}
-	c.idle = w.s.tick
+	c.idle = w.now
 	proto := p.Protocol()
 	if e, ok := c.encoded[proto]; ok && e.version == c.Version {
 		p.sendChunk(w, pos, c, e.batch)
@@ -508,7 +589,7 @@ func (p *Player) encodeAndSend(w *World, pos world.ChunkPos, c *column) {
 		w.s.encoding <- struct{}{}
 		b, err := encodeChunk(pos, snapshot, proto, comp)
 		<-w.s.encoding
-		w.s.Do(func() {
+		w.Do(func() {
 			if err != nil {
 				w.s.Log.Error("chunk couldn't be sent", "world", w.folder, "x", pos.X, "z", pos.Z, "err", err)
 			}
@@ -534,15 +615,15 @@ func (p *Player) sendChunk(w *World, pos world.ChunkPos, c *column, b []byte) {
 	p.known[pos] = struct{}{}
 	c.viewers[p] = struct{}{}
 	p.sentChunks++
-	if !p.joined {
+	if !p.joined.Load() {
 		if p.sentChunks == min(48, len(chunkOffsets(p.viewDistance))) {
 			p.ready()
 		}
 		return
 	}
 	p.showItems(c)
-	for _, o := range p.s.online {
-		if o.loc.World == w && o.loc.Block().Chunk() == pos {
+	for _, o := range w.players {
+		if o.loc.Block().Chunk() == pos {
 			p.updateOne(o)
 		}
 	}
@@ -550,17 +631,17 @@ func (p *Player) sendChunk(w *World, pos world.ChunkPos, c *column, b []byte) {
 
 // updateSeen works out whom the player sees and who sees the player.
 func (p *Player) updateSeen() {
-	for _, o := range p.s.online {
+	for _, o := range p.loc.World.players {
 		p.updateOne(o)
 		o.updateOne(p)
 	}
 }
 
 func (p *Player) updateOne(o *Player) {
-	if p == o || !p.joined {
+	if p == o || !p.joined.Load() {
 		return
 	}
-	_, hidden := p.hidden[o]
+	_, hidden := p.hidden[o.id]
 	_, chunk := p.known[o.loc.Block().Chunk()]
 	should := o.Online() && !o.gone() && !hidden && chunk && o.loc.World == p.loc.World && (o.mode != Spectator || p.mode == Spectator)
 	_, sees := p.seen[o]
@@ -568,6 +649,9 @@ func (p *Player) updateOne(o *Player) {
 	case should && !sees:
 		p.seen[o] = struct{}{}
 		p.Send(o.addPacket(p.Protocol()), o.offHandPacket(p.Protocol()), o.armorPacket(p.Protocol()))
+		if v, ok := p.views[o.id]; ok {
+			p.Send(o.tagPacket(v))
+		}
 	case !should && sees:
 		delete(p.seen, o)
 		p.Send(protocol.RemoveActorPacket_Create(o.id))
@@ -581,8 +665,13 @@ func (p *Player) addPacket(proto int64) protocol.Packet {
 
 // Viewers returns the players who see this one.
 func (p *Player) Viewers() []*Player {
+	p.mine()
+	w := p.home.Load()
+	if w == nil {
+		return nil
+	}
 	var out []*Player
-	for _, o := range p.s.online {
+	for _, o := range w.players {
 		if _, ok := o.seen[p]; ok {
 			out = append(out, o)
 		}
@@ -590,14 +679,20 @@ func (p *Player) Viewers() []*Player {
 	return out
 }
 
-// HidePlayer makes another player invisible for this one, and ShowPlayer undoes it.
-func (p *Player) HidePlayer(o *Player) { p.hidden[o] = struct{}{}; p.updateOne(o) }
+// HidePlayer makes another player invisible for this one, and ShowPlayer undoes it. The other one may be in another world.
+func (p *Player) HidePlayer(o *Player) { p.hidden[o.id] = struct{}{}; p.updateHidden(o) }
 
 // ShowPlayer undoes HidePlayer.
-func (p *Player) ShowPlayer(o *Player) { delete(p.hidden, o); p.updateOne(o) }
+func (p *Player) ShowPlayer(o *Player) { delete(p.hidden, o.id); p.updateHidden(o) }
+
+func (p *Player) updateHidden(o *Player) {
+	if w := p.home.Load(); w != nil && o.in(w) {
+		p.updateOne(o)
+	}
+}
 
 // CanSee tells whether another player isn't hidden from this one.
-func (p *Player) CanSee(o *Player) bool { _, h := p.hidden[o]; return !h }
+func (p *Player) CanSee(o *Player) bool { _, h := p.hidden[o.id]; return !h }
 
 // ---- movement
 
@@ -622,14 +717,41 @@ func (p *Player) broadcastMove(teleport bool) {
 	p.s.send(p.Viewers(), protocol.MoveActorAbsolutePacket_Create(p.id, offset(p.loc.Pos), p.loc.Pitch, p.loc.Yaw, p.headYaw, flags))
 }
 
-// Teleport moves the player, also to other worlds. It returns false if a plugin prevented it.
+// Teleport moves the player. It returns false if a plugin prevented it. To another world the player only goes when the
+// current event, command or other work is done; what must happen there can be passed to TeleportThen.
 func (p *Player) Teleport(to Location) bool { return p.teleport(to, false) }
 
+// TeleportThen is Teleport that calls f when the player is there. In another world, f runs in that world's loop.
+func (p *Player) TeleportThen(to Location, f func()) bool {
+	if !p.teleport(to, false) {
+		return false
+	}
+	if p.to != nil {
+		p.arrived = f
+	} else {
+		f()
+	}
+	return true
+}
+
+// put sets where the player is before the game has begun for them.
+func (p *Player) put(to Location) {
+	if to.World != p.home.Load() {
+		p.goTo(to)
+		return
+	}
+	if to.spawn {
+		to = to.World.SafeSpawn()
+	}
+	p.loc, p.headYaw = to, to.Yaw
+}
+
 func (p *Player) teleport(to Location, force bool) bool {
+	p.mine()
 	if to.World == nil {
 		to.World = p.loc.World
 	}
-	if to.World.closed || !finite(to.Pos.X, to.Pos.Y, to.Pos.Z, to.Yaw, to.Pitch) {
+	if to.World.closed.Load() || !finite(to.Pos.X, to.Pos.Y, to.Pos.Z, to.Yaw, to.Pitch) {
 		return false
 	}
 	e := Call(p.s, &PlayerTeleportEvent{Player: p, From: p.loc, To: to})
@@ -637,14 +759,18 @@ func (p *Player) teleport(to Location, force bool) bool {
 		return false
 	}
 	if !force {
-		to = e.To
-	}
-	from := p.loc.World
-	if to.World != from {
-		for pos := range p.known {
-			p.forget(pos)
+		if to = e.To; to.World == nil {
+			to.World = p.loc.World
 		}
-		clear(p.loading)
+	}
+	p.arrived = nil
+	if to.World != p.home.Load() {
+		p.goTo(to)
+		return true
+	}
+	p.stay()
+	if to.spawn {
+		to = to.World.SafeSpawn()
 	}
 	p.loc, p.headYaw = to, to.Yaw
 	p.moved, p.fallen = false, 0
@@ -653,14 +779,9 @@ func (p *Player) teleport(to Location, force bool) bool {
 	}
 	p.sendPosition(protocol.MovePlayerPacket_MODE_TELEPORT)
 	p.orderChunks()
-	if p.joined {
+	if p.joined.Load() {
 		p.updateSeen()
 		p.broadcastMove(true)
-		if to.World != from {
-			p.sendTime()
-			p.Send(protocol.SetDifficultyPacket_Create(int64(to.World.Difficulty())),
-				protocol.SetSpawnPositionPacket_WorldSpawn(netPos(to.World.Spawn()), protocol.DimensionIds_OVERWORLD))
-		}
 	}
 	return true
 }
@@ -702,7 +823,7 @@ func (p *Player) move(pos Vec3, yaw, pitch, headYaw float64) {
 	}
 	if hasHandlers[PlayerMoveEvent](p.s) {
 		e := Call(p.s, &PlayerMoveEvent{Player: p, From: p.loc, To: to})
-		if p.closed || p.loc.World != to.World {
+		if p.closed.Load() || p.to != nil || p.loc != e.From {
 			return // a plugin moved the player
 		}
 		if e.Cancelled() {
@@ -715,7 +836,7 @@ func (p *Player) move(pos Vec3, yaw, pitch, headYaw float64) {
 		}
 	}
 	before := p.loc
-	if p.fall(before.Pos, to.Pos); p.dead || p.closed || p.loc != before {
+	if p.fall(before.Pos, to.Pos); p.dead || p.closed.Load() || p.to != nil || p.loc != before {
 		return // the player died of the fall, or a plugin did something
 	}
 	if d := math.Hypot(to.Pos.X-before.Pos.X, to.Pos.Z-before.Pos.Z); d > 0 && p.sprinting {
@@ -800,10 +921,10 @@ func (p *Player) SetImmobile(on bool) { p.immobile = on; p.sendMetadata() }
 func (p *Player) SetInvisible(on bool) { p.invisible = on; p.sendMetadata() }
 
 // DisplayName is the player's name in chat.
-func (p *Player) DisplayName() string { return p.display }
+func (p *Player) DisplayName() string { return *p.display.Load() }
 
 // SetDisplayName changes the player's name in chat.
-func (p *Player) SetDisplayName(n string) { p.display = n }
+func (p *Player) SetDisplayName(n string) { p.display.Store(&n) }
 
 // NameTag is the text above the player's head.
 func (p *Player) NameTag() string { return p.nameTag }
@@ -870,7 +991,9 @@ func (p *Player) sendMetadata() {
 		return
 	}
 	p.dirtyMetadata = false
-	p.s.send(append(p.Viewers(), p), protocol.SetActorDataPacket_Create(p.id, p.metadata(), protocol.NewPropertySyncData(nil, nil), 0))
+	to := p.Viewers()
+	p.s.send(append(to, p), protocol.SetActorDataPacket_Create(p.id, p.metadata(), protocol.NewPropertySyncData(nil, nil), 0))
+	p.sendViews(to)
 }
 
 func (p *Player) sendAttributes() {
@@ -960,7 +1083,7 @@ func (p *Player) SendToast(title, body string) {
 	p.Send(protocol.ToastRequestPacket_Create(title, body))
 }
 
-// PlaySound plays a sound of the game or a resource pack for the player.
+// PlaySound plays a sound of the game or a resource pack for the player, where they stand.
 func (p *Player) PlaySound(name string, volume, pitch float64) {
 	v := p.loc.Pos
 	p.Send(protocol.PlaySoundPacket_Create(name, v.X, v.Y, v.Z, volume, pitch, 0, false, nil, nil, nil, nil))
@@ -970,14 +1093,16 @@ const sidebarName = "apex"
 
 // SetSidebar shows a scoreboard at the side. No lines remove it.
 func (p *Player) SetSidebar(title string, lines ...string) {
-	if p.sidebar != nil {
+	p.ui.Lock()
+	shown := p.sidebar
+	p.sidebar = len(lines) > 0
+	p.ui.Unlock()
+	if shown {
 		p.Send(protocol.RemoveObjectivePacket_Create(sidebarName))
-		p.sidebar = nil
 	}
 	if len(lines) == 0 {
 		return
 	}
-	p.sidebar = append([]string{title}, lines...)
 	p.Send(protocol.SetDisplayObjectivePacket_Create(protocol.SetDisplayObjectivePacket_DISPLAY_SLOT_SIDEBAR, sidebarName, title, "dummy",
 		protocol.SetDisplayObjectivePacket_SORT_ORDER_ASCENDING))
 	var entries []*protocol.ScorePacketEntry

@@ -16,7 +16,7 @@ import (
 func duel(t *testing.T, proto int64) (s *Server, a, b *Player, sent *[]protocol.Packet) {
 	sent = &[]protocol.Packet{}
 	s, c := setup(t, proto)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		a = c.p
 		b = second(s, proto)
 		w := s.DefaultWorld()
@@ -36,7 +36,10 @@ func duel(t *testing.T, proto int64) (s *Server, a, b *Player, sent *[]protocol.
 
 func second(s *Server, proto int64) *Player {
 	p := ghost(s, proto, nil)
-	p.login.Name, p.display, p.nameTag = "Bea", "Bea", "Bea"
+	p.login.Name, p.nameTag = "Bea", "Bea"
+	p.SetDisplayName("Bea")
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	delete(s.players, "alex")
 	s.players["bea"] = p
 	for _, o := range s.online {
@@ -50,7 +53,6 @@ func second(s *Server, proto int64) *Player {
 // pass lets some ticks go by for players only.
 func pass(ticks int, ps ...*Player) {
 	for range ticks {
-		ps[0].s.tick++
 		for _, p := range ps {
 			p.live()
 		}
@@ -67,7 +69,7 @@ func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 func TestFight(t *testing.T) {
 	for _, proto := range []int64{protocol.PROTOCOL_1_21_40, protocol.PROTOCOL_1_21_50, protocol.CURRENT_PROTOCOL} {
 		s, a, b, sent := duel(t, proto)
-		s.Wait(func() {
+		s.defaultWorld.Wait(func() {
 			hit(a, b)
 			if b.health != 19 || b.motion.Z <= 0 || !near(b.motion.Y, 0.4) {
 				t.Errorf("a fist leaves %v, motion %v", b.health, b.motion)
@@ -155,7 +157,7 @@ func TestFight(t *testing.T) {
 func TestDeath(t *testing.T) {
 	s, a, b, sent := duel(t, protocol.PROTOCOL_1_21_50)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := b.loc.World
 		var message string
 		On(&Context{Server: s}, Normal, func(e *PlayerDeathEvent) { message = e.Message })
@@ -253,7 +255,7 @@ func TestDeath(t *testing.T) {
 func TestFalling(t *testing.T) {
 	s, a, _, _ := duel(t, protocol.PROTOCOL_1_21_50)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := a.loc.World
 		floor := a.loc.Pos
 		ground := blockAt(Vec3{X: floor.X, Y: floor.Y - 0.5, Z: floor.Z})
@@ -311,7 +313,7 @@ func TestFalling(t *testing.T) {
 func TestPlaces(t *testing.T) {
 	s, a, _, _ := duel(t, protocol.PROTOCOL_1_21_50)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		w := a.loc.World
 		feet := a.loc.Block()
 		head := side(feet, block.Up)
@@ -373,7 +375,7 @@ func TestPlaces(t *testing.T) {
 func TestHungerAndEffects(t *testing.T) {
 	s, a, _, _ := duel(t, protocol.PROTOCOL_1_21_50)
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		a.loc.World.SetDifficulty(2)
 		use := func() {
 			a.handle(&protocol.InventoryTransactionPacket{TrData: &protocol.UseItemTransactionData{ActionType: protocol.UseItemTransactionData_ACTION_CLICK_AIR,
@@ -475,11 +477,12 @@ func TestHungerAndEffects(t *testing.T) {
 func TestLifeIsSaved(t *testing.T) {
 	s := start(t, t.TempDir())
 	defer stop(t, s)
-	s.Wait(func() {
+	s.defaultWorld.Wait(func() {
 		dir := t.TempDir()
 		d, _ := loadPlayerData(dir, "Steve")
 		p := fake(s, "Steve")
-		p.joined = true
+		p.joined.Store(true)
+		p.home.Store(s.defaultWorld)
 		p.loc = s.DefaultWorld().SafeSpawn()
 		p.AddEffect(effect.Effect{Type: effect.HealthBoost, Duration: effect.Forever, Amplifier: 1, Hidden: true})
 		p.AddEffect(effect.Effect{Type: effect.Slowness, Duration: 777, Amplifier: 200, Ambient: true})
@@ -500,6 +503,7 @@ func TestLifeIsSaved(t *testing.T) {
 				t.Fatal(err)
 			}
 			q := fake(s, "Steve")
+			q.home.Store(s.defaultWorld)
 			e.loadLife(q)
 			return q
 		}
@@ -521,8 +525,11 @@ func TestLifeIsSaved(t *testing.T) {
 func TestLifeCommands(t *testing.T) {
 	s, a, b, _ := duel(t, protocol.PROTOCOL_1_21_50)
 	defer stop(t, s)
-	s.Wait(func() {
-		run := func(line string) { s.Execute(s.Console(), line) }
+	run := func(line string) {
+		s.Wait(func() { s.Execute(s.Console(), line) })
+		s.defaultWorld.Wait(func() {}) // the command goes on there
+	}
+	func() {
 		run("effect Alex speed 10 2")
 		if e, _ := a.Effect(effect.Speed); e.Duration != 200 || e.Amplifier != 2 {
 			t.Errorf("%+v", e)
@@ -538,7 +545,7 @@ func TestLifeCommands(t *testing.T) {
 		if a.level != 5 || a.XP() != xpToReach(5)+3 || len(a.effects) != 0 {
 			t.Errorf("level %d, %d points", a.level, a.XP())
 		}
-		a.SetHeldItem(item.Must("diamond_sword", 1))
+		s.defaultWorld.Wait(func() { a.SetHeldItem(item.Must("diamond_sword", 1)) })
 		run("enchant Alex sharpness 3")
 		run("enchant Alex sharpness 9")
 		if l := a.HeldItem().Enchantment(item.Sharpness); l != 3 {
@@ -548,5 +555,5 @@ func TestLifeCommands(t *testing.T) {
 		if b.Alive() || !a.Alive() {
 			t.Error("the wrong one died")
 		}
-	})
+	}()
 }

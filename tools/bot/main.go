@@ -42,7 +42,10 @@ var (
 	things  = flag.Bool("items", false, "test the inventory; the bots need the permission for /give and /clear")
 	builds  = flag.Bool("blocks", false, "test placing, breaking and chests in a flat world; needs -stay 22s and the same permissions")
 	fights  = flag.Bool("fight", false, "test health, death, effects and food in a flat world; needs -stay 26s and the same permissions")
+	enemy   = flag.String("foe", "", "with -fight: the game version of the opponents, empty for the same one. A proxy takes two new bots without an account for one player")
 	saved   = flag.Bool("saved", false, "with -items: the inventory of the last time must be there")
+	tour    = flag.String("tour", "", "comma separated worlds between which the bots go all the time; they need the permission for /world")
+	copies  = flag.Int("copies", 1, "how many bots of each version")
 	dump    = flag.Bool("dump", false, "print the first packets")
 	verbose = flag.Bool("texts", false, "print the messages the bots get")
 )
@@ -58,14 +61,31 @@ func main() {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	failed := 0
+	if *copies > 1 {
+		var more []minecraft.Protocol
+		for range *copies {
+			more = append(more, protos...)
+		}
+		protos = more
+	}
 	for i, p := range protos {
 		wg.Go(func() {
-			b := &bot{proto: p, name: fmt.Sprintf("Bot%d", p.ID()), blocks: map[string]int{}, seen: map[string]bool{}, counts: map[string]int{},
+			name := fmt.Sprintf("Bot%d", p.ID())
+			if *copies > 1 {
+				name += fmt.Sprintf("x%d", i)
+			}
+			b := &bot{proto: p, name: name, blocks: map[string]int{}, seen: map[string]bool{}, counts: map[string]int{},
 				items: items{requests: map[int32]bool{}, dropped: map[uint64]protocol.ItemStack{}, where: map[uint64]mgl32.Vec3{}, others: map[string]int{}},
 				build: blockTest{x: int32(i) * 10, z: max(0, p.ID()-2200), window: -1, world: map[protocol.BlockPos]string{}, updates: map[protocol.BlockPos]int{}}}
 			if *fights {
 				x, z := int32(i)*12, max(0, p.ID()-2200)
-				foe := &bot{proto: p, name: fmt.Sprintf("Foe%d", p.ID()), blocks: map[string]int{}, seen: map[string]bool{}, counts: map[string]int{},
+				theirs := p
+				for _, o := range append([]minecraft.Protocol{minecraft.DefaultProtocol}, older()...) {
+					if o.Ver() == *enemy {
+						theirs = o
+					}
+				}
+				foe := &bot{proto: theirs, name: fmt.Sprintf("Foe%d", p.ID()), blocks: map[string]int{}, seen: map[string]bool{}, counts: map[string]int{},
 					items: items{requests: map[int32]bool{}, dropped: map[uint64]protocol.ItemStack{}, where: map[uint64]mgl32.Vec3{}, others: map[string]int{}}}
 				b.fight, foe.fight = newFight(x, z), newFight(x, z)
 				b.fight.foe = foe
@@ -116,6 +136,7 @@ type bot struct {
 	items   items
 	build   blockTest
 	fight   fightTest
+	trip    trip
 }
 
 func (b *bot) report(format string, a ...any) {
@@ -140,7 +161,7 @@ func (b *bot) run(others int) error {
 	conn, err := minecraft.Dialer{
 		Protocol: p,
 		// A proxy tells players apart by their XUID.
-		IdentityData: login.IdentityData{DisplayName: b.name, XUID: fmt.Sprintf("25354%011d", p.ID()), Identity: uuid.NewMD5(uuid.Nil, []byte(b.name)).String()},
+		IdentityData: login.IdentityData{DisplayName: b.name, XUID: fmt.Sprintf("25354%011d", uuid.NewMD5(uuid.Nil, []byte(b.name)).ID()), Identity: uuid.NewMD5(uuid.Nil, []byte(b.name)).String()},
 		DownloadResourcePack: func(uuid.UUID, string, int, int) bool {
 			b.offered++
 			return true
@@ -197,6 +218,9 @@ func (b *bot) run(others int) error {
 	if b.counts["command"] == 0 {
 		return errors.New("the server's commands didn't come")
 	}
+	if *tour != "" {
+		return b.checkTour()
+	}
 	if *things {
 		if err := b.checkItems(others); err != nil {
 			return err
@@ -236,6 +260,10 @@ func (b *bot) act(stop chan struct{}) {
 		}
 		if *builds {
 			_ = b.conn.WritePacket(b.actBlocks(i))
+			continue
+		}
+		if *tour != "" {
+			b.actTour(i)
 			continue
 		}
 		if *script != "" && i >= 40 && i%30 == 0 && len(steps) > 0 {
@@ -279,6 +307,9 @@ func (b *bot) act(stop chan struct{}) {
 func (b *bot) handle(pk packet.Packet) error {
 	if *builds {
 		b.handleBlocks(pk)
+	}
+	if *tour != "" {
+		b.handleTour(pk)
 	}
 	if *fights {
 		b.handleFight(pk)
