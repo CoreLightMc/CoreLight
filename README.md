@@ -11,7 +11,7 @@
 
 1. روی `start.bat` دوبار کلیک کنید.
 2. در بازی یک سرور با آدرس `127.0.0.1` و پورت `19134` اضافه کنید. از گوشی، به‌جای آن آدرسِ این کامپیوتر در شبکه را بزنید.
-3. برای اپراتور شدن، در پنجره‌ی سرور بنویسید `op اسم‌شما`.
+3. برای اپراتور شدن، در پنجره‌ی سرور بنویسید `op اسم‌شما`. بعد در بازی مثلاً `/give اسم‌شما diamond 10` کار می‌کند.
 4. برای خاموش کردن بنویسید `stop`. پنجره را با ضربدر نبندید، چون تغییرهای چند دقیقه‌ی آخر ذخیره نمی‌شود.
 
 چند کپی از مپ‌های آریانا در `run/worlds` است: `/world tp city-10`، `/world tp farm`، `/world tp mine1`، `/world tp fishing`.
@@ -63,6 +63,10 @@ func init() {
 | `scheduleRepeatingTask`، `scheduleDelayedTask` | `ctx.Every`، `ctx.Later` |
 | `AsyncTask` | `server.Async(ctx, کارِ کند, نتیجه)` |
 | `Config` | `ctx.Config("config.yml", پیش‌فرض, &متغیر)` |
+| `$player->getInventory()`، `getArmorInventory()` | `p.Inventory()`، `p.Armor()`، `p.OffHand()`، `p.EnderChest()` |
+| `VanillaItems::DIAMOND()->setCount(5)` | `item.Must("diamond", 5)` |
+| `$inventory->addItem()`، `removeItem()` | `inv.Add(…)`، `inv.Remove(…)`؛ هرچه جا نشد یا نبود برمی‌گردد |
+| `$world->dropItem()` | `w.DropItem(pos, stack, nil)` |
 | `SimpleForm`، `ModalForm`، `CustomForm` | `server.Menu`، `server.Dialog`، `server.CustomForm` |
 
 همه‌ی کدهای پلاگین در یک حلقه‌ی اصلی اجرا می‌شوند، پس قفل لازم نیست. کار کند (دیتابیس، وب) باید در `server.Async` باشد.
@@ -71,6 +75,8 @@ func init() {
 
 - `protocol/*_gen.go` با `tools/protogen` از BedrockProtocol نتر‌گیمز ساخته می‌شود؛ دستی تغییرش ندهید. `gamedata/gamedata.zip` با `tools/gamedata`.
 - تست‌ها: `go test ./...` و برای مپ‌های واقعی `MAPS=<پوشه‌ی کپی مپ‌ها> go test ./world`.
+- `go test ./server` با ده‌ها هزار درخواست تصادفی هم بررسی می‌کند که بازیکن نتواند از هیچ آیتم بسازد.
+- `tools/bot` با `-items` اینونتوری را هم امتحان می‌کند؛ بات‌ها باید در `ops.txt` باشند.
 - `tools/bot` با ۲۵ نسخه‌ی بازی وارد سرور می‌شود و نقشه، حرکت، چت، دستور و فرم را بررسی می‌کند. نسخه‌ی ۱.۲۰.۶۰ در آن خطا می‌دهد، چون کتابخانه‌ی خودِ بات شماره‌ی نوع‌های دستور را برای این نسخه اشتباه دارد.
 
 </div>

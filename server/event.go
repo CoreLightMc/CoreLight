@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"apex/block"
+	"apex/item"
 	"apex/network"
 	"apex/protocol"
 	"apex/world"
@@ -182,6 +183,52 @@ type (
 		Block  block.ID
 		Face   int
 		Left   bool // left click (hit) instead of right click (use)
+	}
+	// PlayerItemHeldEvent is called before the player selects another slot of the hotbar.
+	PlayerItemHeldEvent struct {
+		Cancellable
+		Player *Player
+		Slot   int
+		Item   item.Stack // what is in the new slot
+	}
+	// PlayerItemUseEvent is called when a player uses the item in the hand without clicking on a block.
+	PlayerItemUseEvent struct {
+		Cancellable
+		Player *Player
+		Item   item.Stack
+	}
+	// PlayerBlockPickEvent is called when a player picks a block with the middle mouse button.
+	PlayerBlockPickEvent struct {
+		Cancellable
+		Player *Player
+		Item   item.Stack
+	}
+	// InventoryTransactionEvent is called before a player moves, drops, makes or destroys items.
+	InventoryTransactionEvent struct {
+		Cancellable
+		Player    *Player
+		Changes   []SlotChange
+		Dropped   []item.Stack
+		Destroyed []item.Stack // in the creative mode
+	}
+	// PlayerDropItemEvent is called before a player drops an item.
+	PlayerDropItemEvent struct {
+		Cancellable
+		Player *Player
+		Item   item.Stack
+	}
+	// PlayerPickupItemEvent is called before a player picks up an item.
+	PlayerPickupItemEvent struct {
+		Cancellable
+		Player *Player
+		Item   *DroppedItem
+	}
+	// ItemSpawnEvent is called when an item was dropped into a world.
+	ItemSpawnEvent struct{ Item *DroppedItem }
+	// ItemDespawnEvent is called before an item disappears because nobody took it.
+	ItemDespawnEvent struct {
+		Cancellable
+		Item *DroppedItem
 	}
 	// PacketReceiveEvent is called for every packet of a player who has logged in.
 	PacketReceiveEvent struct {

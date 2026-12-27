@@ -239,7 +239,9 @@ func (v *Version) FromNetwork(n NetworkItem) (Stack, error) {
 		s.IsBlock = true
 	}
 	s.Name, s.Meta = Upgrade(name, n.Meta)
-	if !s.IsBlock {
+	if s.IsBlock {
+		s.standard()
+	} else {
 		s.addBlock()
 	}
 	return s, nil

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 )
 
 // Tag types.
@@ -302,6 +303,12 @@ func Equal(a, b Tag) bool {
 			}
 		}
 		return true
+	case ByteArray:
+		o, ok := b.(ByteArray)
+		return ok && slices.Equal(a, o) // nil or empty is the same
+	case IntArray:
+		o, ok := b.(IntArray)
+		return ok && slices.Equal(a, o)
 	case Float:
 		o, ok := b.(Float)
 		return ok && math.Float32bits(float32(a)) == math.Float32bits(float32(o))

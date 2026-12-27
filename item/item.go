@@ -64,7 +64,7 @@ func Must(name string, count int) Stack {
 	return s
 }
 
-// OfBlock makes a stack that places a block, or an empty one for blocks without an item (such as air).
+// OfBlock makes a stack of a block as an item, or an empty one for blocks without an item (such as air).
 func OfBlock(id block.ID, count int) Stack {
 	if id == block.Air() {
 		return Stack{}
@@ -74,11 +74,26 @@ func OfBlock(id block.ID, count int) Stack {
 		s, _ := New(id.Name(), count)
 		return s
 	}
-	return Stack{Name: name, Count: count, Block: id, IsBlock: true}
+	s := Stack{Name: name, Count: count, Block: id, IsBlock: true}
+	s.standard()
+	return s
+}
+
+// standard gives a block item the usual state of its block. How a block stood (its direction, an open door, ...)
+// isn't kept in the item, or else equal items wouldn't go together.
+func (s *Stack) standard() {
+	std := Stack{Name: s.Name}
+	if std.addBlock(); std.IsBlock && s.IsBlock && std.Block.Name() == s.Block.Name() {
+		s.Block = std.Block
+	}
 }
 
 func (s *Stack) addBlock() {
 	if b, ok := blockItems().toBlock[s.Name]; ok {
+		if id, ok := itemStates()[s.Name]; ok {
+			s.Block, s.IsBlock = id, true
+			return
+		}
 		if t, ok := block.Lookup(b); ok {
 			s.Block, s.IsBlock = t.States[0], true
 			p := block.ForProtocol(block.LatestProtocol)
@@ -316,7 +331,9 @@ func fromSaved(name string, meta int, blockTag *nbt.Compound) (Stack, error) {
 		}
 	}
 	s.Name, s.Meta = Upgrade(name, meta)
-	if !s.IsBlock {
+	if s.IsBlock {
+		s.standard()
+	} else {
 		s.addBlock()
 	}
 	return s, nil
