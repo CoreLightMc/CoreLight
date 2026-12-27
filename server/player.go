@@ -93,6 +93,11 @@ type Player struct {
 	lastChat                                                           []time.Time
 	breaking                                                           *world.BlockPos
 
+	inv, armor, offHand, enderChest *Inventory
+	cursor, grid                    *Inventory // what the mouse holds, and the small crafting grid
+	held                            int
+	view                            *inventoryView
+
 	attachments map[string]bool
 	formID      int64
 	forms       map[int64]Form
@@ -112,6 +117,7 @@ func newPlayer(s *Server, c *network.Conn) *Player {
 		known: map[world.ChunkPos]struct{}{}, loading: map[world.ChunkPos]struct{}{}, seen: map[*Player]struct{}{}, hidden: map[*Player]struct{}{},
 		attachments: map[string]bool{}, forms: map[int64]Form{}, joinedAt: time.Now()}
 	s.nextEntity++
+	p.makeInventories()
 	return p
 }
 
@@ -194,6 +200,7 @@ func (p *Player) spawn() {
 		if w := s.World(p.data.world()); w != nil {
 			p.loc = p.data.location(w)
 		}
+		p.data.loadItems(p)
 	}
 	p.resetFlight()
 	if e := Call(s, &PlayerLoginEvent{Player: p}); e.Refuse != "" {
@@ -242,8 +249,9 @@ func (p *Player) spawn() {
 	p.sendAbilities()
 	p.Send(protocol.UpdateAdventureSettingsPacket_Create(false, false, false, true, true))
 	p.Send(protocol.SetActorDataPacket_Create(p.id, p.metadata(), protocol.NewPropertySyncData(nil, nil), 0))
-	p.sendInventory()
-	p.Send(protocol.CreativeContentPacket_Create(nil, nil))
+	p.view.sync()
+	p.view.sendHeld()
+	p.sendCreative()
 	p.Send(protocol.CraftingDataPacket_Create(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, true, nil))
 	list := []*protocol.PlayerListEntry{p.listEntry()}
 	for _, o := range s.online {
@@ -272,6 +280,11 @@ func (p *Player) join() {
 	p.sendTime()
 	p.sendPosition(protocol.MovePlayerPacket_MODE_RESET)
 	p.updateSeen()
+	for pos := range p.known {
+		if c := p.loc.World.chunks[pos]; c != nil {
+			p.showItems(c)
+		}
+	}
 	s.Log.Info("joined", "player", p.Name(), "world", p.loc.World.Name())
 	if e := Call(s, &PlayerJoinEvent{Player: p, Message: "§e" + p.display + " joined the game"}); e.Message != "" {
 		s.Broadcast(e.Message)
@@ -289,6 +302,9 @@ func (p *Player) leave(reason string) {
 		if p.s.players[strings.ToLower(p.Name())] != p {
 			return
 		}
+	}
+	if p.joined {
+		p.emptyHands()
 	}
 	p.closed = true
 	s := p.s
@@ -376,6 +392,7 @@ func (p *Player) tick() {
 		p.moved = false
 		p.broadcastMove(false)
 	}
+	p.view.flush()
 	if p.joined && p.loc.Pos.Y < world.MinY-40 {
 		p.teleport(p.loc.World.SafeSpawn(), true) // until falling into the void hurts
 	}
@@ -413,6 +430,9 @@ func (p *Player) orderChunks() {
 func (p *Player) forget(pos world.ChunkPos) {
 	delete(p.known, pos)
 	if c := p.loc.World.chunks[pos]; c != nil {
+		if p.joined {
+			p.hideItems(c)
+		}
 		delete(c.viewers, p)
 	}
 }
@@ -484,6 +504,7 @@ func (p *Player) sendChunk(w *World, pos world.ChunkPos, c *column, b []byte) {
 		}
 		return
 	}
+	p.showItems(c)
 	for _, o := range p.s.online {
 		if o.loc.World == w && o.loc.Block().Chunk() == pos {
 			p.updateOne(o)
@@ -510,16 +531,16 @@ func (p *Player) updateOne(o *Player) {
 	switch {
 	case should && !sees:
 		p.seen[o] = struct{}{}
-		p.Send(o.addPacket())
+		p.Send(o.addPacket(p.Protocol()), o.offHandPacket(p.Protocol()), o.armorPacket(p.Protocol()))
 	case !should && sees:
 		delete(p.seen, o)
 		p.Send(protocol.RemoveActorPacket_Create(o.id))
 	}
 }
 
-func (p *Player) addPacket() protocol.Packet {
+func (p *Player) addPacket(proto int64) protocol.Packet {
 	return protocol.AddPlayerPacket_Create(p.UUID(), p.Name(), p.id, "", p.loc.Pos, nil, p.loc.Pitch, p.loc.Yaw, p.headYaw,
-		protocol.ItemStackWrapper_Legacy(protocol.ItemStack_Null()), p.mode.network(), p.metadata(), protocol.NewPropertySyncData(nil, nil), p.abilities(), nil, nil, "", p.Client().DeviceOS)
+		looseItem(proto, p.HeldItem()), p.mode.network(), p.metadata(), protocol.NewPropertySyncData(nil, nil), p.abilities(), nil, nil, "", p.Client().DeviceOS)
 }
 
 // Viewers returns the players who see this one.
@@ -857,21 +878,6 @@ func (p *Player) abilities() *protocol.AbilitiesData {
 func (p *Player) sendAbilities() {
 	if p.stage != stagePacks {
 		p.Send(protocol.UpdateAbilitiesPacket_Create(p.abilities()))
-	}
-}
-
-// sendInventory shows an empty inventory. Items come in a later stage of the software.
-func (p *Player) sendInventory() {
-	air := protocol.ItemStackWrapper_Legacy(protocol.ItemStack_Null())
-	fill := func(n int) []*protocol.ItemStackWrapper {
-		out := make([]*protocol.ItemStackWrapper, n)
-		for i := range out {
-			out[i] = air
-		}
-		return out
-	}
-	for id, n := range map[int64]int{protocol.ContainerIds_INVENTORY: 36, protocol.ContainerIds_ARMOR: 4, protocol.ContainerIds_OFFHAND: 1} {
-		p.Send(protocol.InventoryContentPacket_Create(id, fill(n), protocol.NewFullContainerName(0, nil), 0, air))
 	}
 }
 

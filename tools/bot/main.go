@@ -39,6 +39,8 @@ var (
 	command = flag.String("command", "", "a command to run instead of /list")
 	script  = flag.String("script", "", "commands to run one after the other, with ; between. \"break\" breaks the block below")
 	walk    = flag.Bool("walk", true, "walk around")
+	things  = flag.Bool("items", false, "test the inventory; the bots need the permission for /give and /clear")
+	saved   = flag.Bool("saved", false, "with -items: the inventory of the last time must be there")
 	dump    = flag.Bool("dump", false, "print the first packets")
 	verbose = flag.Bool("texts", false, "print the messages the bots get")
 )
@@ -56,7 +58,8 @@ func main() {
 	failed := 0
 	for _, p := range protos {
 		wg.Go(func() {
-			b := &bot{proto: p, name: fmt.Sprintf("Bot%d", p.ID()), blocks: map[string]int{}, seen: map[string]bool{}, counts: map[string]int{}}
+			b := &bot{proto: p, name: fmt.Sprintf("Bot%d", p.ID()), blocks: map[string]int{}, seen: map[string]bool{}, counts: map[string]int{},
+				items: items{requests: map[int32]bool{}, dropped: map[uint64]protocol.ItemStack{}, others: map[string]int{}}}
 			err := b.run(len(protos))
 			mu.Lock()
 			defer mu.Unlock()
@@ -91,6 +94,8 @@ type bot struct {
 	counts  map[string]int
 	texts   []string
 	at      mgl32.Vec3 // where the server put the bot last
+	mu      sync.Mutex // for items
+	items   items
 }
 
 func (b *bot) report(format string, a ...any) {
@@ -101,8 +106,12 @@ func (b *bot) report(format string, a ...any) {
 
 func (b *bot) summary() string {
 	top := slices.SortedFunc(maps.Keys(b.blocks), func(x, y string) int { return b.blocks[y] - b.blocks[x] })
+	inv := ""
+	if *things {
+		inv = fmt.Sprintf(" creative=%d answers=%d dropped=%d taken=%d", b.items.menuSize, b.items.answers, len(b.items.dropped), b.items.taken)
+	}
 	return fmt.Sprintf("packs=%d chunks=%d tiles=%d players=%d moves=%d commands=%d texts=%d forms=%d kinds=%d top=%v", b.offered, b.counts["chunk"], b.counts["tile"],
-		len(b.seen), b.counts["move"], b.counts["command"], len(b.texts), b.counts["form"], len(top), top[:min(4, len(top))])
+		len(b.seen), b.counts["move"], b.counts["command"], len(b.texts), b.counts["form"], len(top), top[:min(4, len(top))]) + inv
 }
 
 func (b *bot) run(others int) error {
@@ -168,6 +177,11 @@ func (b *bot) run(others int) error {
 	if b.counts["command"] == 0 {
 		return errors.New("the server's commands didn't come")
 	}
+	if *things {
+		if err := b.checkItems(others); err != nil {
+			return err
+		}
+	}
 	if *script == "" && len(b.texts) == 0 {
 		return errors.New("no message came")
 	}
@@ -207,6 +221,9 @@ func (b *bot) act(stop chan struct{}) {
 			pos = start.Add(mgl32.Vec3{4 * (mgl32.Rotate2D(angle).Mul2x1(mgl32.Vec2{1, 0}).X() - 1), 0, 4 * mgl32.Rotate2D(angle).Mul2x1(mgl32.Vec2{1, 0}).Y()})
 			_ = b.conn.WritePacket(b.input(pos, float32(i%360), i, nil))
 		}
+		if *things && i >= 160 && i%20 == 0 && i < 400 {
+			b.actItems(int(i-160) / 20)
+		}
 		if *script != "" {
 			continue
 		}
@@ -226,6 +243,9 @@ func (b *bot) act(stop chan struct{}) {
 }
 
 func (b *bot) handle(pk packet.Packet) error {
+	if *things {
+		b.handleItems(pk)
+	}
 	switch pk := pk.(type) {
 	case *packet.LevelChunk:
 		b.counts["chunk"]++

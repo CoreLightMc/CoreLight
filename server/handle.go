@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"apex/block"
+	"apex/item"
 	"apex/protocol"
 	"apex/world"
 )
@@ -55,8 +56,20 @@ func (p *Player) handle(pk protocol.Packet) {
 	case *protocol.ModalFormResponsePacket:
 		p.formResponse(pk)
 	case *protocol.InventoryTransactionPacket:
-		if use, ok := pk.TrData.(*protocol.UseItemTransactionData); ok {
-			p.useItem(use)
+		p.inventoryTransaction(pk)
+	case *protocol.MobEquipmentPacket:
+		if pk.WindowId == protocol.ContainerIds_INVENTORY {
+			p.clientSelects(pk.HotbarSlot)
+		}
+	case *protocol.InteractPacket:
+		if pk.Action == protocol.InteractPacket_ACTION_OPEN_INVENTORY && pk.TargetActorRuntimeId == p.id {
+			p.view.openMain()
+		}
+	case *protocol.ContainerClosePacket:
+		p.view.clientClosed(pk.WindowId)
+	case *protocol.BlockPickRequestPacket:
+		if pos, ok := p.reach(pk.BlockPosition); ok {
+			p.pickBlock(item.OfBlock(p.loc.World.Block(pos), 1))
 		}
 	case *protocol.PlayerActionPacket:
 		p.blockAction(pk.Action, pk.BlockPosition, pk.Face)
@@ -67,12 +80,7 @@ func (p *Player) handle(pk protocol.Packet) {
 	case *protocol.EmotePacket:
 		p.s.send(p.Viewers(), protocol.EmotePacket_Create(p.id, pk.EmoteId, pk.EmoteLengthTicks, "", "", pk.Flags|1))
 	case *protocol.ItemStackRequestPacket:
-		// There are no items yet: refuse, and show the inventory as it is.
-		var out []*protocol.ItemStackResponse
-		for _, r := range pk.Requests {
-			out = append(out, protocol.NewItemStackResponse(1, r.RequestId, nil))
-		}
-		p.Send(protocol.ItemStackResponsePacket_Create(out))
+		p.stackRequests(pk.Requests)
 	case *protocol.RequestAbilityPacket:
 		if pk.AbilityId == protocol.RequestAbilityPacket_ABILITY_FLYING {
 			if on, ok := pk.AbilityValue.(bool); ok {
@@ -107,7 +115,7 @@ func (p *Player) input(pk *protocol.PlayerAuthInputPacket) {
 	toggle(&p.swimming, protocol.PlayerAuthInputFlags_START_SWIMMING, protocol.PlayerAuthInputFlags_STOP_SWIMMING)
 	toggle(&p.gliding, protocol.PlayerAuthInputFlags_START_GLIDING, protocol.PlayerAuthInputFlags_STOP_GLIDING)
 	toggle(&p.crawling, protocol.PlayerAuthInputFlags_START_CRAWLING, protocol.PlayerAuthInputFlags_STOP_CRAWLING)
-	if p.gliding { // needs an elytra, and there are no items yet
+	if p.gliding && p.armor.Item(1).Name != "minecraft:elytra" {
 		p.gliding = false
 	}
 	if changed {
@@ -124,13 +132,26 @@ func (p *Player) input(pk *protocol.PlayerAuthInputPacket) {
 	if in.Get(protocol.PlayerAuthInputFlags_MISSED_SWING) {
 		p.swing()
 	}
-	p.onGround = pk.Delta.Y <= 0 && solid(p.loc.World.Block(blockAt(Vec3{X: p.loc.Pos.X, Y: p.loc.Pos.Y - 0.01, Z: p.loc.Pos.Z})))
+	p.onGround = pk.Delta.Y <= 0 && p.loc.World.Block(blockAt(Vec3{X: p.loc.Pos.X, Y: p.loc.Pos.Y - 0.01, Z: p.loc.Pos.Z})).Height() > 0
 	if p.closed {
 		return
 	}
 	p.move(pk.Position, pk.Yaw, pk.Pitch, pk.HeadYaw)
 	if pk.ItemInteractionData != nil && pk.ItemInteractionData.TransactionData != nil {
-		p.useItem(pk.ItemInteractionData.TransactionData)
+		d := pk.ItemInteractionData.TransactionData
+		if len(d.Actions) > 100 {
+			p.Disconnect("Too many item changes")
+			return
+		}
+		p.predict(d.Actions)
+		p.view.request = pk.ItemInteractionData.RequestId
+		p.useItem(d)
+		p.view.settle()
+		p.view.request = 0
+	}
+	if pk.ItemStackRequest != nil {
+		answer := p.stackRequest(pk.ItemStackRequest)
+		defer func() { p.Send(protocol.ItemStackResponsePacket_Create([]*protocol.ItemStackResponse{answer()})) }()
 	}
 	if pk.BlockActions != nil {
 		if len(*pk.BlockActions) > 100 {
@@ -222,7 +243,12 @@ func (p *Player) breakBlock(pos world.BlockPos) {
 }
 
 func (p *Player) useItem(d *protocol.UseItemTransactionData) {
+	p.clientSelects(d.HotbarSlot)
 	switch d.ActionType {
+	case protocol.UseItemTransactionData_ACTION_CLICK_AIR:
+		if p.mode != Spectator {
+			p.useHeld()
+		}
 	case protocol.UseItemTransactionData_ACTION_CLICK_BLOCK:
 		pos, ok := p.reach(d.BlockPosition)
 		if !ok {

@@ -107,6 +107,19 @@ func newConn(t Transport, c Compression) *Conn {
 		wake: make(chan struct{}, 1), done: make(chan struct{})}
 }
 
+// Nobody is a connection without anyone at the other end: everything sent to it is thrown away. It's for tests.
+func Nobody(proto int64) *Conn {
+	return &Conn{t: nobody{}, protocol: proto, closing: true, wake: make(chan struct{}, 1), done: make(chan struct{})}
+}
+
+type nobody struct{}
+
+func (nobody) ReadPacket() ([]byte, error) { return nil, io.EOF }
+func (nobody) Write(b []byte) (int, error) { return len(b), nil }
+func (nobody) Close() error                { return nil }
+func (nobody) RemoteAddr() net.Addr        { return &net.UDPAddr{} }
+func (nobody) Latency() time.Duration      { return 0 }
+
 // Protocol is the number of the player's version.
 func (c *Conn) Protocol() int64 { return c.protocol }
 

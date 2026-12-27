@@ -22,6 +22,18 @@ func (b *bot) blockName(id uint32) (string, bool) {
 	return s.Name, ok
 }
 
+func (b *bot) itemName(id int32) (string, bool) {
+	return legacyver.LatestItemMapping().ItemRuntimeIDToName(id)
+}
+
+func sourceAction(source uint32, window *int8, slot uint32, before, after protocol.ItemInstance) protocol.InventoryAction {
+	a := protocol.InventoryAction{SourceType: source, InventorySlot: slot, OldItem: before, NewItem: after}
+	if window != nil {
+		a.WindowID = *window
+	}
+	return a
+}
+
 // input is what the game sends 20 times a second. breaking is a block to hit, or nil.
 func (b *bot) input(pos mgl32.Vec3, yaw float32, tick uint64, breaking *protocol.BlockPos) packet.Packet {
 	bits := 64

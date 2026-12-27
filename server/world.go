@@ -43,6 +43,7 @@ type World struct {
 	storage *world.Storage
 	gen     generator
 	chunks  map[world.ChunkPos]*column
+	items   map[*DroppedItem]struct{}
 	io      chan func() // the world's reads and writes, in order
 	ioDone  chan struct{}
 	time    int64
@@ -55,6 +56,7 @@ type World struct {
 type column struct {
 	*world.Chunk
 	viewers map[*Player]struct{}
+	items   map[*DroppedItem]struct{}
 	idle    int64 // the tick since when nobody has used it
 	saving  bool
 	damaged bool // couldn't be read, so it must not be written either
@@ -121,7 +123,7 @@ func (s *Server) CreateWorld(name, kind, options string, seed int64) (*World, er
 }
 
 func (s *Server) addWorld(name string, st *world.Storage) *World {
-	w := &World{s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, io: make(chan func(), 1024), ioDone: make(chan struct{}),
+	w := &World{s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, items: map[*DroppedItem]struct{}{}, io: make(chan func(), 1024), ioDone: make(chan struct{}),
 		time: st.Level.Time()}
 	log := s.Log.With("world", name)
 	st.Report = func(problem string) { log.Warn("problem in the map", "problem", problem) }
@@ -215,6 +217,9 @@ func (w *World) saveLevel() {
 
 func (w *World) saveChunk(pos world.ChunkPos, c *column) {
 	snapshot := c.Clone()
+	for d := range c.items {
+		snapshot.Entities = append(snapshot.Entities, d.save())
+	}
 	c.BlocksChanged, c.BiomesChanged, c.OtherChanged = false, false, false
 	c.saving = true
 	w.io <- func() {
@@ -249,8 +254,9 @@ func (w *World) add(pos world.ChunkPos, c *world.Chunk, err error) *column {
 		w.s.Log.Error("chunk couldn't be loaded", "world", w.folder, "err", err)
 		c = world.NewChunk(world.Ocean)
 	}
-	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, idle: w.s.tick, encoded: map[int64]encodedChunk{}, damaged: err != nil}
+	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, items: map[*DroppedItem]struct{}{}, idle: w.s.tick, encoded: map[int64]encodedChunk{}, damaged: err != nil}
 	w.chunks[pos] = col
+	w.takeItems(col)
 	return col
 }
 
@@ -294,6 +300,7 @@ func (w *World) tick() {
 			p.Send(protocol.SetTimePacket_Create(w.time))
 		}
 	}
+	w.tickItems()
 	if w.s.tick%TicksPerSecond != 0 {
 		return
 	}
@@ -309,6 +316,9 @@ func (w *World) tick() {
 		if c.Changed() && !c.damaged {
 			w.saveChunk(pos, c)
 			continue // it's removed when that is done
+		}
+		for d := range c.items {
+			d.forget()
 		}
 		delete(w.chunks, pos)
 	}
@@ -376,10 +386,7 @@ func (w *World) SetDifficulty(d int) {
 }
 
 // solid is a rough check for blocks one can't stand in.
-func solid(id block.ID) bool {
-	t := id.Type()
-	return id != block.Air() && t.Hardness != 0 && t.Opacity > 0 && !strings.Contains(t.Name, "water") && !strings.Contains(t.Name, "lava")
-}
+func solid(id block.ID) bool { return id.Height() >= 0.4 }
 
 // SafeSpawn is a free place near the spawn.
 func (w *World) SafeSpawn() Location {

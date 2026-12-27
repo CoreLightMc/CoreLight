@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"apex/item"
 	"apex/nbt"
 	"apex/network"
 )
@@ -88,7 +89,86 @@ func (d *playerData) location(w *World) Location {
 	return l
 }
 
+// lostItems keeps items that couldn't be read or had no room, so that a later version of the software can bring them back.
+const lostItems = "ApexUnknownItems"
+
+// loadItems fills the player's inventories. In the list "Inventory" the slots count from 9, and armour from 100.
+func (d *playerData) loadItems(p *Player) {
+	lost := nbt.NewList()
+	read := func(v nbt.Tag, put func(s item.Stack, slot int)) {
+		c, ok := v.(*nbt.Compound)
+		if !ok {
+			return
+		}
+		s, slot, err := item.Load(c)
+		if err != nil {
+			p.s.Log.Warn("an item of a player can't be read; it's kept in the file", "player", p.Name(), "err", err)
+			lost.Append(c)
+			return
+		}
+		if !s.Empty() {
+			put(s, slot)
+		}
+	}
+	add := func(s item.Stack) {
+		for _, s := range p.inv.Add(s) {
+			lost.Append(s.Save(-1)) // no room now, perhaps next time
+		}
+	}
+	into := func(inv *Inventory, slot int, s item.Stack) {
+		if slot < 0 || slot >= inv.Size() || !inv.Item(slot).Empty() {
+			add(s)
+			return
+		}
+		inv.SetItem(slot, s)
+	}
+	each := func(name string, put func(s item.Stack, slot int)) {
+		if l := d.tag.GetListTag(name); l != nil {
+			for _, v := range l.Values {
+				read(v, put)
+			}
+		}
+	}
+	each("Inventory", func(s item.Stack, slot int) {
+		switch {
+		case slot >= 100 && slot < 104:
+			into(p.armor, slot-100, s)
+		case slot >= 9 && slot < 9+p.inv.Size():
+			into(p.inv, slot-9, s)
+		}
+	})
+	read(d.tag.Get("OffHandItem"), func(s item.Stack, _ int) { into(p.offHand, 0, s) })
+	each("EnderChestInventory", func(s item.Stack, slot int) { into(p.enderChest, slot, s) })
+	each(lostItems, func(s item.Stack, _ int) { add(s) })
+	if h := d.tag.GetInt("SelectedInventorySlot"); h >= 0 && h < 9 {
+		p.held = int(h)
+	}
+	d.tag.Remove(lostItems)
+	if lost.Len() > 0 {
+		d.tag.SetTag(lostItems, lost)
+	}
+}
+
+func (d *playerData) setItems(p *Player) {
+	list := func(inv *Inventory, first int, l *nbt.List) *nbt.List {
+		for i, s := range inv.Items() {
+			if !s.Empty() {
+				l.Append(s.Save(first + i))
+			}
+		}
+		return l
+	}
+	d.tag.SetTag("Inventory", list(p.armor, 100, list(p.inv, 9, nbt.NewList())))
+	d.tag.SetTag("EnderChestInventory", list(p.enderChest, 0, nbt.NewList()))
+	d.tag.SetInt("SelectedInventorySlot", int64(p.held))
+	d.tag.Remove("OffHandItem")
+	if s := p.offHand.Item(0); !s.Empty() {
+		d.tag.SetTag("OffHandItem", s.Save(-1))
+	}
+}
+
 func (d *playerData) set(p *Player) {
+	d.setItems(p)
 	l := p.loc
 	d.tag.SetTag("Pos", nbt.NewList(nbt.Double(l.Pos.X), nbt.Double(l.Pos.Y), nbt.Double(l.Pos.Z)))
 	d.tag.SetTag("Rotation", nbt.NewList(nbt.Float(l.Yaw), nbt.Float(l.Pitch)))

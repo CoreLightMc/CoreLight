@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"apex/item"
 	"apex/world"
 )
 
@@ -233,6 +234,71 @@ func (s *Server) registerCommands() {
 			by.SendMessage(p.Name() + " is in " + strings.ToLower(m.String()) + " mode now")
 			return nil
 		}, "gm")
+	add("give", "<player> <item> [count]", "Gives an item to a player", [][]Param{{{Name: "player", Type: Target}, {Name: "item", Type: Word}, {Name: "count", Type: Integer, Optional: true}}},
+		func(by CommandSender, args []string) error {
+			if len(args) < 2 || len(args) > 3 {
+				return ErrUsage
+			}
+			p, err := online(args)
+			if err != nil {
+				return err
+			}
+			s, err := item.Parse(args[1], 1)
+			if err != nil {
+				return err
+			}
+			s.Count = s.MaxCount()
+			if len(args) == 3 {
+				if s.Count, err = strconv.Atoi(args[2]); err != nil || s.Count < 1 || s.Count > 32767 {
+					return errors.New("the count must be from 1 to 32767")
+				}
+			}
+			n := s.Count
+			for _, s := range p.inv.Add(s) {
+				n -= s.Count
+			}
+			if n == 0 {
+				return errors.New("the inventory of " + p.Name() + " is full")
+			}
+			by.SendMessage(fmt.Sprintf("Gave %d x %s to %s", n, s.Name, p.Name()))
+			return nil
+		})
+	add("clear", "[player] [item] [count]", "Takes items away", [][]Param{{{Name: "player", Type: Target, Optional: true}, {Name: "item", Type: Word, Optional: true},
+		{Name: "count", Type: Integer, Optional: true}}},
+		func(by CommandSender, args []string) error {
+			if len(args) > 3 {
+				return ErrUsage
+			}
+			p, err := self(by, args)
+			if err != nil {
+				return err
+			}
+			left := math.MaxInt
+			var want item.Stack
+			if len(args) > 1 {
+				if want, err = item.Parse(args[1], 1); err != nil {
+					return err
+				}
+			}
+			if len(args) > 2 {
+				if left, err = strconv.Atoi(args[2]); err != nil || left < 1 {
+					return errors.New("the count must be a number above 0")
+				}
+			}
+			n := 0
+			for _, inv := range []*Inventory{p.inv, p.cursor, p.armor, p.offHand, p.grid} {
+				for i, s := range inv.Items() {
+					if s.Empty() || want.Name != "" && !matches(s, want) || left == 0 {
+						continue
+					}
+					take := min(s.Count, left)
+					inv.SetItem(i, s.WithCount(s.Count-take))
+					n, left = n+take, left-take
+				}
+			}
+			by.SendMessage(fmt.Sprintf("Took %d items from %s", n, p.Name()))
+			return nil
+		})
 	add("tp", "[player] <player | x y z>", "Teleports", [][]Param{{{Name: "to", Type: Target}}, {{Name: "position", Type: Position}},
 		{{Name: "who", Type: Target}, {Name: "to", Type: Target}}, {{Name: "who", Type: Target}, {Name: "position", Type: Position}}},
 		func(by CommandSender, args []string) error {
