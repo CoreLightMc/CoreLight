@@ -313,8 +313,10 @@ func (p *Player) inventoryTransaction(pk *protocol.InventoryTransactionPacket) {
 		p.useItem(d)
 	case *protocol.UseItemOnEntityTransactionData:
 		p.clientSelects(d.HotbarSlot)
+		p.clickEntity(d)
 	case *protocol.ReleaseItemTransactionData:
 		p.clientSelects(d.HotbarSlot)
+		p.stopUsing()
 	}
 	v.settle()
 	if pk.RequestChangedSlots != nil {

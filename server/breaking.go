@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"apex/block"
+	"apex/effect"
 	"apex/item"
 	"apex/protocol"
 	"apex/world"
@@ -128,7 +129,14 @@ func (p *Player) breakSpeed(id block.ID) float64 {
 	if p.loc.World.loaded(blockAt(offset(p.loc.Pos))).Water() && p.armor.Item(0).Enchantment(item.AquaAffinity) == 0 {
 		time *= 5
 	}
-	return min(1, 1/(time*TicksPerSecond))
+	speed := 1 / (time * TicksPerSecond)
+	if e, ok := p.effects[effect.Haste]; ok {
+		speed *= (1 + 0.2*float64(e.Level())) * math.Pow(1.2, float64(e.Level()))
+	}
+	if e, ok := p.effects[effect.MiningFatigue]; ok {
+		speed *= math.Pow(0.21, float64(e.Level()))
+	}
+	return min(1, speed)
 }
 
 // carries tells whether someone whose feet are at v stands on something, maybe only with the edge of a foot.
@@ -245,6 +253,7 @@ func (p *Player) breakBlock(pos world.BlockPos) bool {
 	if p.mode != Creative && p.HeldItem().Equal(tool) && !tool.Empty() {
 		p.wearHeld(tool.WearByBreaking(id))
 	}
+	p.exhaust(0.005, ExhaustMining)
 	return true
 }
 

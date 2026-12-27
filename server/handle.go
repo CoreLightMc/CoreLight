@@ -42,6 +42,10 @@ func (p *Player) handle(pk protocol.Packet) {
 	if !p.joined {
 		return
 	}
+	if p.dead {
+		p.handleDead(pk)
+		return
+	}
 	switch pk := pk.(type) {
 	case *protocol.PlayerAuthInputPacket:
 		p.input(pk)
@@ -131,17 +135,23 @@ func (p *Player) input(pk *protocol.PlayerAuthInputPacket) {
 	} else if in.Get(protocol.PlayerAuthInputFlags_STOP_FLYING) {
 		p.toggleFlight(false)
 	}
-	if in.Get(protocol.PlayerAuthInputFlags_START_JUMPING) && hasHandlers[PlayerJumpEvent](p.s) {
-		Call(p.s, &PlayerJumpEvent{Player: p})
+	if in.Get(protocol.PlayerAuthInputFlags_START_JUMPING) {
+		if Call(p.s, &PlayerJumpEvent{Player: p}); p.sprinting {
+			p.exhaust(0.2, ExhaustJumping)
+		} else {
+			p.exhaust(0.05, ExhaustJumping)
+		}
 	}
 	if in.Get(protocol.PlayerAuthInputFlags_MISSED_SWING) {
 		p.swing()
 	}
 	p.onGround = pk.Delta.Y <= 0 && p.loc.World.carries(p.loc.Pos)
-	if p.closed {
+	if p.closed || p.dead {
 		return
 	}
-	p.move(pk.Position, pk.Yaw, pk.Pitch, pk.HeadYaw)
+	if p.move(pk.Position, pk.Yaw, pk.Pitch, pk.HeadYaw); p.closed || p.dead {
+		return
+	}
 	if pk.ItemInteractionData != nil && pk.ItemInteractionData.TransactionData != nil {
 		d := pk.ItemInteractionData.TransactionData
 		if len(d.Actions) > 100 {
@@ -170,7 +180,7 @@ func (p *Player) input(pk *protocol.PlayerAuthInputPacket) {
 			return
 		}
 		for _, a := range *pk.BlockActions {
-			if a != nil {
+			if a != nil && !p.dead && !p.closed {
 				p.blockAction(a.ActionType, a.BlockPosition, a.Face)
 			}
 		}

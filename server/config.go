@@ -30,6 +30,7 @@ type Config struct {
 	GameMode          GameMode
 	ForceGameMode     bool
 	Difficulty        int
+	PvP               bool
 	LevelName         string
 	LevelType         string
 	GeneratorSettings string
@@ -58,6 +59,8 @@ white-list=off
 gamemode=survival
 force-gamemode=off
 difficulty=2
+# Players can hurt each other.
+pvp=on
 # The folder of the first world, in "worlds". If it doesn't exist, it's made with the type below: flat or void.
 level-name=world
 level-type=flat
@@ -135,6 +138,7 @@ func loadConfig(path string) (Config, error) {
 	c.Motd, c.IP = props["motd"], props["server-ip"]
 	c.Port, c.MaxPlayers = number("server-port", 0, 65535), number("max-players", 1, 100000)
 	c.Whitelist, c.ForceGameMode, c.XboxAuth = on("white-list"), on("force-gamemode"), on("xbox-auth")
+	c.PvP = on("pvp")
 	c.Difficulty, c.ViewDistance = number("difficulty", 0, 3), number("view-distance", 2, 64)
 	c.LevelName, c.LevelType, c.GeneratorSettings = props["level-name"], strings.ToLower(props["level-type"]), props["generator-settings"]
 	if s := props["level-seed"]; s != "" {

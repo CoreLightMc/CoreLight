@@ -41,6 +41,7 @@ var (
 	walk    = flag.Bool("walk", true, "walk around")
 	things  = flag.Bool("items", false, "test the inventory; the bots need the permission for /give and /clear")
 	builds  = flag.Bool("blocks", false, "test placing, breaking and chests in a flat world; needs -stay 22s and the same permissions")
+	fights  = flag.Bool("fight", false, "test health, death, effects and food in a flat world; needs -stay 26s and the same permissions")
 	saved   = flag.Bool("saved", false, "with -items: the inventory of the last time must be there")
 	dump    = flag.Bool("dump", false, "print the first packets")
 	verbose = flag.Bool("texts", false, "print the messages the bots get")
@@ -62,6 +63,21 @@ func main() {
 			b := &bot{proto: p, name: fmt.Sprintf("Bot%d", p.ID()), blocks: map[string]int{}, seen: map[string]bool{}, counts: map[string]int{},
 				items: items{requests: map[int32]bool{}, dropped: map[uint64]protocol.ItemStack{}, where: map[uint64]mgl32.Vec3{}, others: map[string]int{}},
 				build: blockTest{x: int32(i) * 10, z: max(0, p.ID()-2200), window: -1, world: map[protocol.BlockPos]string{}, updates: map[protocol.BlockPos]int{}}}
+			if *fights {
+				x, z := int32(i)*12, max(0, p.ID()-2200)
+				foe := &bot{proto: p, name: fmt.Sprintf("Foe%d", p.ID()), blocks: map[string]int{}, seen: map[string]bool{}, counts: map[string]int{},
+					items: items{requests: map[int32]bool{}, dropped: map[uint64]protocol.ItemStack{}, where: map[uint64]mgl32.Vec3{}, others: map[string]int{}}}
+				b.fight, foe.fight = newFight(x, z), newFight(x, z)
+				b.fight.foe = foe
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					if err := foe.run(len(protos)); err != nil {
+						fmt.Printf("     the foe of %s: %v\n", p.Ver(), err)
+					}
+				}()
+				defer func() { <-done }()
+			}
 			err := b.run(len(protos))
 			mu.Lock()
 			defer mu.Unlock()
@@ -99,6 +115,7 @@ type bot struct {
 	mu      sync.Mutex // for items
 	items   items
 	build   blockTest
+	fight   fightTest
 }
 
 func (b *bot) report(format string, a ...any) {
@@ -185,6 +202,9 @@ func (b *bot) run(others int) error {
 			return err
 		}
 	}
+	if *fights {
+		return b.checkFight()
+	}
 	if *builds {
 		return b.checkBlocks()
 	}
@@ -209,6 +229,10 @@ func (b *bot) act(stop chan struct{}) {
 		case <-stop:
 			return
 		case <-t.C:
+		}
+		if *fights {
+			_ = b.conn.WritePacket(b.actFight(i))
+			continue
 		}
 		if *builds {
 			_ = b.conn.WritePacket(b.actBlocks(i))
@@ -256,7 +280,10 @@ func (b *bot) handle(pk packet.Packet) error {
 	if *builds {
 		b.handleBlocks(pk)
 	}
-	if *things || *builds {
+	if *fights {
+		b.handleFight(pk)
+	}
+	if *things || *builds || *fights {
 		b.handleItems(pk)
 	}
 	switch pk := pk.(type) {

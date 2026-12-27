@@ -11,7 +11,7 @@
 
 1. روی `start.bat` دوبار کلیک کنید.
 2. در بازی یک سرور با آدرس `127.0.0.1` و پورت `19134` اضافه کنید. از گوشی، به‌جای آن آدرسِ این کامپیوتر در شبکه را بزنید.
-3. برای اپراتور شدن، در پنجره‌ی سرور بنویسید `op اسم‌شما`. بعد در بازی مثلاً `/give اسم‌شما diamond 10` کار می‌کند.
+3. برای اپراتور شدن، در پنجره‌ی سرور بنویسید `op اسم‌شما`. بعد در بازی مثلاً `/give اسم‌شما diamond 10` یا `/effect اسم‌شما speed 60 1` کار می‌کند.
 4. برای خاموش کردن بنویسید `stop`. پنجره را با ضربدر نبندید، چون تغییرهای چند دقیقه‌ی آخر ذخیره نمی‌شود.
 
 چند کپی از مپ‌های آریانا در `run/worlds` است: `/world tp city-10`، `/world tp farm`، `/world tp mine1`، `/world tp fishing`.
@@ -69,6 +69,11 @@ func init() {
 | `$world->dropItem()` | `w.DropItem(pos, stack, nil)` |
 | `BlockPlaceEvent`، `BlockBreakEvent::setDrops()` | `server.BlockPlaceEvent`، `server.BlockBreakEvent` و `e.Drops` |
 | `$world->getTile($pos)->getInventory()` | `w.Container(pos)` |
+| `$player->setHealth()`، `heal()`، `attack()` | `p.SetHealth(20)`، `p.Heal(4, server.HealCustom)`، `p.Damage(4, server.ByCustom)` |
+| `EntityDamageEvent`، `EntityDamageByEntityEvent` | `server.PlayerDamageEvent`؛ زننده در `e.Attacker` (یا `nil`) و مقدار نهایی `e.Final()` |
+| `PlayerDeathEvent`، `PlayerRespawnEvent` | `server.PlayerDeathEvent` با `e.Drops` و `e.KeepInventory`، و `server.PlayerRespawnEvent` با `e.To` |
+| `$player->getEffects()->add()` | `p.AddEffect(effect.Effect{Type: effect.Speed, Duration: 200, Amplifier: 1})` |
+| `getHungerManager()`، `getXpManager()` | `p.SetHunger(20)`، `p.SetLevel(5)`، `p.AddXP(30)` |
 | `$world->setBlock()`، `getBlock()` | `w.SetBlock(pos, block.Of("stone"))`، `w.Block(pos)` |
 | `SimpleForm`، `ModalForm`، `CustomForm` | `server.Menu`، `server.Dialog`، `server.CustomForm` |
 
@@ -81,6 +86,7 @@ func init() {
 - `go test ./server` با ده‌ها هزار درخواست تصادفی هم بررسی می‌کند که بازیکن نتواند از هیچ آیتم بسازد.
 - `tools/bot` با `-items` اینونتوری را هم امتحان می‌کند؛ بات‌ها باید در `ops.txt` باشند.
 - `tools/bot` با `-blocks -stay 22s` در یک دنیای flat بلاک می‌گذارد، می‌شکند و صندوق و در را امتحان می‌کند.
+- `tools/bot` با `-fight -stay 26s` در یک دنیای flat دو بات از هر نسخه را به جان هم می‌اندازد: ضربه، مرگ، برگشت، افتادن، افکت و غذا.
 - `tools/bot` با ۲۵ نسخه‌ی بازی وارد سرور می‌شود و نقشه، حرکت، چت، دستور و فرم را بررسی می‌کند. نسخه‌ی ۱.۲۰.۶۰ در آن خطا می‌دهد، چون کتابخانه‌ی خودِ بات شماره‌ی نوع‌های دستور را برای این نسخه اشتباه دارد.
 
 </div>

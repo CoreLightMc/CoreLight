@@ -170,7 +170,7 @@ func (w *World) occupied(pos world.BlockPos, id block.ID) bool {
 	x, y, z := float64(pos.X), float64(pos.Y), float64(pos.Z)
 	const slack = 0.01
 	for _, p := range w.Players() {
-		if p.mode == Spectator || !p.joined {
+		if p.mode == Spectator || !p.joined || p.dead {
 			continue
 		}
 		v, h := p.loc.Pos, 1.8
