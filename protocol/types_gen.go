@@ -115,7 +115,7 @@ const AbilitiesLayer_NUMBER_OF_ABILITIES int64 = 20
 
 type AbilitiesLayer struct {
 	LayerId          int64
-	BoolAbilities    []bool
+	BoolAbilities    map[int64]bool
 	FlySpeed         *float64
 	VerticalFlySpeed *float64
 	WalkSpeed        *float64
@@ -126,7 +126,7 @@ func allocAbilitiesLayer() *AbilitiesLayer {
 }
 
 // NewAbilitiesLayer creates the type with all of its values.
-func NewAbilitiesLayer(layerId int64, boolAbilities []bool, flySpeed *float64, verticalFlySpeed *float64, walkSpeed *float64) *AbilitiesLayer {
+func NewAbilitiesLayer(layerId int64, boolAbilities map[int64]bool, flySpeed *float64, verticalFlySpeed *float64, walkSpeed *float64) *AbilitiesLayer {
 	p := allocAbilitiesLayer()
 	p.LayerId = layerId
 	p.BoolAbilities = boolAbilities
@@ -141,7 +141,7 @@ func (p *AbilitiesLayer) GetLayerId() int64 {
 }
 
 // Returns a list of abilities set/overridden by this layer. If the ability value is not set, the index is omitted.
-func (p *AbilitiesLayer) GetBoolAbilities() []bool {
+func (p *AbilitiesLayer) GetBoolAbilities() map[int64]bool {
 	return p.BoolAbilities
 }
 
@@ -213,7 +213,7 @@ func AbilitiesLayer_Decode(in *Reader, protocolId int64) *AbilitiesLayer {
 		}
 		walkSpeed = nil
 	}
-	return NewAbilitiesLayer(layerId, mapValues(boolAbilities), flySpeed, verticalFlySpeed, walkSpeed)
+	return NewAbilitiesLayer(layerId, boolAbilities, flySpeed, verticalFlySpeed, walkSpeed)
 }
 
 func (p *AbilitiesLayer) Encode(out *Writer, protocolId int64) {
@@ -224,8 +224,9 @@ func (p *AbilitiesLayer) Encode(out *Writer, protocolId int64) {
 	out.LEWriteUnsignedShort(p.LayerId)
 	setAbilities = 0
 	setAbilityValues = 0
-	for i4367, value := range p.BoolAbilities {
-		ability := int64(i4367)
+	for _, i4367 := range sortedKeys(p.BoolAbilities) {
+		value := p.BoolAbilities[i4367]
+		ability := i4367
 		_ = ability
 		_ = value
 		setAbilities |= (1 << ability)

@@ -120,6 +120,9 @@ func (c *Compound) Has(k string) bool { return c.Get(k) != nil }
 
 // SetTag puts a tag in the compound and returns the compound.
 func (c *Compound) SetTag(k string, t Tag) *Compound {
+	if c.m == nil {
+		c.m = map[string]Tag{}
+	}
 	if _, ok := c.m[k]; !ok {
 		c.keys = append(c.keys, k)
 	}

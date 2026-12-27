@@ -1,0 +1,269 @@
+package server
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"apex/nbt"
+	"apex/network"
+	"apex/protocol"
+)
+
+// Config holds the settings. The first part is in server.properties with PocketMine's names, the second in server.yml.
+type Config struct {
+	Motd              string
+	IP                string
+	Port              int
+	MaxPlayers        int
+	Whitelist         bool
+	GameMode          GameMode
+	ForceGameMode     bool
+	Difficulty        int
+	LevelName         string
+	LevelType         string
+	GeneratorSettings string
+	LevelSeed         int64
+	ViewDistance      int
+	XboxAuth          bool
+
+	Worlds               []string `yaml:"worlds"`
+	Proxies              []string `yaml:"proxies"`
+	Encryption           bool     `yaml:"encryption"`
+	CompressionLevel     int      `yaml:"compression-level"`
+	CompressionThreshold int      `yaml:"compression-threshold"`
+	ChunksPerTick        int      `yaml:"chunks-per-tick"`
+	AutosaveMinutes      int      `yaml:"autosave-minutes"`
+	SavePlayerData       bool     `yaml:"save-player-data"`
+	DisabledPlugins      []string `yaml:"disabled-plugins"`
+	Debug                bool     `yaml:"debug"`
+}
+
+const defaultProperties = `# Settings of the server. They have the same names as in PocketMine.
+motd=Apex Network
+server-ip=0.0.0.0
+server-port=19132
+max-players=100
+white-list=off
+gamemode=survival
+force-gamemode=off
+difficulty=2
+# The folder of the first world, in "worlds". If it doesn't exist, it's made with the type below: flat or void.
+level-name=world
+level-type=flat
+generator-settings=
+level-seed=
+view-distance=8
+# Only players who are signed in to Xbox may join. Turn it off only behind a proxy that checks this itself.
+xbox-auth=on
+`
+
+const defaultYAML = `# More worlds to load at the start (folders in "worlds").
+worlds: []
+# Addresses of WaterdogPE proxies in front of this server, for example [127.0.0.1].
+# Their word on a player's real IP and Xbox number is taken, so put nothing else here.
+proxies: []
+# Encrypts the connection. It isn't needed behind a proxy on the same machine or network.
+encryption: true
+# 1 is fast, 9 is small. Batches smaller than the threshold (in bytes) aren't compressed.
+compression-level: 1
+compression-threshold: 256
+# How many chunks each player gets per tick (there are 20 ticks in a second).
+chunks-per-tick: 4
+# 0 turns saving at intervals off; the worlds are always saved when the server stops.
+autosave-minutes: 5
+save-player-data: true
+disabled-plugins: []
+# Writes more to the log.
+debug: false
+`
+
+func fileOr(path, def string) ([]byte, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		if err = os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+			err = os.WriteFile(path, []byte(def), 0o644)
+		}
+		b = []byte(def)
+	}
+	return b, err
+}
+
+func loadConfig(path string) (Config, error) {
+	c := Config{Encryption: true, CompressionLevel: 1, CompressionThreshold: 256, ChunksPerTick: 4, AutosaveMinutes: 5, SavePlayerData: true}
+	b, err := fileOr(filepath.Join(path, "server.properties"), defaultProperties)
+	if err != nil {
+		return c, err
+	}
+	props := map[string]string{}
+	for _, src := range []string{defaultProperties, string(b)} { // what's missing keeps its default
+		sc := bufio.NewScanner(strings.NewReader(src))
+		for sc.Scan() {
+			if k, v, ok := strings.Cut(sc.Text(), "="); ok && !strings.HasPrefix(k, "#") {
+				props[strings.TrimSpace(k)] = strings.TrimSpace(v)
+			}
+		}
+	}
+	var bad error
+	number := func(k string, lo, hi int) int {
+		n, err := strconv.Atoi(props[k])
+		if err != nil || n < lo || n > hi {
+			bad = errors.Join(bad, fmt.Errorf("server.properties: %s must be a number from %d to %d, not %q", k, lo, hi, props[k]))
+		}
+		return n
+	}
+	on := func(k string) bool {
+		switch strings.ToLower(props[k]) {
+		case "on", "true", "1", "yes":
+			return true
+		case "off", "false", "0", "no", "":
+			return false
+		}
+		bad = errors.Join(bad, fmt.Errorf("server.properties: %s must be on or off, not %q", k, props[k]))
+		return false
+	}
+	c.Motd, c.IP = props["motd"], props["server-ip"]
+	c.Port, c.MaxPlayers = number("server-port", 0, 65535), number("max-players", 1, 100000)
+	c.Whitelist, c.ForceGameMode, c.XboxAuth = on("white-list"), on("force-gamemode"), on("xbox-auth")
+	c.Difficulty, c.ViewDistance = number("difficulty", 0, 3), number("view-distance", 2, 64)
+	c.LevelName, c.LevelType, c.GeneratorSettings = props["level-name"], strings.ToLower(props["level-type"]), props["generator-settings"]
+	if s := props["level-seed"]; s != "" {
+		if c.LevelSeed, err = strconv.ParseInt(s, 10, 64); err != nil {
+			for _, r := range s { // words make a seed as well
+				c.LevelSeed = c.LevelSeed*31 + int64(r)
+			}
+		}
+	} else {
+		c.LevelSeed = time.Now().UnixNano()
+	}
+	var ok bool
+	if c.GameMode, ok = ParseGameMode(props["gamemode"]); !ok {
+		bad = errors.Join(bad, fmt.Errorf("server.properties: unknown gamemode %q", props["gamemode"]))
+	}
+	if b, err = fileOr(filepath.Join(path, "server.yml"), defaultYAML); err != nil {
+		return c, err
+	}
+	if err := yaml.Unmarshal(b, &c); err != nil {
+		bad = errors.Join(bad, fmt.Errorf("server.yml: %w", err))
+	}
+	c.ChunksPerTick, c.CompressionLevel = max(1, c.ChunksPerTick), max(1, min(9, c.CompressionLevel))
+	return c, bad
+}
+
+// ---- ops, white list and bans
+
+// Ban is a player who may not join.
+type Ban struct {
+	Name   string    `json:"name"`
+	Reason string    `json:"reason,omitempty"`
+	By     string    `json:"by,omitempty"`
+	Date   time.Time `json:"date"`
+	Until  time.Time `json:"until,omitzero"`
+}
+
+type lists struct {
+	path       string
+	ops, white []string
+	bans       []Ban
+}
+
+func readNames(path string) ([]string, error) {
+	b, err := fileOr(path, "")
+	var out []string
+	for _, l := range strings.Split(string(b), "\n") {
+		// PocketMine writes "name=true".
+		if l, _, _ = strings.Cut(strings.TrimSpace(l), "="); l != "" && l[0] != '#' {
+			out = append(out, strings.ToLower(l))
+		}
+	}
+	return out, err
+}
+
+func loadLists(path string) (l lists, err error) {
+	l.path = path
+	if l.ops, err = readNames(filepath.Join(path, "ops.txt")); err != nil {
+		return l, err
+	}
+	if l.white, err = readNames(filepath.Join(path, "white-list.txt")); err != nil {
+		return l, err
+	}
+	b, err := fileOr(filepath.Join(path, "bans.json"), "[]")
+	if err == nil {
+		if err = json.Unmarshal(b, &l.bans); err != nil {
+			err = fmt.Errorf("bans.json: %w", err)
+		}
+	}
+	return l, err
+}
+
+func (l *lists) save() error {
+	b, err := json.MarshalIndent(l.bans, "", "  ")
+	return errors.Join(err, writeFile(filepath.Join(l.path, "bans.json"), b),
+		writeFile(filepath.Join(l.path, "ops.txt"), []byte(strings.Join(l.ops, "\n")+"\n")),
+		writeFile(filepath.Join(l.path, "white-list.txt"), []byte(strings.Join(l.white, "\n")+"\n")))
+}
+
+func (l *lists) isOp(n string) bool        { return slices.Contains(l.ops, strings.ToLower(n)) }
+func (l *lists) whitelisted(n string) bool { return slices.Contains(l.white, strings.ToLower(n)) }
+func (l *lists) banned(n string) (Ban, bool) {
+	for _, b := range l.bans {
+		if strings.EqualFold(b.Name, n) && (b.Until.IsZero() || time.Now().Before(b.Until)) {
+			return b, true
+		}
+	}
+	return Ban{}, false
+}
+
+func toggleName(list []string, name string, on bool) []string {
+	name = strings.ToLower(name)
+	list = slices.DeleteFunc(slices.Clone(list), func(n string) bool { return n == name })
+	if on {
+		list = append(list, name)
+	}
+	return list
+}
+
+// writeFile replaces a file so that a crash can't leave half of it.
+func writeFile(path string, b []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// ---- small helpers
+
+var formatCode = regexp.MustCompile(`§.`)
+
+// Clean removes colour codes and control characters from a text.
+func Clean(s string) string {
+	s = strings.ToValidUTF8(formatCode.ReplaceAllString(s, ""), "")
+	return strings.Map(func(r rune) rune {
+		if r < ' ' && r != '\n' || r == 0x7f || r == '§' {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+func networkTag(c *nbt.Compound) *protocol.CacheableNbt {
+	if c == nil {
+		c = &nbt.Compound{}
+	}
+	return protocol.NewCacheableNbt(c)
+}
+
+func packetBatch(p *Player, pk protocol.Packet) ([]byte, error) {
+	return network.Batch(p.Protocol(), network.Compression{Level: 1, Threshold: 1 << 30}, pk) // packs are compressed already
+}

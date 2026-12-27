@@ -1,0 +1,146 @@
+package server
+
+import (
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Plugin adds something to the server. Plugins are Go packages that are built into the server and call Register in init.
+type Plugin struct {
+	Name    string
+	Version string
+	// Depend are the names of plugins that must be enabled before this one.
+	Depend []string
+	// Enable starts the plugin. If it returns an error, the plugin stays off.
+	Enable func(*Context) error
+	// Disable is called when the server stops. It may be nil.
+	Disable func(*Context)
+}
+
+var registered []Plugin
+
+// Register makes a plugin known. It must be called before the server starts, usually in the plugin's init function.
+func Register(p Plugin) { registered = append(registered, p) }
+
+// Context is what a plugin works with. Events, commands and tasks made with it end together with the plugin.
+type Context struct {
+	Server *Server
+	Plugin Plugin
+	Log    *slog.Logger
+
+	enabled bool
+}
+
+func (c *Context) protect(what string, f func()) {
+	c.Server.protect(what+" of plugin "+c.Plugin.Name, f)
+}
+
+// Folder is where the plugin keeps its files: plugin_data/<name>. It's made if needed.
+func (c *Context) Folder() string {
+	dir := filepath.Join(c.Server.Path, "plugin_data", c.Plugin.Name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		c.Log.Error("folder couldn't be made", "err", err)
+	}
+	return dir
+}
+
+// Config reads a YAML file of the plugin into v, a pointer to a struct or map. If the file doesn't exist, it's written with
+// the content of def first.
+func (c *Context) Config(name, def string, v any) error {
+	b, err := fileOr(filepath.Join(c.Folder(), name), def)
+	if err != nil {
+		return err
+	}
+	if err := yaml.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
+}
+
+// SaveConfig writes v to a YAML file of the plugin.
+func (c *Context) SaveConfig(name string, v any) error {
+	b, err := yaml.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(c.Folder(), name), b)
+}
+
+// Plugins returns the enabled plugins.
+func (s *Server) Plugins() []Plugin {
+	var out []Plugin
+	for _, c := range s.plugins {
+		out = append(out, c.Plugin)
+	}
+	return out
+}
+
+func (s *Server) enablePlugins() {
+	left := slices.DeleteFunc(slices.Clone(registered), func(p Plugin) bool {
+		return slices.ContainsFunc(s.Conf.DisabledPlugins, func(n string) bool { return strings.EqualFold(n, p.Name) })
+	})
+	enabled := map[string]bool{}
+	for progress := true; progress; {
+		progress = false
+		for i := 0; i < len(left); i++ {
+			p := left[i]
+			if slices.ContainsFunc(p.Depend, func(n string) bool { return !enabled[strings.ToLower(n)] }) {
+				continue
+			}
+			left = slices.Delete(left, i, i+1)
+			i--
+			if enabled[strings.ToLower(p.Name)] {
+				s.Log.Error("two plugins have the same name", "plugin", p.Name)
+				continue
+			}
+			if s.enable(p) {
+				enabled[strings.ToLower(p.Name)] = true
+				progress = true
+			}
+		}
+	}
+	for _, p := range left {
+		s.Log.Error("plugin wasn't enabled because it needs others", "plugin", p.Name, "needs", strings.Join(p.Depend, ", "))
+	}
+}
+
+func (s *Server) enable(p Plugin) bool {
+	c := &Context{Server: s, Plugin: p, Log: s.Log.With("plugin", p.Name), enabled: true}
+	err := fmt.Errorf("it crashed")
+	c.protect("start", func() { err = p.Enable(c) })
+	if err != nil {
+		c.Log.Error("plugin couldn't be enabled", "err", err)
+		c.remove()
+		return false
+	}
+	s.plugins = append(s.plugins, c)
+	c.Log.Info("plugin enabled", "version", p.Version)
+	return true
+}
+
+func (c *Context) disable() {
+	if !c.enabled {
+		return
+	}
+	if c.Plugin.Disable != nil {
+		c.protect("end", func() { c.Plugin.Disable(c) })
+	}
+	c.remove()
+}
+
+func (c *Context) remove() {
+	c.enabled = false
+	c.Server.events.removePlugin(c)
+	c.Server.commands.removePlugin(c)
+	for _, t := range c.Server.tasks {
+		if t.ctx == c {
+			t.done = true
+		}
+	}
+}

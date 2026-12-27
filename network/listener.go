@@ -1,0 +1,194 @@
+package network
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"strings"
+	"time"
+
+	"apex/protocol"
+
+	"github.com/sandertv/go-raknet"
+)
+
+// Config sets up a Listener.
+type Config struct {
+	Addr string
+	// Auth refuses players who aren't signed in to Xbox. Turn it off only behind a proxy that checks them.
+	Auth bool
+	// Proxies are the addresses of WaterdogPE proxies whose word on a player's Xbox number and IP is taken.
+	Proxies     []string
+	Encryption  bool
+	Compression Compression
+	// Pong returns the text shown in the server list.
+	Pong func() string
+	// Accept is called for every player who logged in, each time in a new goroutine. The connection ends when it returns.
+	Accept func(*Conn)
+	Log    *slog.Logger
+}
+
+// Listener takes players in over RakNet.
+type Listener struct {
+	conf Config
+	l    *raknet.Listener
+	key  *ecdsa.PrivateKey
+}
+
+// Listen starts to take players in.
+func Listen(conf Config) (*Listener, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	l, err := raknet.ListenConfig{}.Listen(conf.Addr)
+	if err != nil {
+		return nil, fmt.Errorf("listen on %s: %w", conf.Addr, err)
+	}
+	ln := &Listener{conf: conf, l: l, key: key}
+	l.PongDataFunc(func(net.Addr) []byte { return []byte(conf.Pong()) })
+	go ln.accept()
+	return ln, nil
+}
+
+// ID is the server's number in the list of LAN games.
+func (l *Listener) ID() int64 { return l.l.ID() }
+
+// Addr is the address the server listens on.
+func (l *Listener) Addr() net.Addr { return l.l.Addr() }
+
+// Close stops taking players in. Connected players must be closed before.
+func (l *Listener) Close() error { return l.l.Close() }
+
+func (l *Listener) accept() {
+	for {
+		c, err := l.l.Accept()
+		if err != nil {
+			return // closed
+		}
+		go l.handle(newConn(c.(*raknet.Conn), l.conf.Compression))
+	}
+}
+
+func (l *Listener) handle(c *Conn) {
+	log := l.conf.Log.With("addr", c.Addr().String())
+	defer c.finish()
+	defer func() {
+		if r := recover(); r != nil {
+			log.Error("connection crashed", "panic", r)
+		}
+	}()
+	timeout := time.AfterFunc(10*time.Second, func() { c.end("login took too long") })
+	err := l.login(c)
+	if !timeout.Stop() && err == nil {
+		err = errors.New("login took too long")
+	}
+	if err != nil {
+		var le *LoginError
+		if errors.As(err, &le) {
+			c.sendNow(protocol.DisconnectPacket_Create(protocol.DisconnectReason_UNKNOWN, &le.Message, &le.Message))
+			time.Sleep(200 * time.Millisecond) // closing at once would drop the message
+		}
+		if r := c.Reason(); r != "" {
+			err = errors.New(r)
+		}
+		log.Info("login failed", "err", err)
+		return
+	}
+	go c.write(func(err error) { log.Error("packet couldn't be sent", "player", c.Login.Name, "err", err) })
+	l.conf.Accept(c)
+}
+
+// next reads packets until one of the wanted type comes.
+func next[T protocol.Packet](c *Conn) (want T, err error) {
+	for {
+		raw, err := c.readBatch()
+		if err != nil {
+			return want, err
+		}
+		for _, b := range raw {
+			pk, err := protocol.Decode(b, c.protocol, true)
+			var extra *protocol.UnreadError
+			if err != nil && !errors.As(err, &extra) {
+				return want, err
+			}
+			if p, ok := pk.(T); ok {
+				return p, nil
+			}
+		}
+	}
+}
+
+func (l *Listener) login(c *Conn) error {
+	req, err := next[*protocol.RequestNetworkSettingsPacket](c)
+	if err != nil {
+		return err
+	}
+	v := req.ProtocolVersion
+	if !protocol.Supported(v) {
+		status := protocol.PlayStatusPacket_LOGIN_FAILED_SERVER
+		if v < protocol.CURRENT_PROTOCOL {
+			status = protocol.PlayStatusPacket_LOGIN_FAILED_CLIENT
+		}
+		c.sendNow(protocol.PlayStatusPacket_Create(status))
+		time.Sleep(200 * time.Millisecond)
+		return fmt.Errorf("version %d isn't supported", v)
+	}
+	c.protocol = v
+	if err := c.sendNow(protocol.NetworkSettingsPacket_Create(1, protocol.CompressionAlgorithm_ZLIB, false, 0, 0, protocol.SCTPRecoveryProfile_FAST)); err != nil {
+		return err
+	}
+	c.compressed = true
+	pk, err := next[*protocol.LoginPacket](c)
+	if err != nil {
+		return err
+	}
+	if c.Login, err = identify(pk, v); err != nil {
+		return err
+	}
+	if v == protocol.PROTOCOL_1_26_44 && beforePatch44(c.Login.Client.GameVersion) {
+		c.protocol = protocol.PROTOCOL_1_26_40 // the format changed without a new number
+	}
+	host, _, _ := net.SplitHostPort(c.Addr().String())
+	c.Login.IP = host
+	if l.trusted(host) {
+		if d := &c.Login.Client; d.WaterdogIP != "" {
+			c.Login.IP = d.WaterdogIP
+			if d.WaterdogXUID != "" {
+				c.Login.XUID, c.Login.Authenticated = d.WaterdogXUID, true
+			}
+		}
+	}
+	if l.conf.Auth && !c.Login.Authenticated {
+		return &LoginError{notSignedIn, errors.New("not signed in to Xbox")}
+	}
+	if l.conf.Encryption {
+		if err := c.startEncryption(l.key); err != nil {
+			return err
+		}
+		if _, err := next[*protocol.ClientToServerHandshakePacket](c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (l *Listener) trusted(host string) bool {
+	ip := net.ParseIP(host)
+	for _, p := range l.conf.Proxies {
+		if q := net.ParseIP(strings.TrimSpace(p)); q != nil && q.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func beforePatch44(version string) bool {
+	var major, minor, patch int
+	n, _ := fmt.Sscanf(version, "%d.%d.%d", &major, &minor, &patch)
+	return n == 3 && major == 1 && minor == 26 && patch < 44
+}

@@ -143,6 +143,7 @@ def parse_type(s, cls, tmpl=()):
         return t
     if s.startswith('(') and s.endswith(')'): return parse_type(s[1:-1], cls, tmpl)
     if s.endswith('[]'): return ('list', parse_type(s[:-2], cls, tmpl))
+    if re.match(r'^\w+::\w+_\*$', s): return ('int',)  # one of the constants
     m = re.match(r'^([\w\\-]+)<(.*)>$', s, re.S)
     if m:
         a = split_top(m.group(2), ',')
