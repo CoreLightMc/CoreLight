@@ -1,0 +1,205 @@
+package server
+
+import (
+	"reflect"
+	"slices"
+
+	"apex/block"
+	"apex/network"
+	"apex/protocol"
+	"apex/world"
+)
+
+// Priority orders the handlers of an event. Lowest runs first; the last to run has the final word.
+type Priority int
+
+const (
+	Lowest Priority = iota
+	Low
+	Normal
+	High
+	Highest
+	// Monitor is for watching only: such a handler must not change the event.
+	Monitor
+)
+
+// Cancellable is part of events that can be stopped.
+type Cancellable struct{ cancelled bool }
+
+// Cancel stops what the event is about.
+func (c *Cancellable) Cancel() { c.cancelled = true }
+
+// Uncancel lets it happen after all.
+func (c *Cancellable) Uncancel() { c.cancelled = false }
+
+// Cancelled tells whether the event is stopped.
+func (c *Cancellable) Cancelled() bool { return c.cancelled }
+
+type cancellable interface{ Cancelled() bool }
+
+type handler struct {
+	plugin         *Context
+	priority       Priority
+	evenIfCanceled bool
+	call           func(any)
+}
+
+type events struct{ byType map[reflect.Type][]handler }
+
+// On calls f for every event of its type, such as:
+//
+//	server.On(ctx, server.Normal, func(e *server.PlayerJoinEvent) { ... })
+//
+// Handlers don't see events that were cancelled before them, except with OnAll.
+func On[E any](ctx *Context, p Priority, f func(*E)) { listen(ctx, p, false, f) }
+
+// OnAll is On for a handler that also wants the cancelled events.
+func OnAll[E any](ctx *Context, p Priority, f func(*E)) { listen(ctx, p, true, f) }
+
+func listen[E any](ctx *Context, p Priority, all bool, f func(*E)) {
+	t := reflect.TypeFor[E]()
+	ev := &ctx.Server.events
+	if ev.byType == nil {
+		ev.byType = map[reflect.Type][]handler{}
+	}
+	hs := append(slices.Clone(ev.byType[t]), handler{ctx, p, all, func(e any) { f(e.(*E)) }})
+	slices.SortStableFunc(hs, func(a, b handler) int { return int(a.priority - b.priority) })
+	ev.byType[t] = hs
+}
+
+// Call passes an event to its handlers and returns it. Plugins can call events of their own types as well.
+func Call[E any](s *Server, e *E) *E {
+	for _, h := range s.events.byType[reflect.TypeFor[E]()] {
+		if c, ok := any(e).(cancellable); ok && c.Cancelled() && !h.evenIfCanceled {
+			continue
+		}
+		h.plugin.protect("event "+reflect.TypeFor[E]().Name(), func() { h.call(e) })
+	}
+	return e
+}
+
+func hasHandlers[E any](s *Server) bool { return len(s.events.byType[reflect.TypeFor[E]()]) > 0 }
+
+func (e *events) removePlugin(ctx *Context) {
+	for t, hs := range e.byType {
+		e.byType[t] = slices.DeleteFunc(slices.Clone(hs), func(h handler) bool { return h.plugin == ctx })
+	}
+}
+
+type (
+	// PlayerPreLoginEvent is called when it's known who wants to join, before anything is loaded.
+	// Setting Refuse to a message keeps the player out.
+	PlayerPreLoginEvent struct {
+		Login  *network.Login
+		Refuse string
+	}
+	// PlayerLoginEvent is called when the player's data is loaded, before the world is sent. World and Position may be changed.
+	PlayerLoginEvent struct {
+		Player *Player
+		Refuse string
+	}
+	// PlayerJoinEvent is called when the player is in the world.
+	PlayerJoinEvent struct {
+		Player  *Player
+		Message string // sent to everyone; "" for none
+	}
+	// PlayerQuitEvent is called when a player who had joined leaves.
+	PlayerQuitEvent struct {
+		Player  *Player
+		Message string
+		Reason  string
+	}
+	// PlayerKickEvent is called before a player is kicked.
+	PlayerKickEvent struct {
+		Cancellable
+		Player *Player
+		Reason string
+	}
+	// PlayerChatEvent is called for a chat message.
+	PlayerChatEvent struct {
+		Cancellable
+		Player     *Player
+		Message    string
+		Format     func(p *Player, message string) string
+		Recipients []CommandSender
+	}
+	// CommandEvent is called before a player or the console runs a command. Line has no slash.
+	CommandEvent struct {
+		Cancellable
+		Sender CommandSender
+		Line   string
+	}
+	// PlayerMoveEvent is called when a player moves or looks around.
+	PlayerMoveEvent struct {
+		Cancellable
+		Player   *Player
+		From, To Location
+	}
+	// PlayerTeleportEvent is called before a player is teleported. To may be changed.
+	PlayerTeleportEvent struct {
+		Cancellable
+		Player   *Player
+		From, To Location
+	}
+	// PlayerGameModeChangeEvent is called before the game mode changes.
+	PlayerGameModeChangeEvent struct {
+		Cancellable
+		Player *Player
+		Mode   GameMode
+	}
+	// PlayerToggleSneakEvent is called when the player starts or stops sneaking.
+	PlayerToggleSneakEvent struct {
+		Player *Player
+		On     bool
+	}
+	// PlayerToggleSprintEvent is called when the player starts or stops sprinting.
+	PlayerToggleSprintEvent struct {
+		Player *Player
+		On     bool
+	}
+	// PlayerToggleFlightEvent is called when the player starts or stops flying.
+	PlayerToggleFlightEvent struct {
+		Cancellable
+		Player *Player
+		On     bool
+	}
+	// PlayerJumpEvent is called when the player jumps.
+	PlayerJumpEvent struct{ Player *Player }
+	// BlockBreakEvent is called before a player breaks a block.
+	BlockBreakEvent struct {
+		Cancellable
+		Player *Player
+		World  *World
+		Pos    world.BlockPos
+		Block  block.ID
+	}
+	// PlayerInteractEvent is called when a player clicks on a block.
+	PlayerInteractEvent struct {
+		Cancellable
+		Player *Player
+		World  *World
+		Pos    world.BlockPos
+		Block  block.ID
+		Face   int
+		Left   bool // left click (hit) instead of right click (use)
+	}
+	// PacketReceiveEvent is called for every packet of a player who has logged in.
+	PacketReceiveEvent struct {
+		Cancellable
+		Player *Player
+		Packet protocol.Packet
+	}
+	// PacketSendEvent is called for packets to a player, except for chunks.
+	PacketSendEvent struct {
+		Cancellable
+		Player *Player
+		Packet protocol.Packet
+	}
+	// WorldLoadEvent is called when a world was opened.
+	WorldLoadEvent struct{ World *World }
+	// WorldUnloadEvent is called before a world is closed.
+	WorldUnloadEvent struct {
+		Cancellable
+		World *World
+	}
+)

@@ -1,0 +1,331 @@
+// Command bot joins the server like a player, once per game version, and checks what it gets.
+//
+// It uses gophertunnel and legacy-version, which know nothing of our own protocol code, so mistakes there show up.
+// It still doesn't prove that the real game is happy.
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/akmalfairuz/legacy-version/legacyver"
+	"github.com/akmalfairuz/legacy-version/mapping"
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/google/uuid"
+	"github.com/sandertv/gophertunnel/minecraft"
+	"github.com/sandertv/gophertunnel/minecraft/nbt"
+	"github.com/sandertv/gophertunnel/minecraft/protocol"
+	"github.com/sandertv/gophertunnel/minecraft/protocol/login"
+	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
+)
+
+var (
+	addr    = flag.String("addr", "127.0.0.1:19150", "server address")
+	only    = flag.String("versions", "", "comma separated game versions, empty for all")
+	stay    = flag.Duration("stay", 10*time.Second, "how long each bot stays")
+	expect  = flag.String("expect", "", "comma separated blocks that must be on the map")
+	packs   = flag.Int("packs", 0, "how many resource packs the server must send")
+	command = flag.String("command", "", "a command to run instead of /list")
+	walk    = flag.Bool("walk", true, "walk around")
+	dump    = flag.Bool("dump", false, "print the first packets")
+	verbose = flag.Bool("texts", false, "print the messages the bots get")
+)
+
+func main() {
+	flag.Parse()
+	var protos []minecraft.Protocol
+	for _, p := range append([]minecraft.Protocol{minecraft.DefaultProtocol}, legacyver.All()...) {
+		if *only == "" || strings.Contains(","+*only+",", ","+p.Ver()+",") {
+			protos = append(protos, p)
+		}
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	failed := 0
+	for _, p := range protos {
+		wg.Go(func() {
+			b := &bot{proto: p, name: fmt.Sprintf("Bot%d", p.ID()), blocks: map[string]int{}, seen: map[string]bool{}, counts: map[string]int{}}
+			err := b.run(len(protos))
+			mu.Lock()
+			defer mu.Unlock()
+			status := "ok  "
+			if err != nil {
+				failed++
+				status = "FAIL"
+			}
+			fmt.Printf("%s %-9s (%d): %s", status, p.Ver(), p.ID(), b.summary())
+			if err != nil {
+				fmt.Printf(" | %v", err)
+			}
+			fmt.Println()
+		})
+	}
+	wg.Wait()
+	if failed > 0 {
+		os.Exit(1)
+	}
+}
+
+// dialing keeps the bots from connecting at the same time: go-raknet then writes to one map from several goroutines.
+var dialing sync.Mutex
+
+type bot struct {
+	proto   minecraft.Protocol
+	name    string
+	conn    *minecraft.Conn
+	offered int
+	blocks  map[string]int
+	seen    map[string]bool // other players
+	counts  map[string]int
+	texts   []string
+}
+
+func (b *bot) summary() string {
+	top := slices.SortedFunc(maps.Keys(b.blocks), func(x, y string) int { return b.blocks[y] - b.blocks[x] })
+	return fmt.Sprintf("packs=%d chunks=%d tiles=%d players=%d moves=%d commands=%d texts=%d forms=%d kinds=%d top=%v", b.offered, b.counts["chunk"], b.counts["tile"],
+		len(b.seen), b.counts["move"], b.counts["command"], len(b.texts), b.counts["form"], len(top), top[:min(4, len(top))])
+}
+
+func (b *bot) run(others int) error {
+	p := b.proto
+	dialing.Lock()
+	conn, err := minecraft.Dialer{
+		Protocol:     p,
+		IdentityData: login.IdentityData{DisplayName: b.name, Identity: uuid.NewMD5(uuid.Nil, []byte(b.name)).String()},
+		DownloadResourcePack: func(uuid.UUID, string, int, int) bool {
+			b.offered++
+			return true
+		},
+		ErrorLog: slog.New(slog.NewTextHandler(os.Stdout, nil)),
+		PacketFunc: func(h packet.Header, payload []byte, src, dst net.Addr) {
+			if *dump && b.counts["dump"] < 60 {
+				b.counts["dump"]++
+				fmt.Printf("     %s: %s -> %s: packet %d, %d bytes\n", b.proto.Ver(), src, dst, h.PacketID, len(payload))
+			}
+		},
+		EnableLegacyAuth: p.ID() < 818,
+	}.DialTimeout("raknet", *addr, 12*time.Second)
+	dialing.Unlock()
+	if err != nil {
+		return fmt.Errorf("dial: %w", err)
+	}
+	b.conn = conn
+	defer conn.Close()
+	if err := conn.DoSpawnTimeout(20 * time.Second); err != nil {
+		return fmt.Errorf("spawn: %w", err)
+	}
+	stop := make(chan struct{})
+	var writer sync.WaitGroup
+	writer.Go(func() { b.act(stop) })
+	defer writer.Wait()
+	defer close(stop)
+	end := time.Now().Add(*stay)
+	_ = conn.SetReadDeadline(end)
+	for {
+		pk, err := conn.ReadPacket()
+		if err != nil {
+			if time.Now().Before(end.Add(-100 * time.Millisecond)) {
+				return fmt.Errorf("dropped early: %w", err)
+			}
+			break
+		}
+		if err := b.handle(pk); err != nil {
+			return err
+		}
+	}
+	if b.counts["chunk"] == 0 {
+		return errors.New("no chunks")
+	}
+	for name := range strings.SplitSeq(*expect, ",") {
+		if name != "" && b.blocks[name] == 0 {
+			return fmt.Errorf("no %s on the map", name)
+		}
+	}
+	if b.offered < *packs {
+		return errors.New("too few resource packs")
+	}
+	if b.counts["command"] == 0 {
+		return errors.New("the server's commands didn't come")
+	}
+	if len(b.texts) == 0 {
+		return errors.New("no message came")
+	}
+	if others > 1 && *walk && (len(b.seen) == 0 || b.counts["move"] == 0) {
+		return errors.New("no other player was seen moving")
+	}
+	return nil
+}
+
+// act walks in a circle, chats and runs a command.
+func (b *bot) act(stop chan struct{}) {
+	start := b.conn.GameData().PlayerPosition
+	bits := 64
+	if b.proto.ID() >= 766 {
+		bits = packet.PlayerAuthInputBitsetSize
+	}
+	t := time.NewTicker(50 * time.Millisecond)
+	defer t.Stop()
+	for i := uint64(0); ; i++ {
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+		}
+		if *walk {
+			angle := float32(i) * 0.02
+			pos := start.Add(mgl32.Vec3{4 * (mgl32.Rotate2D(angle).Mul2x1(mgl32.Vec2{1, 0}).X() - 1), 0, 4 * mgl32.Rotate2D(angle).Mul2x1(mgl32.Vec2{1, 0}).Y()})
+			_ = b.conn.WritePacket(&packet.PlayerAuthInput{Position: pos, Yaw: float32(i % 360), HeadYaw: float32(i % 360), Tick: i, InputData: protocol.NewBitset(bits),
+				InputMode: packet.InputModeMouse, PlayMode: packet.PlayModeNormal})
+		}
+		switch i {
+		case 40:
+			cmd := *command
+			if cmd == "" {
+				cmd = "/list"
+			}
+			_ = b.conn.WritePacket(&packet.CommandRequest{CommandLine: cmd, CommandOrigin: protocol.CommandOrigin{Origin: protocol.CommandOriginPlayer}})
+		case 60:
+			_ = b.conn.WritePacket(&packet.Text{TextType: packet.TextTypeChat, SourceName: b.name, Message: "hello from " + b.proto.Ver()})
+		case 80:
+			_ = b.conn.WritePacket(&packet.CommandRequest{CommandLine: "/info", CommandOrigin: protocol.CommandOrigin{Origin: protocol.CommandOriginPlayer}})
+		}
+	}
+}
+
+func (b *bot) handle(pk packet.Packet) error {
+	switch pk := pk.(type) {
+	case *packet.LevelChunk:
+		b.counts["chunk"]++
+		if err := b.chunk(pk); err != nil {
+			return fmt.Errorf("chunk %v: %w", pk.Position, err)
+		}
+	case *packet.AddPlayer:
+		b.seen[pk.Username] = true
+	case *packet.MoveActorAbsolute:
+		b.counts["move"]++
+	case *packet.AvailableCommands:
+		b.counts["command"] = len(pk.Commands)
+	case *packet.Text:
+		b.texts = append(b.texts, pk.Message)
+		if *verbose {
+			fmt.Printf("     %s: %q\n", b.proto.Ver(), pk.Message)
+		}
+	case *packet.ModalFormRequest:
+		b.counts["form"]++
+		_ = b.conn.WritePacket(&packet.ModalFormResponse{FormID: pk.FormID, ResponseData: protocol.Option([]byte("0\n"))})
+	case *packet.Disconnect:
+		return fmt.Errorf("kicked: %v", pk.Message)
+	}
+	return nil
+}
+
+func (b *bot) table() mapping.Block {
+	if old, ok := b.proto.(*legacyver.Protocol); ok {
+		return old.BlockTranslator().BlockMapping()
+	}
+	return legacyver.LatestBlockMapping()
+}
+
+func (b *bot) chunk(pk *packet.LevelChunk) error {
+	buf := bytes.NewBuffer(pk.RawPayload)
+	for i := range pk.SubChunkCount {
+		head := buf.Next(2)
+		if len(head) != 2 || head[0] != 8 && head[0] != 9 {
+			return fmt.Errorf("cube %d starts with %v", i, head)
+		}
+		if head[0] == 9 {
+			buf.Next(1)
+		}
+		for range head[1] {
+			ids, err := layer(buf)
+			if err != nil {
+				return fmt.Errorf("cube %d: %w", i, err)
+			}
+			for _, id := range ids {
+				state, ok := b.table().RuntimeIDToState(uint32(id))
+				if !ok {
+					return fmt.Errorf("cube %d: unknown block number %d", i, id)
+				}
+				b.blocks[state.Name]++
+			}
+		}
+	}
+	for i := range 24 {
+		if _, err := layer(buf); err != nil {
+			return fmt.Errorf("biomes %d: %w", i, err)
+		}
+	}
+	if n, err := buf.ReadByte(); err != nil || n != 0 {
+		return fmt.Errorf("border blocks: %d %v", n, err)
+	}
+	dec := nbt.NewDecoderWithEncoding(buf, nbt.NetworkLittleEndian)
+	for buf.Len() > 0 {
+		var tile map[string]any
+		if err := dec.Decode(&tile); err != nil {
+			return fmt.Errorf("tile: %w", err)
+		}
+		if _, ok := tile["id"]; !ok {
+			return fmt.Errorf("tile without id: %v", tile)
+		}
+		b.counts["tile"]++
+	}
+	return nil
+}
+
+// layer reads a paletted storage and returns its palette. It checks that every block points into the palette.
+func layer(buf *bytes.Buffer) ([]int32, error) {
+	h, err := buf.ReadByte()
+	if err != nil {
+		return nil, err
+	}
+	if h&1 == 0 {
+		return nil, fmt.Errorf("header %d isn't for the network", h)
+	}
+	bits := int(h >> 1)
+	if bits > 16 {
+		return nil, fmt.Errorf("%d bits per block", bits)
+	}
+	var words []byte
+	size := int32(1)
+	if bits > 0 {
+		per := 32 / bits
+		words = buf.Next((4096 + per - 1) / per * 4)
+		if err := protocol.Varint32(buf, &size); err != nil {
+			return nil, err
+		}
+	}
+	if size < 1 || size > 4096 {
+		return nil, fmt.Errorf("palette of %d", size)
+	}
+	ids := make([]int32, size)
+	for i := range ids {
+		if err := protocol.Varint32(buf, &ids[i]); err != nil {
+			return nil, err
+		}
+	}
+	if bits > 0 {
+		per, mask := 32/bits, uint32(1)<<bits-1
+		for i := range 4096 {
+			w := i / per * 4
+			if w+4 > len(words) {
+				return nil, io.ErrUnexpectedEOF
+			}
+			if v := binary.LittleEndian.Uint32(words[w:]) >> (i % per * bits) & mask; int32(v) >= size {
+				return nil, fmt.Errorf("block points outside the palette (%d of %d)", v, size)
+			}
+		}
+	}
+	return ids, nil
+}
