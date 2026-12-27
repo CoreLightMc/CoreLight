@@ -51,6 +51,9 @@ func (t *transaction) check() error {
 		return errors.New("only for the creative mode")
 	}
 	for _, c := range t.changes {
+		if t.p.view.of(c.Inventory) == nil {
+			return errors.New("the window is closed")
+		}
 		if !c.Inventory.Item(c.Slot).Equal(c.Before) {
 			return errors.New("the slot has changed")
 		}
@@ -61,7 +64,7 @@ func (t *transaction) check() error {
 			return fmt.Errorf("%d are too many for a slot", c.After.Count)
 		}
 		if c.Inventory.accepts != nil && !c.Inventory.accepts(c.Slot, c.After) {
-			return fmt.Errorf("%s can't be worn there", c.After.Name)
+			return fmt.Errorf("%s can't be put there", c.After.Name)
 		}
 	}
 	for _, s := range t.dropped {

@@ -37,12 +37,12 @@ func sourceAction(source uint32, window *int8, slot uint32, before, after protoc
 	return a
 }
 
-// input is what the game sends 20 times a second. breaking is a block to hit, or nil.
-func (b *bot) input(pos mgl32.Vec3, yaw float32, tick uint64, breaking *protocol.BlockPos) packet.Packet {
+// input is what the game sends 20 times a second. acts are what it does to blocks.
+func (b *bot) input(pos mgl32.Vec3, yaw float32, tick uint64, acts ...protocol.PlayerBlockAction) packet.Packet {
 	pk := &packet.PlayerAuthInput{Position: pos, Yaw: yaw, HeadYaw: yaw, Tick: tick, InputData: protocol.NewInputFlags(packet.InputFlagCount), InputMode: packet.InputModeMouse, PlayMode: packet.PlayModeNormal}
-	if breaking != nil {
+	if len(acts) > 0 {
 		pk.InputData.Set(packet.InputFlagPerformBlockActions)
-		pk.BlockActions = protocol.Option([]protocol.PlayerBlockAction{{Action: protocol.PlayerActionStartBreak, BlockPos: *breaking, Face: 1}})
+		pk.BlockActions = protocol.Option(acts)
 	}
 	return pk
 }

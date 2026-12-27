@@ -30,6 +30,7 @@ type items struct {
 	answers  int
 	next     int32
 	dropped  map[uint64]protocol.ItemStack
+	where    map[uint64]mgl32.Vec3
 	taken    int
 	others   map[string]int // what others were seen with
 	problem  error
@@ -115,7 +116,7 @@ func (b *bot) handleItems(pk packet.Packet) {
 			}
 		}
 	case *packet.AddItemActor:
-		it.dropped[pk.EntityRuntimeID] = pk.Item.Stack
+		it.dropped[pk.EntityRuntimeID], it.where[pk.EntityRuntimeID] = pk.Item.Stack, pk.Position
 		b.report("%d x %s on the ground at %v", pk.Item.Stack.Count, b.itemOf(pk.Item.Stack), pk.Position)
 	case *packet.TakeItemActor:
 		if _, ok := it.dropped[pk.ItemEntityRuntimeID]; !ok {

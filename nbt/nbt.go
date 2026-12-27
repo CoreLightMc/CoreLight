@@ -315,3 +315,11 @@ func Equal(a, b Tag) bool {
 	}
 	return reflect.DeepEqual(a, b)
 }
+
+// Clone copies the list and all in it.
+func (l *List) Clone() *List {
+	if l == nil {
+		return nil
+	}
+	return CloneTag(l).(*List)
+}

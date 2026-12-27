@@ -91,7 +91,11 @@ type Player struct {
 	moved                                                              bool
 	awaiting                                                           *Vec3 // where a teleport goes, until the client is there
 	lastChat                                                           []time.Time
-	breaking                                                           *world.BlockPos
+	breaking                                                           *breaking
+	lastClick                                                          click
+	signEdit                                                           *world.BlockPos // a new sign that waits for its text
+	broke                                                              world.BlockPos  // the last block broken in the creative mode
+	brokeAt                                                            int64
 
 	inv, armor, offHand, enderChest *Inventory
 	cursor, grid                    *Inventory // what the mouse holds, and the small crafting grid
@@ -304,6 +308,7 @@ func (p *Player) leave(reason string) {
 		}
 	}
 	if p.joined {
+		p.view.forgetBox()
 		p.emptyHands()
 	}
 	p.closed = true
@@ -392,7 +397,9 @@ func (p *Player) tick() {
 		p.moved = false
 		p.broadcastMove(false)
 	}
+	p.view.watchBox()
 	p.view.flush()
+	p.tickBreaking()
 	if p.joined && p.loc.Pos.Y < world.MinY-40 {
 		p.teleport(p.loc.World.SafeSpawn(), true) // until falling into the void hurts
 	}

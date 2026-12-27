@@ -67,6 +67,9 @@ func init() {
 | `VanillaItems::DIAMOND()->setCount(5)` | `item.Must("diamond", 5)` |
 | `$inventory->addItem()`، `removeItem()` | `inv.Add(…)`، `inv.Remove(…)`؛ هرچه جا نشد یا نبود برمی‌گردد |
 | `$world->dropItem()` | `w.DropItem(pos, stack, nil)` |
+| `BlockPlaceEvent`، `BlockBreakEvent::setDrops()` | `server.BlockPlaceEvent`، `server.BlockBreakEvent` و `e.Drops` |
+| `$world->getTile($pos)->getInventory()` | `w.Container(pos)` |
+| `$world->setBlock()`، `getBlock()` | `w.SetBlock(pos, block.Of("stone"))`، `w.Block(pos)` |
 | `SimpleForm`، `ModalForm`، `CustomForm` | `server.Menu`، `server.Dialog`، `server.CustomForm` |
 
 همه‌ی کدهای پلاگین در یک حلقه‌ی اصلی اجرا می‌شوند، پس قفل لازم نیست. کار کند (دیتابیس، وب) باید در `server.Async` باشد.
@@ -77,6 +80,7 @@ func init() {
 - تست‌ها: `go test ./...` و برای مپ‌های واقعی `MAPS=<پوشه‌ی کپی مپ‌ها> go test ./world`.
 - `go test ./server` با ده‌ها هزار درخواست تصادفی هم بررسی می‌کند که بازیکن نتواند از هیچ آیتم بسازد.
 - `tools/bot` با `-items` اینونتوری را هم امتحان می‌کند؛ بات‌ها باید در `ops.txt` باشند.
+- `tools/bot` با `-blocks -stay 22s` در یک دنیای flat بلاک می‌گذارد، می‌شکند و صندوق و در را امتحان می‌کند.
 - `tools/bot` با ۲۵ نسخه‌ی بازی وارد سرور می‌شود و نقشه، حرکت، چت، دستور و فرم را بررسی می‌کند. نسخه‌ی ۱.۲۰.۶۰ در آن خطا می‌دهد، چون کتابخانه‌ی خودِ بات شماره‌ی نوع‌های دستور را برای این نسخه اشتباه دارد.
 
 </div>

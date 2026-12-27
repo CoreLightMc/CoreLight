@@ -1,8 +1,11 @@
 package server
 
 import (
+	"slices"
+
 	"apex/item"
 	"apex/protocol"
+	"apex/world"
 )
 
 // inventoryView keeps the inventories on the player's screen equal to those of the server.
@@ -17,18 +20,29 @@ type inventoryView struct {
 
 	nextID   int64
 	request  int64 // the client's request that is being carried out, or 0
+	mining   int64 // the request that came with breaking a block, or 0
 	sendAll  bool
 	selected int // the hotbar slot the client has selected
 
 	window     int64 // the last number given to a window
 	windowOpen bool
-	closing    bool // the server closed the window and the client hasn't confirmed it yet
-	openLater  bool
+	windowType int64
+	closing    bool   // the server closed the window and the client hasn't confirmed it yet
+	openLater  func() // the next window, which waits for that
+	box        *openBox
+}
+
+// openBox is a chest or the like that the player looks into.
+type openBox struct {
+	parts []*blockInventory
+	views []*trackedInventory
 }
 
 type trackedInventory struct {
 	*Inventory
 	window    int64
+	first     int64 // the number of its first slot, for the second half of a big chest
+	stop      func()
 	uiSlots   []int64 // the numbers of the slots, for those in the "UI" window
 	info      []slotInfo
 	predicted map[int]*protocol.ItemStack // what the client thinks to have
@@ -47,11 +61,17 @@ func newInventoryView(p *Player) *inventoryView {
 	return v
 }
 
-func (v *inventoryView) track(inv *Inventory, window int64, uiSlots ...int64) {
+func (v *inventoryView) track(inv *Inventory, window int64, uiSlots ...int64) *trackedInventory {
 	t := &trackedInventory{Inventory: inv, window: window, uiSlots: uiSlots, info: make([]slotInfo, inv.Size()),
 		predicted: map[int]*protocol.ItemStack{}, pending: map[int]struct{}{}}
 	v.tracked = append(v.tracked, t)
-	inv.OnChange(func(slot int, _ item.Stack) { v.changed(t, slot) })
+	t.stop = inv.OnChange(func(slot int, _ item.Stack) { v.changed(t, slot) })
+	return t
+}
+
+func (v *inventoryView) untrack(t *trackedInventory) {
+	t.stop()
+	v.tracked = slices.DeleteFunc(slices.Clone(v.tracked), func(o *trackedInventory) bool { return o == t })
 }
 
 func (v *inventoryView) of(inv *Inventory) *trackedInventory {
@@ -70,7 +90,10 @@ func (v *inventoryView) locate(window, slot int64) (*trackedInventory, int, bool
 			continue
 		}
 		if t.uiSlots == nil {
-			return t, int(slot), slot >= 0 && slot < int64(t.Size())
+			if slot >= t.first && slot < t.first+int64(t.Size()) {
+				return t, int(slot - t.first), true
+			}
+			continue
 		}
 		for i, n := range t.uiSlots {
 			if n == slot {
@@ -92,6 +115,10 @@ func (v *inventoryView) locateUI(container, slot int64) (*trackedInventory, int,
 		return v.locate(protocol.ContainerIds_OFFHAND, 0) // the client sends a wrong slot
 	case protocol.ContainerUIIds_CURSOR, protocol.ContainerUIIds_CRAFTING_INPUT:
 		return v.locate(protocol.ContainerIds_UI, slot)
+	case protocol.ContainerUIIds_LEVEL_ENTITY, protocol.ContainerUIIds_BARREL, protocol.ContainerUIIds_SHULKER_BOX:
+		if v.box != nil && v.windowOpen {
+			return v.locate(v.window, slot)
+		}
 	}
 	return nil, 0, false
 }
@@ -157,7 +184,12 @@ func (v *inventoryView) flush() {
 // sync sends all inventories.
 func (v *inventoryView) sync() {
 	v.ready, v.sendAll = true, false
-	for _, t := range v.tracked {
+	v.syncThese(v.tracked)
+}
+
+func (v *inventoryView) syncThese(list []*trackedInventory) {
+	var parts []*protocol.ItemStackWrapper
+	for i, t := range list {
 		clear(t.predicted)
 		clear(t.pending)
 		var all []*protocol.ItemStackWrapper
@@ -169,9 +201,15 @@ func (v *inventoryView) sync() {
 			}
 			all = append(all, w)
 		}
-		if t.uiSlots == nil {
-			v.sendContents(t.window, all)
+		if t.uiSlots != nil {
+			continue
 		}
+		parts = append(parts, all...)
+		if i+1 < len(list) && list[i+1].window == t.window { // the other half of a big chest
+			continue
+		}
+		v.sendContents(t.window, parts)
+		parts = nil
 	}
 }
 
@@ -180,7 +218,7 @@ func emptyWrapper() *protocol.ItemStackWrapper {
 }
 
 func (v *inventoryView) sendSlot(t *trackedInventory, slot int, w *protocol.ItemStackWrapper) {
-	n := int64(slot)
+	n := t.first + int64(slot)
 	if t.uiSlots != nil {
 		n = t.uiSlots[slot]
 	}
@@ -221,35 +259,112 @@ func (v *inventoryView) sendHeld() {
 
 // ---- windows
 
-// openMain answers the inventory key.
-func (v *inventoryView) openMain() {
-	if v.windowOpen {
-		v.windowOpen, v.closing = false, true
-		v.p.Send(protocol.ContainerClosePacket_Create(v.window, protocol.WindowTypes_INVENTORY, true))
-	}
+// open shows a window as soon as the client is done with the last one. show sends it.
+func (v *inventoryView) open(show func()) {
+	v.close()
 	if v.closing { // the client gets confused if the next window comes before it has confirmed this
-		v.openLater = true
+		v.openLater = show
 		return
 	}
+	show()
+}
+
+func (v *inventoryView) nextWindow(kind int64) {
 	v.window = max(protocol.ContainerIds_FIRST, (v.window+1)%protocol.ContainerIds_LAST)
-	v.windowOpen = true
-	v.p.Send(protocol.ContainerOpenPacket_EntityInv(v.window, protocol.WindowTypes_INVENTORY, v.p.id))
+	v.windowOpen, v.windowType = true, kind
+}
+
+// openMain answers the inventory key.
+func (v *inventoryView) openMain() {
+	v.open(func() {
+		v.nextWindow(protocol.WindowTypes_INVENTORY)
+		v.p.Send(protocol.ContainerOpenPacket_EntityInv(v.window, protocol.WindowTypes_INVENTORY, v.p.id))
+	})
+}
+
+// openBlock shows what is in a block, or in the two halves of a big chest.
+func (v *inventoryView) openBlock(kind int64, at world.BlockPos, parts []*blockInventory) {
+	v.open(func() {
+		for _, b := range parts {
+			if b.closed {
+				return
+			}
+		}
+		v.nextWindow(kind)
+		v.box = &openBox{parts: parts}
+		first := int64(0)
+		for _, b := range parts {
+			t := v.track(b.Inventory, v.window)
+			t.first = first
+			first += int64(b.Size())
+			v.box.views = append(v.box.views, t)
+		}
+		v.p.Send(protocol.ContainerOpenPacket_BlockInv(v.window, kind, netPos(at)))
+		v.syncThese(v.box.views)
+		for _, b := range parts {
+			b.look(v.p, true)
+		}
+	})
+}
+
+// forgetBox ends looking into a chest.
+func (v *inventoryView) forgetBox() {
+	b := v.box
+	if b == nil {
+		return
+	}
+	v.box = nil
+	for _, t := range b.views {
+		v.untrack(t)
+	}
+	for _, part := range b.parts {
+		part.look(v.p, false)
+	}
+	Call(v.p.s, &InventoryCloseEvent{Player: v.p, World: b.parts[0].w, Pos: b.parts[0].pos, Inventory: b.parts[0].Inventory})
+}
+
+// close closes the open window, if there is one.
+func (v *inventoryView) close() {
+	v.openLater = nil
+	if !v.windowOpen {
+		return
+	}
+	v.windowOpen, v.closing = false, true
+	v.p.Send(protocol.ContainerClosePacket_Create(v.window, v.windowType, true))
+	v.forgetBox()
+	v.p.emptyHands()
 }
 
 func (v *inventoryView) clientClosed(id int64) {
 	if id == protocol.ContainerIds_NONE || id == 0xff { // it couldn't show the window
 		id = v.window
 	}
+	kind := protocol.WindowTypes_INVENTORY
+	if id == v.window {
+		kind = v.windowType
+	}
 	if id == v.window && v.windowOpen {
 		v.windowOpen = false
+		v.forgetBox()
 		v.p.emptyHands()
 	}
-	v.p.Send(protocol.ContainerClosePacket_Create(id&0xff, protocol.WindowTypes_INVENTORY, false)) // it always waits for this
+	v.p.Send(protocol.ContainerClosePacket_Create(id&0xff, kind, false)) // it always waits for this
 	if v.closing && id == v.window {
 		v.closing = false
-		if v.openLater {
-			v.openLater = false
-			v.openMain()
+		if show := v.openLater; show != nil {
+			v.openLater = nil
+			show()
 		}
+	}
+}
+
+// watchBox closes a chest that the player has gone away from.
+func (v *inventoryView) watchBox() {
+	if v.box == nil {
+		return
+	}
+	b := v.box.parts[0]
+	if v.p.loc.World != b.w || Distance(v.p.loc.Pos, middle(b.pos)) > 16 {
+		v.close()
 	}
 }

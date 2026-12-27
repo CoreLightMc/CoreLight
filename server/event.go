@@ -173,6 +173,42 @@ type (
 		World  *World
 		Pos    world.BlockPos
 		Block  block.ID
+		Item   item.Stack   // what the player holds
+		Drops  []item.Stack // what will fall out; plugins may change it. It's empty in the creative mode.
+	}
+	// BlockPlaceEvent is called before a player places a block.
+	BlockPlaceEvent struct {
+		Cancellable
+		Player  *Player
+		World   *World
+		Pos     world.BlockPos
+		Block   block.ID       // the new block; plugins may change it if it isn't in two parts
+		Item    item.Stack     // what the player holds
+		Against world.BlockPos // the block that was clicked
+	}
+	// SignChangeEvent is called before the text of a sign changes. Plugins may change the lines.
+	SignChangeEvent struct {
+		Cancellable
+		Player *Player
+		World  *World
+		Pos    world.BlockPos
+		Lines  []string
+		Back   bool
+	}
+	// InventoryOpenEvent is called before a player looks into a chest or the like.
+	InventoryOpenEvent struct {
+		Cancellable
+		Player    *Player
+		World     *World
+		Pos       world.BlockPos
+		Inventory *Inventory // of a big chest, the first half
+	}
+	// InventoryCloseEvent is called when a player stops looking into a chest.
+	InventoryCloseEvent struct {
+		Player    *Player
+		World     *World
+		Pos       world.BlockPos
+		Inventory *Inventory
 	}
 	// PlayerInteractEvent is called when a player clicks on a block.
 	PlayerInteractEvent struct {
@@ -182,7 +218,8 @@ type (
 		Pos    world.BlockPos
 		Block  block.ID
 		Face   int
-		Left   bool // left click (hit) instead of right click (use)
+		Left   bool       // left click (hit) instead of right click (use)
+		Item   item.Stack // what the player holds
 	}
 	// PlayerItemHeldEvent is called before the player selects another slot of the hotbar.
 	PlayerItemHeldEvent struct {

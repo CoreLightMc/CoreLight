@@ -40,6 +40,7 @@ var (
 	script  = flag.String("script", "", "commands to run one after the other, with ; between. \"break\" breaks the block below")
 	walk    = flag.Bool("walk", true, "walk around")
 	things  = flag.Bool("items", false, "test the inventory; the bots need the permission for /give and /clear")
+	builds  = flag.Bool("blocks", false, "test placing, breaking and chests in a flat world; needs -stay 22s and the same permissions")
 	saved   = flag.Bool("saved", false, "with -items: the inventory of the last time must be there")
 	dump    = flag.Bool("dump", false, "print the first packets")
 	verbose = flag.Bool("texts", false, "print the messages the bots get")
@@ -56,10 +57,11 @@ func main() {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	failed := 0
-	for _, p := range protos {
+	for i, p := range protos {
 		wg.Go(func() {
 			b := &bot{proto: p, name: fmt.Sprintf("Bot%d", p.ID()), blocks: map[string]int{}, seen: map[string]bool{}, counts: map[string]int{},
-				items: items{requests: map[int32]bool{}, dropped: map[uint64]protocol.ItemStack{}, others: map[string]int{}}}
+				items: items{requests: map[int32]bool{}, dropped: map[uint64]protocol.ItemStack{}, where: map[uint64]mgl32.Vec3{}, others: map[string]int{}},
+				build: blockTest{x: int32(i) * 10, z: max(0, p.ID()-2200), window: -1, world: map[protocol.BlockPos]string{}, updates: map[protocol.BlockPos]int{}}}
 			err := b.run(len(protos))
 			mu.Lock()
 			defer mu.Unlock()
@@ -96,6 +98,7 @@ type bot struct {
 	at      mgl32.Vec3 // where the server put the bot last
 	mu      sync.Mutex // for items
 	items   items
+	build   blockTest
 }
 
 func (b *bot) report(format string, a ...any) {
@@ -182,6 +185,9 @@ func (b *bot) run(others int) error {
 			return err
 		}
 	}
+	if *builds {
+		return b.checkBlocks()
+	}
 	if *script == "" && len(b.texts) == 0 {
 		return errors.New("no message came")
 	}
@@ -204,13 +210,17 @@ func (b *bot) act(stop chan struct{}) {
 			return
 		case <-t.C:
 		}
+		if *builds {
+			_ = b.conn.WritePacket(b.actBlocks(i))
+			continue
+		}
 		if *script != "" && i >= 40 && i%30 == 0 && len(steps) > 0 {
 			step := steps[0]
 			steps = steps[1:]
 			b.report("step %s", step)
 			if step == "break" {
 				at := protocol.BlockPos{int32(math.Floor(float64(b.at.X()))), int32(math.Floor(float64(b.at.Y()-1.62))) - 1, int32(math.Floor(float64(b.at.Z())))}
-				_ = b.conn.WritePacket(b.input(b.at, 0, i, &at))
+				_ = b.conn.WritePacket(b.input(b.at, 0, i, protocol.PlayerBlockAction{Action: protocol.PlayerActionStartBreak, BlockPos: at, Face: 1}))
 			} else {
 				_ = b.conn.WritePacket(&packet.CommandRequest{CommandLine: step, CommandOrigin: protocol.CommandOrigin{Origin: protocol.CommandOriginPlayer}})
 			}
@@ -219,7 +229,7 @@ func (b *bot) act(stop chan struct{}) {
 		if *walk {
 			angle := float32(i) * 0.02
 			pos = start.Add(mgl32.Vec3{4 * (mgl32.Rotate2D(angle).Mul2x1(mgl32.Vec2{1, 0}).X() - 1), 0, 4 * mgl32.Rotate2D(angle).Mul2x1(mgl32.Vec2{1, 0}).Y()})
-			_ = b.conn.WritePacket(b.input(pos, float32(i%360), i, nil))
+			_ = b.conn.WritePacket(b.input(pos, float32(i%360), i))
 		}
 		if *things && i >= 160 && i%20 == 0 && i < 400 {
 			b.actItems(int(i-160) / 20)
@@ -243,7 +253,10 @@ func (b *bot) act(stop chan struct{}) {
 }
 
 func (b *bot) handle(pk packet.Packet) error {
-	if *things {
+	if *builds {
+		b.handleBlocks(pk)
+	}
+	if *things || *builds {
 		b.handleItems(pk)
 	}
 	switch pk := pk.(type) {

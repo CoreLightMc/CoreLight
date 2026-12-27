@@ -50,6 +50,8 @@ type World struct {
 	// TimeStopped keeps the time as it is.
 	TimeStopped bool
 	closed      bool
+	work        []laterWork
+	pressed     map[world.BlockPos]int64 // buttons, and when they come out again
 }
 
 // column is a loaded chunk.
@@ -61,6 +63,7 @@ type column struct {
 	saving  bool
 	damaged bool // couldn't be read, so it must not be written either
 	encoded map[int64]encodedChunk
+	boxes   map[world.BlockPos]*blockInventory // what is in the chests that were opened
 }
 
 type encodedChunk struct {
@@ -216,6 +219,9 @@ func (w *World) saveLevel() {
 }
 
 func (w *World) saveChunk(pos world.ChunkPos, c *column) {
+	for _, b := range c.boxes {
+		b.store()
+	}
 	snapshot := c.Clone()
 	for d := range c.items {
 		snapshot.Entities = append(snapshot.Entities, d.save())
@@ -242,6 +248,9 @@ func (w *World) read(pos world.ChunkPos) (*world.Chunk, error) {
 	if errors.Is(err, world.ErrNoChunk) {
 		return w.gen.chunk(pos), nil
 	}
+	if err == nil {
+		joinInside(c)
+	}
 	return c, err
 }
 
@@ -254,9 +263,10 @@ func (w *World) add(pos world.ChunkPos, c *world.Chunk, err error) *column {
 		w.s.Log.Error("chunk couldn't be loaded", "world", w.folder, "err", err)
 		c = world.NewChunk(world.Ocean)
 	}
-	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, items: map[*DroppedItem]struct{}{}, idle: w.s.tick, encoded: map[int64]encodedChunk{}, damaged: err != nil}
+	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, items: map[*DroppedItem]struct{}{}, idle: w.s.tick, encoded: map[int64]encodedChunk{}, damaged: err != nil, boxes: map[world.BlockPos]*blockInventory{}}
 	w.chunks[pos] = col
 	w.takeItems(col)
+	w.joinBorders(pos)
 	return col
 }
 
@@ -301,6 +311,7 @@ func (w *World) tick() {
 		}
 	}
 	w.tickItems()
+	w.runLater()
 	if w.s.tick%TicksPerSecond != 0 {
 		return
 	}
@@ -332,19 +343,34 @@ func (w *World) Block(p world.BlockPos) block.ID {
 	return w.column(p.Chunk()).Block(uint8(p.X&15), p.Y, uint8(p.Z&15), 0)
 }
 
-// SetBlock changes the block at a position. Data of a chest, sign, ... that was there is removed.
+// SetBlock changes the block at a position. Data of a chest, sign, ... that was there is removed, with what was in it.
+// Fences and the like reach out to the new block, but nothing falls off; see Update for that.
 func (w *World) SetBlock(p world.BlockPos, id block.ID) {
+	w.set(p, id)
+	w.join(p)
+	for f := block.Down; f <= block.East; f++ {
+		w.join(side(p, f))
+	}
+}
+
+func (w *World) set(p world.BlockPos, id block.ID) {
 	if p.Y < world.MinY || p.Y >= world.MaxY {
 		return
 	}
 	c := w.column(p.Chunk())
 	x, z := uint8(p.X&15), uint8(p.Z&15)
+	if o, ok := w.partner(p); ok { // the other half of a big chest is on its own now
+		t := w.Tile(o)
+		t.Remove("pairx", "pairz")
+		w.putTile(o, t)
+	}
 	c.SetBlock(x, p.Y, z, 0, id)
 	liquid := c.Block(x, p.Y, z, 1) != block.Air()
 	if liquid {
 		c.SetBlock(x, p.Y, z, 1, block.Air())
 	}
 	if _, ok := c.Tiles[p]; ok {
+		w.closeBox(c, p)
 		delete(c.Tiles, p)
 		c.OtherChanged = true
 		c.Version++
