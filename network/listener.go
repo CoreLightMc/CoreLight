@@ -164,7 +164,7 @@ func (l *Listener) login(c *Conn) error {
 		}
 	}
 	if l.conf.Auth && !c.Login.Authenticated {
-		return &LoginError{notSignedIn, errors.New("not signed in to Xbox")}
+		return &LoginError{notSignedIn, fmt.Errorf("the game sent %q without an Xbox sign-in; version %s, protocol %d", c.Login.Name, c.Login.Client.GameVersion, v)}
 	}
 	if l.conf.Encryption {
 		if err := c.startEncryption(l.key); err != nil {
