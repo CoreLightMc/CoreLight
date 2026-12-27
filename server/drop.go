@@ -306,7 +306,7 @@ func (d *DroppedItem) tick(players []*Player) {
 		return
 	}
 	for _, p := range players {
-		if v := p.loc.Pos; !p.closed && p.loc.World == d.w && math.Abs(v.X-d.pos.X) < 1.3+itemSize/2 && math.Abs(v.Z-d.pos.Z) < 1.3+itemSize/2 &&
+		if v := p.loc.Pos; !p.closed && !p.dead && p.loc.World == d.w && math.Abs(v.X-d.pos.X) < 1.3+itemSize/2 && math.Abs(v.Z-d.pos.Z) < 1.3+itemSize/2 &&
 			d.pos.Y < v.Y+2.3 && d.pos.Y+itemSize > v.Y-0.5 {
 			if d.pickUp(p); d.removed {
 				return

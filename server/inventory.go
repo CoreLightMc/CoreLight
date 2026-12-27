@@ -281,6 +281,10 @@ func (p *Player) pickBlock(s item.Stack) {
 
 // useHeld is a right click into the air.
 func (p *Player) useHeld() {
+	if p.using {
+		p.finishUsing()
+		return
+	}
 	s := p.HeldItem()
 	if Call(p.s, &PlayerItemUseEvent{Player: p, Item: s}).Cancelled() {
 		return
@@ -295,4 +299,5 @@ func (p *Player) useHeld() {
 			p.Give(s.WithCount(s.Count - 1))
 		}
 	}
+	p.startUsing()
 }

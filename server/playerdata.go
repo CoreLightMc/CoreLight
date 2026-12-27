@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"apex/effect"
 	"apex/item"
 	"apex/nbt"
 	"apex/network"
@@ -167,8 +169,96 @@ func (d *playerData) setItems(p *Player) {
 	}
 }
 
+// loadLife reads health, hunger, experience and effects.
+func (d *playerData) loadLife(p *Player) {
+	t := d.tag
+	number := func(name string, def, lo, hi float64) float64 {
+		v := def
+		switch n := t.Get(name).(type) {
+		case nbt.Float:
+			v = float64(n)
+		case nbt.Double:
+			v = float64(n)
+		default:
+			if i, ok := nbt.Number(n); ok {
+				v = float64(i)
+			}
+		}
+		if math.IsNaN(v) {
+			return def
+		}
+		return math.Max(lo, math.Min(v, hi))
+	}
+	if l := t.GetListTag("ActiveEffects"); l != nil {
+		for _, v := range l.Values {
+			c, ok := v.(*nbt.Compound)
+			if !ok {
+				continue
+			}
+			e := effect.Effect{Type: effect.Type(c.GetByte("Id") & 255), Amplifier: int(c.GetByte("Amplifier") & 255), Duration: int(c.GetInt("Duration")),
+				Ambient: c.GetByte("Ambient") != 0, Hidden: c.GetByte("ShowParticles", 1) == 0}
+			if !e.Type.Known() || e.Duration <= 0 && e.Duration != effect.Forever {
+				continue
+			}
+			p.effects[e.Type] = e
+			if e.Type == effect.HealthBoost {
+				p.maxHealth += float64(4 * e.Level())
+			}
+		}
+	}
+	p.food, p.foodTicks = int(number("foodLevel", 20, 0, 20)), int(number("foodTickTimer", 0, 0, 79))
+	p.saturation, p.exhaustion = number("foodSaturationLevel", 20, 0, 20), number("foodExhaustionLevel", 0, 0, 4)
+	p.level, p.progress = int(number("XpLevel", 0, 0, maxLevel)), number("XpP", 0, 0, 1)
+	p.air, p.fire = int(number("Air", fullAir, -20, fullAir)), int(number("Fire", 0, 0, 32767))
+	p.absorption = number("AbsorptionAmount", 0, 0, math.MaxFloat32)
+	health := "Health"
+	if t.Has("HealF") {
+		health = "HealF" // an old name
+	}
+	p.health = number(health, p.maxHealth, 0, p.maxHealth)
+	if w := p.s.World(t.GetString("SpawnLevel")); w != nil && t.Has("SpawnX") {
+		p.respawnAt = &Location{World: w, Pos: Vec3{X: number("SpawnX", 0, -3e7, 3e7) + 0.5, Y: number("SpawnY", 0, -3e7, 3e7), Z: number("SpawnZ", 0, -3e7, 3e7) + 0.5}}
+	}
+	if p.health <= 0 { // left the game on the death screen
+		clear(p.effects)
+		p.maxHealth, p.food, p.saturation, p.exhaustion, p.foodTicks = 20, 20, 20, 0, 0
+		p.air, p.fire, p.absorption = fullAir, 0, 0
+		p.health = p.maxHealth
+		p.loc = p.spawnPoint()
+	}
+}
+
+func (d *playerData) setLife(p *Player) {
+	t := d.tag
+	t.Remove("HealF", "SpawnLevel", "SpawnX", "SpawnY", "SpawnZ", "ActiveEffects")
+	t.SetFloat("Health", p.health).SetFloat("AbsorptionAmount", p.absorption)
+	t.SetShort("Air", int64(p.air)).SetShort("Fire", int64(min(p.fire, 32767)))
+	t.SetInt("foodLevel", int64(p.food)).SetInt("foodTickTimer", int64(p.foodTicks))
+	t.SetFloat("foodSaturationLevel", p.saturation).SetFloat("foodExhaustionLevel", p.exhaustion)
+	t.SetInt("XpLevel", int64(p.level)).SetFloat("XpP", p.progress)
+	if l := p.respawnAt; l != nil && l.World != nil {
+		b := l.Block()
+		t.SetString("SpawnLevel", l.World.Name()).SetInt("SpawnX", int64(b.X)).SetInt("SpawnY", int64(b.Y)).SetInt("SpawnZ", int64(b.Z))
+	}
+	if len(p.effects) > 0 {
+		l := nbt.NewList()
+		bit := func(b bool) int64 {
+			if b {
+				return 1
+			}
+			return 0
+		}
+		for _, e := range p.Effects() {
+			l.Append(nbt.NewCompound().SetByte("Id", int64(e.Type)).SetByte("Amplifier", int64(int8(e.Amplifier))).SetInt("Duration", int64(e.Duration)).
+				SetByte("Ambient", bit(e.Ambient)).SetByte("ShowParticles", bit(!e.Hidden)))
+		}
+		t.SetTag("ActiveEffects", l)
+	}
+}
+
 func (d *playerData) set(p *Player) {
 	d.setItems(p)
+	d.setLife(p)
 	l := p.loc
 	d.tag.SetTag("Pos", nbt.NewList(nbt.Double(l.Pos.X), nbt.Double(l.Pos.Y), nbt.Double(l.Pos.Z)))
 	d.tag.SetTag("Rotation", nbt.NewList(nbt.Float(l.Yaw), nbt.Float(l.Pitch)))

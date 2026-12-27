@@ -38,6 +38,9 @@ func netPos(p world.BlockPos) *protocol.BlockPosition {
 
 // World is a loaded world.
 type World struct {
+	// VoidY is how deep players fall until it kills them.
+	VoidY float64
+
 	s       *Server
 	folder  string
 	storage *world.Storage
@@ -126,7 +129,7 @@ func (s *Server) CreateWorld(name, kind, options string, seed int64) (*World, er
 }
 
 func (s *Server) addWorld(name string, st *world.Storage) *World {
-	w := &World{s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, items: map[*DroppedItem]struct{}{}, io: make(chan func(), 1024), ioDone: make(chan struct{}),
+	w := &World{VoidY: world.MinY - 16, s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, items: map[*DroppedItem]struct{}{}, io: make(chan func(), 1024), ioDone: make(chan struct{}),
 		time: st.Level.Time()}
 	log := s.Log.With("world", name)
 	st.Report = func(problem string) { log.Warn("problem in the map", "problem", problem) }

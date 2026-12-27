@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"apex/block"
+	"apex/effect"
 	"apex/item"
 	"apex/network"
 	"apex/protocol"
@@ -163,6 +164,87 @@ type (
 		Cancellable
 		Player *Player
 		On     bool
+	}
+	// PlayerHealEvent is called before a player gets health back.
+	PlayerHealEvent struct {
+		Cancellable
+		Player *Player
+		Amount float64
+		Cause  HealCause
+	}
+	// PlayerDeathEvent is called when a player has died.
+	PlayerDeathEvent struct {
+		Player        *Player
+		Killer        *Player // nil if nobody did it
+		Cause         Cause
+		Drops         []item.Stack // what falls out; plugins may change it
+		KeepInventory bool
+		KeepXP        bool
+		XP            int    // what would fall out as experience orbs; the server doesn't have those yet
+		Message       string // sent to everyone; "" for none
+		ScreenMessage string // for the death screen
+	}
+	// PlayerRespawnEvent is called when a dead player comes back. To may be changed.
+	PlayerRespawnEvent struct {
+		Player *Player
+		To     Location
+	}
+	// PlayerIgniteEvent is called before a player begins to burn.
+	PlayerIgniteEvent struct {
+		Cancellable
+		Player  *Player
+		Seconds int
+	}
+	// PlayerMotionEvent is called before the server pushes a player, for example by a hit.
+	PlayerMotionEvent struct {
+		Cancellable
+		Player *Player
+		Motion Vec3
+	}
+	// PlayerInteractPlayerEvent is called when a player right-clicks another one.
+	PlayerInteractPlayerEvent struct {
+		Player, Target *Player
+		Item           item.Stack
+	}
+	// PlayerExhaustEvent is called when something makes a player hungry.
+	PlayerExhaustEvent struct {
+		Cancellable
+		Player *Player
+		Amount float64
+		Cause  ExhaustCause
+	}
+	// PlayerItemConsumeEvent is called before a player eats or drinks something.
+	PlayerItemConsumeEvent struct {
+		Cancellable
+		Player *Player
+		Item   item.Stack
+		Leaves item.Stack // what remains, such as an empty bottle
+	}
+	// PlayerEffectAddEvent is called before a player gets an effect. Plugins may change it, but not its type.
+	PlayerEffectAddEvent struct {
+		Cancellable
+		Player *Player
+		Effect effect.Effect
+	}
+	// PlayerEffectRemoveEvent is called before an effect ends.
+	PlayerEffectRemoveEvent struct {
+		Cancellable
+		Player *Player
+		Effect effect.Effect
+	}
+	// PlayerExperienceChangeEvent is called before the experience changes.
+	PlayerExperienceChangeEvent struct {
+		Cancellable
+		Player   *Player
+		Level    int
+		Progress float64 // to the next level, from 0 to 1
+	}
+	// FarmlandTrampleEvent is called before a player turns farmland into dirt by falling on it.
+	FarmlandTrampleEvent struct {
+		Cancellable
+		Player *Player
+		World  *World
+		Pos    world.BlockPos
 	}
 	// PlayerJumpEvent is called when the player jumps.
 	PlayerJumpEvent struct{ Player *Player }

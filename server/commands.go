@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"apex/effect"
 	"apex/item"
 	"apex/world"
 )
@@ -469,6 +470,7 @@ func (s *Server) registerCommands() {
 			p.SendTitle(args[1], strings.Join(args[2:], " "), 0, 0, 0)
 			return nil
 		})
+	s.registerLifeCommands(add, online, self)
 	add("transferserver", "<address> [port]", "Sends you to another server", [][]Param{{{Name: "address", Type: Word}, {Name: "port", Type: Integer, Optional: true}}},
 		func(by CommandSender, args []string) error {
 			p, ok := by.(*Player)
@@ -483,6 +485,132 @@ func (s *Server) registerCommands() {
 				}
 			}
 			p.Transfer(args[0], port)
+			return nil
+		})
+}
+
+// registerLifeCommands adds the commands for health, effects, experience and enchantments.
+func (s *Server) registerLifeCommands(add func(name, params, description string, forms [][]Param, run func(CommandSender, []string) error, aliases ...string),
+	online func([]string) (*Player, error), self func(CommandSender, []string) (*Player, error)) {
+	target := Param{Name: "player", Type: Target}
+	count := func(s string, lo, hi int) (int, error) {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < lo || n > hi {
+			return 0, fmt.Errorf("%q isn't a number from %d to %d", s, lo, hi)
+		}
+		return n, nil
+	}
+	add("kill", "[player]", "Kills a player", [][]Param{{{Name: "player", Type: Target, Optional: true}}}, func(by CommandSender, args []string) error {
+		p, err := self(by, args)
+		if err != nil {
+			return err
+		}
+		if !p.Kill() {
+			return errors.New(p.Name() + " can't be killed now")
+		}
+		by.SendMessage("Killed " + p.Name())
+		return nil
+	}, "suicide")
+	add("effect", "<player> <effect|clear> [seconds] [amplifier] [hideParticles]", "Gives or ends effects", [][]Param{
+		{target, {Name: "effect", Options: effect.Names()}, {Name: "seconds", Type: Integer, Optional: true}, {Name: "amplifier", Type: Integer, Optional: true},
+			{Name: "hideParticles", Options: []string{"true", "false"}, Optional: true}}, {target, {Name: "clear", Options: []string{"clear"}}}},
+		func(by CommandSender, args []string) error {
+			if len(args) < 2 || len(args) > 5 {
+				return ErrUsage
+			}
+			p, err := online(args)
+			if err != nil {
+				return err
+			}
+			if strings.EqualFold(args[1], "clear") {
+				p.ClearEffects()
+				by.SendMessage(p.Name() + " has no effects any more")
+				return nil
+			}
+			t, ok := effect.Parse(args[1])
+			if !ok {
+				return fmt.Errorf("there is no effect %q", args[1])
+			}
+			e := effect.Effect{Type: t, Duration: 30 * TicksPerSecond}
+			if len(args) > 2 {
+				if strings.HasPrefix(strings.ToLower(args[2]), "inf") {
+					e.Duration = effect.Forever
+				} else if e.Duration, err = count(args[2], 0, 1000000); err != nil {
+					return err
+				} else {
+					e.Duration *= TicksPerSecond
+				}
+			}
+			if len(args) > 3 {
+				if e.Amplifier, err = count(args[3], 0, 255); err != nil {
+					return err
+				}
+			}
+			e.Hidden = len(args) > 4 && strings.EqualFold(args[4], "true")
+			if e.Duration == 0 {
+				if !p.RemoveEffect(t) {
+					return errors.New(p.Name() + " doesn't have that effect")
+				}
+				by.SendMessage(fmt.Sprintf("Ended %s of %s", t, p.Name()))
+				return nil
+			}
+			if !p.AddEffect(e) {
+				return errors.New(p.Name() + " has a stronger effect of that kind, or a plugin prevented it")
+			}
+			by.SendMessage(fmt.Sprintf("Gave %s %d to %s", t, e.Level(), p.Name()))
+			return nil
+		})
+	add("xp", "<amount[L]> [player]", "Gives or takes experience", [][]Param{{{Name: "amount", Type: Word}, {Name: "player", Type: Target, Optional: true}}},
+		func(by CommandSender, args []string) error {
+			if len(args) < 1 || len(args) > 2 {
+				return ErrUsage
+			}
+			p, err := self(by, args[1:])
+			if err != nil {
+				return err
+			}
+			amount, levels := strings.CutSuffix(strings.ToLower(args[0]), "l")
+			n, err := count(amount, -1000000, 1000000)
+			if err != nil {
+				return err
+			}
+			if levels {
+				if !p.SetLevel(p.level + n) {
+					return errors.New("a plugin prevented it")
+				}
+			} else if !p.AddXP(n) {
+				return errors.New("a plugin prevented it")
+			}
+			by.SendMessage(fmt.Sprintf("%s has level %d now", p.Name(), p.level))
+			return nil
+		}, "experience")
+	names := item.EnchantmentNames()
+	slices.Sort(names)
+	add("enchant", "<player> <enchantment> [level]", "Enchants what a player holds",
+		[][]Param{{target, {Name: "enchantment", Options: names}, {Name: "level", Type: Integer, Optional: true}}}, func(by CommandSender, args []string) error {
+			if len(args) < 2 || len(args) > 3 {
+				return ErrUsage
+			}
+			p, err := online(args)
+			if err != nil {
+				return err
+			}
+			id, most, ok := item.ParseEnchantment(args[1])
+			if !ok {
+				return fmt.Errorf("there is no enchantment %q", args[1])
+			}
+			level := 1
+			if len(args) > 2 {
+				if level, err = count(args[2], 1, most); err != nil {
+					return err
+				}
+			}
+			held := p.HeldItem()
+			if held.Empty() {
+				return errors.New(p.Name() + " holds nothing")
+			}
+			p.SetHeldItem(held.WithEnchantment(id, level))
+			by.SendMessage("Enchanted the item of " + p.Name())
 			return nil
 		})
 }

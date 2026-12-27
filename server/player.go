@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"apex/block"
+	"apex/effect"
+	"apex/item"
 	"apex/network"
 	"apex/protocol"
 	"apex/world"
@@ -102,6 +104,24 @@ type Player struct {
 	held                            int
 	view                            *inventoryView
 
+	health, maxHealth, absorption   float64
+	food, foodTicks                 int
+	saturation, exhaustion          float64
+	level                           int
+	progress                        float64 // to the next level, from 0 to 1
+	effects                         map[effect.Type]effect.Effect
+	dead                            bool
+	deadAt                          int64
+	air, fire, hurtTicks, safeTicks int // in ticks
+	lastBase, fallen                float64
+	lastDamage                      *PlayerDamageEvent
+	motion                          Vec3
+	using                           bool // eating or drinking
+	usingSince                      int64
+	usingItem                       item.Stack
+	respawnAt                       *Location
+	dirtyAttributes, dirtyMetadata  bool
+
 	attachments map[string]bool
 	formID      int64
 	forms       map[int64]Form
@@ -119,7 +139,8 @@ const (
 func newPlayer(s *Server, c *network.Conn) *Player {
 	p := &Player{s: s, conn: c, login: c.Login, id: s.nextEntity, display: c.Login.Name, nameTag: c.Login.Name, speed: 0.1, flySpeed: 0.05,
 		known: map[world.ChunkPos]struct{}{}, loading: map[world.ChunkPos]struct{}{}, seen: map[*Player]struct{}{}, hidden: map[*Player]struct{}{},
-		attachments: map[string]bool{}, forms: map[int64]Form{}, joinedAt: time.Now()}
+		attachments: map[string]bool{}, forms: map[int64]Form{}, joinedAt: time.Now(),
+		health: 20, maxHealth: 20, food: 20, saturation: 20, air: fullAir, effects: map[effect.Type]effect.Effect{}}
 	s.nextEntity++
 	p.makeInventories()
 	return p
@@ -205,6 +226,7 @@ func (p *Player) spawn() {
 			p.loc = p.data.location(w)
 		}
 		p.data.loadItems(p)
+		p.data.loadLife(p)
 	}
 	p.resetFlight()
 	if e := Call(s, &PlayerLoginEvent{Player: p}); e.Refuse != "" {
@@ -282,7 +304,12 @@ func (p *Player) join() {
 	s.online = append(s.online, p)
 	s.updatePong()
 	p.sendTime()
+	p.safeTicks = 60
 	p.sendPosition(protocol.MovePlayerPacket_MODE_RESET)
+	for _, e := range p.Effects() {
+		p.sendEffect(e, false)
+	}
+	p.dirtyAttributes, p.dirtyMetadata = true, true
 	p.updateSeen()
 	for pos := range p.known {
 		if c := p.loc.World.chunks[pos]; c != nil {
@@ -393,6 +420,11 @@ func (p *Player) tick() {
 		return
 	}
 	p.sendChunks()
+	if p.joined {
+		if p.live(); p.closed {
+			return
+		}
+	}
 	if p.moved {
 		p.moved = false
 		p.broadcastMove(false)
@@ -400,9 +432,6 @@ func (p *Player) tick() {
 	p.view.watchBox()
 	p.view.flush()
 	p.tickBreaking()
-	if p.joined && p.loc.Pos.Y < world.MinY-40 {
-		p.teleport(p.loc.World.SafeSpawn(), true) // until falling into the void hurts
-	}
 }
 
 func (p *Player) setViewDistance(chunks int) {
@@ -533,7 +562,7 @@ func (p *Player) updateOne(o *Player) {
 	}
 	_, hidden := p.hidden[o]
 	_, chunk := p.known[o.loc.Block().Chunk()]
-	should := o.Online() && !hidden && chunk && o.loc.World == p.loc.World && (o.mode != Spectator || p.mode == Spectator)
+	should := o.Online() && !o.gone() && !hidden && chunk && o.loc.World == p.loc.World && (o.mode != Spectator || p.mode == Spectator)
 	_, sees := p.seen[o]
 	switch {
 	case should && !sees:
@@ -618,7 +647,7 @@ func (p *Player) teleport(to Location, force bool) bool {
 		clear(p.loading)
 	}
 	p.loc, p.headYaw = to, to.Yaw
-	p.moved = false
+	p.moved, p.fallen = false, 0
 	if p.stage == stagePacks || p.viewDistance == 0 {
 		return true
 	}
@@ -663,6 +692,7 @@ func (p *Player) move(pos Vec3, yaw, pitch, headYaw float64) {
 	}
 	to := Location{World: p.loc.World, Pos: pos, Yaw: yaw, Pitch: math.Mod(pitch, 360)}
 	if to == p.loc && headYaw == p.headYaw {
+		p.fall(pos, pos)
 		return
 	}
 	d := dist2(to.Pos, p.loc.Pos)
@@ -684,7 +714,14 @@ func (p *Player) move(pos Vec3, yaw, pitch, headYaw float64) {
 			return
 		}
 	}
-	old := p.loc.Block().Chunk()
+	before := p.loc
+	if p.fall(before.Pos, to.Pos); p.dead || p.closed || p.loc != before {
+		return // the player died of the fall, or a plugin did something
+	}
+	if d := math.Hypot(to.Pos.X-before.Pos.X, to.Pos.Z-before.Pos.Z); d > 0 && p.sprinting {
+		p.exhaust(0.01*d, ExhaustSprinting)
+	}
+	old := before.Block().Chunk()
 	p.loc, p.headYaw, p.moved = to, headYaw, true
 	if now := to.Block().Chunk(); now != old {
 		p.orderChunks()
@@ -786,28 +823,30 @@ func (p *Player) metadata() map[int64]protocol.MetadataProperty {
 	}
 	set(protocol.EntityMetadataFlags_AFFECTED_BY_GRAVITY, true)
 	set(protocol.EntityMetadataFlags_CAN_CLIMB, true)
-	set(protocol.EntityMetadataFlags_CAN_SHOW_NAMETAG, true)
-	set(protocol.EntityMetadataFlags_BREATHING, true)
+	set(protocol.EntityMetadataFlags_CAN_SHOW_NAMETAG, !p.has(effect.Invisibility))
+	set(protocol.EntityMetadataFlags_BREATHING, p.air >= fullAir || !p.underwater())
+	set(protocol.EntityMetadataFlags_ONFIRE, p.fire > 0)
+	set(protocol.EntityMetadataFlags_ACTION, p.using)
 	set(protocol.EntityMetadataFlags_HAS_COLLISION, !p.noClip)
 	set(protocol.EntityMetadataFlags_NO_AI, p.immobile)
-	set(protocol.EntityMetadataFlags_INVISIBLE, p.invisible)
+	set(protocol.EntityMetadataFlags_INVISIBLE, p.invisible || p.has(effect.Invisibility))
 	set(protocol.EntityMetadataFlags_SNEAKING, p.sneaking)
 	set(protocol.EntityMetadataFlags_SPRINTING, p.sprinting)
 	set(protocol.EntityMetadataFlags_SWIMMING, p.swimming)
 	set(protocol.EntityMetadataFlags_GLIDING, p.gliding)
 	set(protocol.EntityMetadataFlags_CRAWLING, p.crawling)
-	height := 1.8
-	switch {
-	case p.swimming || p.gliding || p.crawling:
-		height = 0.6
-	case p.sneaking:
-		height = 1.5
+	color, ambient, visible := p.bubbles()
+	asByte := func(b bool) int64 {
+		if b {
+			return 1
+		}
+		return 0
 	}
 	return map[int64]protocol.MetadataProperty{
 		protocol.EntityMetadataProperties_FLAGS:               protocol.NewLongMetadataProperty(flags[0]),
 		protocol.EntityMetadataProperties_FLAGS2:              protocol.NewLongMetadataProperty(flags[1]),
-		protocol.EntityMetadataProperties_ALWAYS_SHOW_NAMETAG: protocol.NewByteMetadataProperty(1),
-		protocol.EntityMetadataProperties_BOUNDING_BOX_HEIGHT: protocol.NewFloatMetadataProperty(height),
+		protocol.EntityMetadataProperties_ALWAYS_SHOW_NAMETAG: protocol.NewByteMetadataProperty(asByte(!p.has(effect.Invisibility))),
+		protocol.EntityMetadataProperties_BOUNDING_BOX_HEIGHT: protocol.NewFloatMetadataProperty(p.height()),
 		protocol.EntityMetadataProperties_BOUNDING_BOX_WIDTH:  protocol.NewFloatMetadataProperty(0.6),
 		protocol.EntityMetadataProperties_SCALE:               protocol.NewFloatMetadataProperty(1),
 		protocol.EntityMetadataProperties_LEAD_HOLDER_EID:     protocol.NewLongMetadataProperty(-1),
@@ -816,11 +855,11 @@ func (p *Player) metadata() map[int64]protocol.MetadataProperty {
 		protocol.EntityMetadataProperties_NAMETAG:             protocol.NewStringMetadataProperty(p.nameTag),
 		protocol.EntityMetadataProperties_SCORE_TAG:           protocol.NewStringMetadataProperty(p.scoreTag),
 		protocol.EntityMetadataProperties_COLOR:               protocol.NewByteMetadataProperty(0),
-		protocol.EntityMetadataProperties_AIR:                 protocol.NewShortMetadataProperty(300),
-		protocol.EntityMetadataProperties_MAX_AIR:             protocol.NewShortMetadataProperty(300),
-		protocol.EntityMetadataProperties_POTION_AMBIENT:      protocol.NewByteMetadataProperty(0),
-		protocol.EntityMetadataProperties_POTION_COLOR:        protocol.NewIntMetadataProperty(0),
-		protocol.EntityMetadataProperties_VISIBLE_MOB_EFFECTS: protocol.NewLongMetadataProperty(0),
+		protocol.EntityMetadataProperties_AIR:                 protocol.NewShortMetadataProperty(int64(max(0, p.air))),
+		protocol.EntityMetadataProperties_MAX_AIR:             protocol.NewShortMetadataProperty(fullAir),
+		protocol.EntityMetadataProperties_POTION_AMBIENT:      protocol.NewByteMetadataProperty(asByte(ambient)),
+		protocol.EntityMetadataProperties_POTION_COLOR:        protocol.NewIntMetadataProperty(int64(color)),
+		protocol.EntityMetadataProperties_VISIBLE_MOB_EFFECTS: protocol.NewLongMetadataProperty(visible),
 		protocol.EntityMetadataProperties_PLAYER_FLAGS:        protocol.NewByteMetadataProperty(0),
 		protocol.EntityMetadataProperties_PLAYER_HAS_DIED:     protocol.NewByteMetadataProperty(0),
 	}
@@ -830,6 +869,7 @@ func (p *Player) sendMetadata() {
 	if p.stage != stagePlaying {
 		return
 	}
+	p.dirtyMetadata = false
 	p.s.send(append(p.Viewers(), p), protocol.SetActorDataPacket_Create(p.id, p.metadata(), protocol.NewPropertySyncData(nil, nil), 0))
 }
 
@@ -837,14 +877,11 @@ func (p *Player) sendAttributes() {
 	attr := func(id string, max, def, v float64) *protocol.UpdateAttribute {
 		return protocol.NewUpdateAttribute("minecraft:"+id, 0, max, v, 0, max, def, nil)
 	}
-	speed := p.speed
-	if p.sprinting {
-		speed *= 1.3
-	}
+	p.dirtyAttributes = false
 	p.Send(protocol.UpdateAttributesPacket_Create(p.id, []*protocol.UpdateAttribute{
-		attr("health", 20, 20, 20), attr("absorption", math.MaxFloat32, 0, 0), attr("knockback_resistance", 1, 0, 0),
-		attr("movement", math.MaxFloat32, 0.1, speed), attr("player.hunger", 20, 20, 20), attr("player.saturation", 20, 20, 20),
-		attr("player.exhaustion", 5, 0, 0), attr("player.level", 24791, 0, 0), attr("player.experience", 1, 0, 0),
+		attr("health", p.maxHealth, 20, math.Ceil(p.health)), attr("absorption", math.MaxFloat32, 0, p.absorption), attr("knockback_resistance", 1, 0, 0),
+		attr("movement", math.MaxFloat32, 0.1, p.walkSpeed()), attr("player.hunger", 20, 20, float64(p.food)), attr("player.saturation", 20, 20, p.saturation),
+		attr("player.exhaustion", 5, 0, p.exhaustion), attr("player.level", maxLevel, 0, float64(p.level)), attr("player.experience", 1, 0, p.progress),
 	}, 0))
 }
 
