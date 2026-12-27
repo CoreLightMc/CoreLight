@@ -156,6 +156,7 @@ func withoutComments(b []byte) []byte {
 			for i < len(b) && b[i] != '\n' {
 				i++
 			}
+			i-- // the line break stays
 			continue
 		case c == '/' && i+1 < len(b) && b[i+1] == '*':
 			end := strings.Index(string(b[i+2:]), "*/")

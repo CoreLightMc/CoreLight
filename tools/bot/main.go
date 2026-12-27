@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"net"
 	"os"
 	"slices"
@@ -20,8 +21,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/akmalfairuz/legacy-version/legacyver"
-	"github.com/akmalfairuz/legacy-version/mapping"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
@@ -38,6 +37,7 @@ var (
 	expect  = flag.String("expect", "", "comma separated blocks that must be on the map")
 	packs   = flag.Int("packs", 0, "how many resource packs the server must send")
 	command = flag.String("command", "", "a command to run instead of /list")
+	script  = flag.String("script", "", "commands to run one after the other, with ; between. \"break\" breaks the block below")
 	walk    = flag.Bool("walk", true, "walk around")
 	dump    = flag.Bool("dump", false, "print the first packets")
 	verbose = flag.Bool("texts", false, "print the messages the bots get")
@@ -46,7 +46,7 @@ var (
 func main() {
 	flag.Parse()
 	var protos []minecraft.Protocol
-	for _, p := range append([]minecraft.Protocol{minecraft.DefaultProtocol}, legacyver.All()...) {
+	for _, p := range append([]minecraft.Protocol{minecraft.DefaultProtocol}, older()...) {
 		if *only == "" || strings.Contains(","+*only+",", ","+p.Ver()+",") {
 			protos = append(protos, p)
 		}
@@ -90,6 +90,13 @@ type bot struct {
 	seen    map[string]bool // other players
 	counts  map[string]int
 	texts   []string
+	at      mgl32.Vec3 // where the server put the bot last
+}
+
+func (b *bot) report(format string, a ...any) {
+	if *script != "" {
+		fmt.Printf("     %s: %s\n", b.proto.Ver(), fmt.Sprintf(format, a...))
+	}
 }
 
 func (b *bot) summary() string {
@@ -102,8 +109,9 @@ func (b *bot) run(others int) error {
 	p := b.proto
 	dialing.Lock()
 	conn, err := minecraft.Dialer{
-		Protocol:     p,
-		IdentityData: login.IdentityData{DisplayName: b.name, Identity: uuid.NewMD5(uuid.Nil, []byte(b.name)).String()},
+		Protocol: p,
+		// A proxy tells players apart by their XUID.
+		IdentityData: login.IdentityData{DisplayName: b.name, XUID: fmt.Sprintf("25354%011d", p.ID()), Identity: uuid.NewMD5(uuid.Nil, []byte(b.name)).String()},
 		DownloadResourcePack: func(uuid.UUID, string, int, int) bool {
 			b.offered++
 			return true
@@ -122,6 +130,7 @@ func (b *bot) run(others int) error {
 		return fmt.Errorf("dial: %w", err)
 	}
 	b.conn = conn
+	b.at = conn.GameData().PlayerPosition
 	defer conn.Close()
 	if err := conn.DoSpawnTimeout(20 * time.Second); err != nil {
 		return fmt.Errorf("spawn: %w", err)
@@ -159,10 +168,10 @@ func (b *bot) run(others int) error {
 	if b.counts["command"] == 0 {
 		return errors.New("the server's commands didn't come")
 	}
-	if len(b.texts) == 0 {
+	if *script == "" && len(b.texts) == 0 {
 		return errors.New("no message came")
 	}
-	if others > 1 && *walk && (len(b.seen) == 0 || b.counts["move"] == 0) {
+	if others > 1 && *walk && *script == "" && (len(b.seen) == 0 || b.counts["move"] == 0) {
 		return errors.New("no other player was seen moving")
 	}
 	return nil
@@ -171,23 +180,35 @@ func (b *bot) run(others int) error {
 // act walks in a circle, chats and runs a command.
 func (b *bot) act(stop chan struct{}) {
 	start := b.conn.GameData().PlayerPosition
-	bits := 64
-	if b.proto.ID() >= 766 {
-		bits = packet.PlayerAuthInputBitsetSize
-	}
 	t := time.NewTicker(50 * time.Millisecond)
 	defer t.Stop()
+	steps := strings.Split(*script, ";")
+	pos := start
 	for i := uint64(0); ; i++ {
 		select {
 		case <-stop:
 			return
 		case <-t.C:
 		}
+		if *script != "" && i >= 40 && i%30 == 0 && len(steps) > 0 {
+			step := steps[0]
+			steps = steps[1:]
+			b.report("step %s", step)
+			if step == "break" {
+				at := protocol.BlockPos{int32(math.Floor(float64(b.at.X()))), int32(math.Floor(float64(b.at.Y()-1.62))) - 1, int32(math.Floor(float64(b.at.Z())))}
+				_ = b.conn.WritePacket(b.input(b.at, 0, i, &at))
+			} else {
+				_ = b.conn.WritePacket(&packet.CommandRequest{CommandLine: step, CommandOrigin: protocol.CommandOrigin{Origin: protocol.CommandOriginPlayer}})
+			}
+			continue
+		}
 		if *walk {
 			angle := float32(i) * 0.02
-			pos := start.Add(mgl32.Vec3{4 * (mgl32.Rotate2D(angle).Mul2x1(mgl32.Vec2{1, 0}).X() - 1), 0, 4 * mgl32.Rotate2D(angle).Mul2x1(mgl32.Vec2{1, 0}).Y()})
-			_ = b.conn.WritePacket(&packet.PlayerAuthInput{Position: pos, Yaw: float32(i % 360), HeadYaw: float32(i % 360), Tick: i, InputData: protocol.NewBitset(bits),
-				InputMode: packet.InputModeMouse, PlayMode: packet.PlayModeNormal})
+			pos = start.Add(mgl32.Vec3{4 * (mgl32.Rotate2D(angle).Mul2x1(mgl32.Vec2{1, 0}).X() - 1), 0, 4 * mgl32.Rotate2D(angle).Mul2x1(mgl32.Vec2{1, 0}).Y()})
+			_ = b.conn.WritePacket(b.input(pos, float32(i%360), i, nil))
+		}
+		if *script != "" {
+			continue
 		}
 		switch i {
 		case 40:
@@ -211,6 +232,20 @@ func (b *bot) handle(pk packet.Packet) error {
 		if err := b.chunk(pk); err != nil {
 			return fmt.Errorf("chunk %v: %w", pk.Position, err)
 		}
+	case *packet.MovePlayer:
+		if pk.EntityRuntimeID == b.conn.GameData().EntityRuntimeID {
+			b.at = pk.Position
+			b.report("moved to %.1f %.1f %.1f", pk.Position.X(), pk.Position.Y(), pk.Position.Z())
+		}
+	case *packet.UpdateBlock:
+		name, _ := b.blockName(pk.NewBlockRuntimeID)
+		b.report("block %v is %s", pk.Position, name)
+	case *packet.SetPlayerGameType:
+		b.report("game mode %d", pk.GameType)
+	case *packet.UpdateAbilities:
+		b.report("abilities %b of %b", pk.AbilityData.Layers[0].Values, pk.AbilityData.Layers[0].Abilities)
+	case *packet.NetworkChunkPublisherUpdate:
+		b.report("chunks around %v; %d so far, kinds %d", pk.Position, b.counts["chunk"], len(b.blocks))
 	case *packet.AddPlayer:
 		b.seen[pk.Username] = true
 	case *packet.MoveActorAbsolute:
@@ -219,7 +254,7 @@ func (b *bot) handle(pk packet.Packet) error {
 		b.counts["command"] = len(pk.Commands)
 	case *packet.Text:
 		b.texts = append(b.texts, pk.Message)
-		if *verbose {
+		if *verbose || *script != "" {
 			fmt.Printf("     %s: %q\n", b.proto.Ver(), pk.Message)
 		}
 	case *packet.ModalFormRequest:
@@ -229,13 +264,6 @@ func (b *bot) handle(pk packet.Packet) error {
 		return fmt.Errorf("kicked: %v", pk.Message)
 	}
 	return nil
-}
-
-func (b *bot) table() mapping.Block {
-	if old, ok := b.proto.(*legacyver.Protocol); ok {
-		return old.BlockTranslator().BlockMapping()
-	}
-	return legacyver.LatestBlockMapping()
 }
 
 func (b *bot) chunk(pk *packet.LevelChunk) error {
@@ -254,11 +282,11 @@ func (b *bot) chunk(pk *packet.LevelChunk) error {
 				return fmt.Errorf("cube %d: %w", i, err)
 			}
 			for _, id := range ids {
-				state, ok := b.table().RuntimeIDToState(uint32(id))
+				name, ok := b.blockName(uint32(id))
 				if !ok {
 					return fmt.Errorf("cube %d: unknown block number %d", i, id)
 				}
-				b.blocks[state.Name]++
+				b.blocks[name]++
 			}
 		}
 	}

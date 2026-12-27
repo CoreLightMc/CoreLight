@@ -515,4 +515,4 @@ func arrayPad[V any](l []V, n int64, v V) []V {
 	return l
 }
 func arraySlice[V any](l []V, off, n int64) []V { return l[off:min(int64(len(l)), off+n)] }
-func ptrIs[T comparable](p *T, v T) bool { return p != nil && *p == v }
+func ptrIs[T comparable](p *T, v T) bool        { return p != nil && *p == v }

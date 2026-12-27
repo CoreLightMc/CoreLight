@@ -870,7 +870,7 @@ func (p *Player) sendInventory() {
 		}
 		return out
 	}
-	for id, n := range map[int64]int{protocol.ContainerIds_INVENTORY: 36, protocol.ContainerIds_ARMOR: 5, protocol.ContainerIds_OFFHAND: 1, protocol.ContainerIds_UI: 54} {
+	for id, n := range map[int64]int{protocol.ContainerIds_INVENTORY: 36, protocol.ContainerIds_ARMOR: 4, protocol.ContainerIds_OFFHAND: 1} {
 		p.Send(protocol.InventoryContentPacket_Create(id, fill(n), protocol.NewFullContainerName(0, nil), 0, air))
 	}
 }
