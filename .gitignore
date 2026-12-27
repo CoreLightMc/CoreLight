@@ -1,0 +1,4 @@
+/run/
+/bin/
+*.exe
+__pycache__/
