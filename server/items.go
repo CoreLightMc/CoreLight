@@ -13,16 +13,17 @@ import (
 
 // How items look to the clients.
 
-// networkNBT is an item's NBT for the client, without what it needn't know: the insides of shulker boxes and block data.
-func networkNBT(t *nbt.Compound) *nbt.Compound {
+// networkNBT is an item's NBT for the client, without what it needn't or can't know: the insides of shulker boxes,
+// block data and enchantments of newer versions.
+func networkNBT(v *item.Version, t *nbt.Compound) *nbt.Compound {
 	if t.Len() == 0 {
 		return nil
 	}
-	inside := t.GetListTag("Items")
-	if inside.Len() == 0 && !t.Has("BlockEntityTag") {
+	inside, known := t.GetListTag("Items"), v.KnownEnchantments(t)
+	if inside.Len() == 0 && !t.Has("BlockEntityTag") && known == t {
 		return t
 	}
-	c := t.Clone()
+	c := known.Clone()
 	c.Remove("BlockEntityTag")
 	if inside.Len() > 0 {
 		l := nbt.NewList()
@@ -49,7 +50,7 @@ func networkItem(proto int64, s item.Stack) *protocol.ItemStack {
 	}
 	v := item.ForProtocol(int32(proto))
 	n, ok := v.ToNetwork(s)
-	extra := protocol.ItemStackExtraData{Nbt: networkNBT(s.NBT)}
+	extra := protocol.ItemStackExtraData{Nbt: networkNBT(v, s.NBT)}
 	if !ok { // the version doesn't know the item; say which it is, or different ones would go together
 		c := nbt.NewCompound()
 		if extra.Nbt != nil {
@@ -156,14 +157,14 @@ func buildCreative(proto int64) protocol.Packet {
 	var items []*protocol.CreativeItemEntry
 	var last item.CreativeEntry
 	for i, e := range item.Creative() {
-		if _, ok := v.ToNetwork(e.Item); !ok {
+		if !v.InMenu(e.Item) {
 			continue // this version doesn't have it
 		}
 		if len(groups) == 0 || e.Category != last.Category || e.Group != last.Group {
 			name, icon := "", item.Stack{}
 			if e.Group != nil {
 				name, icon = e.Group.Name, e.Group.Icon
-				if _, ok := v.ToNetwork(icon); !ok {
+				if !v.InMenu(icon) {
 					icon = e.Item
 				}
 				// Without this the client gets confused when the icon is an item of another group (1.21.60).

@@ -77,6 +77,7 @@ type Version struct {
 	blockItems *blockMap
 	blocks     *block.Palette
 	downgrade  map[string]nameMeta
+	protocol   int32 // the first one with this item list
 }
 
 type nameMeta struct {
@@ -125,7 +126,7 @@ func ForProtocol(protocol int32) *Version {
 }
 
 func newVersion(items, blocks string, schema int, protocol int32) *Version {
-	v := &Version{ids: map[string]int{}, names: map[int]string{}, blocks: block.ForProtocol(protocol), downgrade: map[string]nameMeta{}}
+	v := &Version{ids: map[string]int{}, names: map[int]string{}, blocks: block.ForProtocol(protocol), downgrade: map[string]nameMeta{}, protocol: protocol}
 	var list map[string]struct {
 		ID        int    `json:"runtime_id"`
 		Component bool   `json:"component_based"`
@@ -169,6 +170,9 @@ func newVersion(items, blocks string, schema int, protocol int32) *Version {
 			}
 		}
 		for old, metas := range s.RemappedMetas {
+			if splitUp[old] {
+				continue
+			}
 			base := old
 			if d, ok := v.downgrade[old]; ok {
 				base = d.name
@@ -210,6 +214,9 @@ func (v *Version) ToNetwork(s Stack) (n NetworkItem, ok bool) {
 		}
 	}
 	id, ok := v.ids[name]
+	if steps := lastMeta[name]; steps != nil && (meta < 0 || meta > lastKnown(steps, v.protocol)) {
+		ok = false
+	}
 	isBlock := s.IsBlock
 	if renamed && v.blockItems.toBlock[name] == "" {
 		isBlock = false
