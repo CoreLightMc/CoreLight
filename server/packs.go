@@ -205,7 +205,15 @@ func (ps *packs) stack() protocol.Packet {
 	for _, e := range educationPacks {
 		entries = append(entries, protocol.NewResourcePackStackEntry(e[0], e[1], ""))
 	}
-	return protocol.ResourcePackStackPacket_Create(entries, nil, false, protocol.MINECRAFT_VERSION_NETWORK, protocol.NewExperiments(map[string]bool{}, false), protocol.EditorPackType_NONE)
+	return protocol.ResourcePackStackPacket_Create(entries, nil, false, protocol.MINECRAFT_VERSION_NETWORK, experiments(), protocol.EditorPackType_NONE)
+}
+
+// experiments are parts of the game that are switched on for custom items and blocks.
+func experiments() *protocol.Experiments {
+	if hasCustoms() {
+		return protocol.NewExperiments(map[string]bool{"data_driven_items": true}, true)
+	}
+	return protocol.NewExperiments(map[string]bool{}, false)
 }
 
 // packDownload sends packs to one player, one piece at a time so that the connection isn't flooded.

@@ -2,7 +2,6 @@ package item
 
 import (
 	"math/rand/v2"
-	"strings"
 
 	"pocketgo/effect"
 )
@@ -17,13 +16,14 @@ type Food struct {
 	Leaves     string // what remains in the hand, such as a bowl
 	Milk       bool   // it ends all effects
 	Teleports  bool   // chorus fruit
-	effects    func() []effect.Effect
+	Gives      []effect.Effect
+	effects    func() []effect.Effect // for food where it's a matter of luck
 }
 
 // Effects are what the food does. With some food it's a matter of luck.
 func (f Food) Effects() []effect.Effect {
 	if f.effects == nil {
-		return nil
+		return f.Gives
 	}
 	return f.effects()
 }
@@ -102,7 +102,10 @@ func (s Stack) PotionEffects() []effect.Effect {
 
 // Food tells what eating or drinking the item does. ok is false for everything that can't be eaten.
 func (s Stack) Food() (f Food, ok bool) {
-	n := strings.TrimPrefix(s.Name, "minecraft:")
+	if c := s.Custom(); c != nil && c.Food != nil {
+		return *c.Food, true
+	}
+	n := s.Vanilla()
 	switch f, ok = foods[n]; n {
 	case "suspicious_stew":
 		f, ok = Food{Hunger: 6, Saturation: 7.2, Always: true, Leaves: bowl}, true

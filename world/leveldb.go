@@ -200,6 +200,9 @@ func (s *Storage) blockLayer(c *cursor) (*Paletted, error) {
 			b, err := block.FromNBT(tag)
 			if err != nil {
 				s.report("%v", err)
+				if e := (*block.UnknownStateError)(nil); errors.As(err, &e) {
+					b = block.Keep(e.State) // so that it isn't lost
+				}
 			}
 			id, _ = s.blocks.LoadOrStore(raw, b)
 		}

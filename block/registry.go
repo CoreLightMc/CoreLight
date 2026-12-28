@@ -27,6 +27,9 @@ type Type struct {
 	FlameEncouragement int `json:"flameEncouragement"`
 	Flammability       int `json:"flammability"`
 	States             []ID
+
+	custom *Custom // nil for the game's own blocks
+	traits traits  // of custom blocks
 }
 
 type stateInfo struct {
@@ -38,6 +41,7 @@ type registry struct {
 	states []stateInfo
 	byKey  map[string]ID
 	types  map[string]*Type
+	own    int // how many states the game itself has; custom ones come after them
 	air    ID
 	info   ID // minecraft:info_update, shown for unknown blocks
 }
@@ -60,6 +64,7 @@ var blocks = sync.OnceValue(func() *registry {
 		r.states = append(r.states, stateInfo{s, t})
 		r.byKey[s.key()] = id
 	}
+	r.own = len(r.states)
 	r.air = r.types["minecraft:air"].States[0]
 	r.info = r.types["minecraft:info_update"].States[0]
 	return r
@@ -85,7 +90,7 @@ func Air() ID { return blocks().air }
 // Unknown is the block shown where the real one isn't known (minecraft:info_update).
 func Unknown() ID { return blocks().info }
 
-// Count is the number of block states.
+// Count is the number of block states, custom ones included.
 func Count() int { return len(blocks().states) }
 
 func fullName(name string) string {
@@ -141,10 +146,13 @@ func (e *UnknownStateError) Error() string { return "unknown block state " + e.S
 
 func (id ID) info() *stateInfo {
 	r := blocks()
-	if int(id) >= len(r.states) {
-		id = r.info
+	if int(id) < len(r.states) {
+		return &r.states[id]
 	}
-	return &r.states[id]
+	if s := stranger(id); s != nil {
+		return s
+	}
+	return &r.states[r.info]
 }
 
 // Name is the block's name, such as minecraft:stone.

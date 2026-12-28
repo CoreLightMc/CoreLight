@@ -69,6 +69,8 @@ func (p *Player) handle(pk protocol.Packet) {
 		}
 	case *protocol.ContainerClosePacket:
 		p.view.clientClosed(pk.WindowId)
+	case *protocol.NetworkStackLatencyPacket:
+		p.clientHasSeen()
 	case *protocol.BlockPickRequestPacket:
 		if pos, ok := p.reach(pk.BlockPosition); ok {
 			w := p.loc.World

@@ -484,7 +484,10 @@ func (s Stack) FuelTime() int {
 	if s.Empty() {
 		return 0
 	}
-	return fuelTimes()[strings.TrimPrefix(s.Name, "minecraft:")]
+	if c := s.Custom(); c != nil {
+		return c.Fuel
+	}
+	return fuelTimes()[s.Vanilla()]
 }
 
 // FuelResidue is what stays of a stack after one of it was burnt.

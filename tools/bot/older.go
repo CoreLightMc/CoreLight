@@ -3,6 +3,8 @@
 package main
 
 import (
+	"reflect"
+
 	"github.com/akmalfairuz/legacy-version/legacyver"
 	"github.com/akmalfairuz/legacy-version/mapping"
 	"github.com/go-gl/mathgl/mgl32"
@@ -72,4 +74,34 @@ func (b *bot) recipesOf(pk *packet.CraftingData) (out []recipe) {
 		}
 	}
 	return out
+}
+
+// learnCustoms tells the tables of legacy-version about the custom blocks and items.
+func learnCustoms(all []minecraft.Protocol) {
+	var entries []protocol.BlockEntry
+	for _, c := range customBlocks {
+		var values []any
+		for i := range c.states {
+			values = append(values, int32(i))
+		}
+		entries = append(entries, protocol.BlockEntry{Name: c.name, Properties: map[string]any{"properties": []any{map[string]any{"name": "example:state", "enum": values}}}})
+	}
+	blocks := []mapping.Block{legacyver.LatestBlockMapping()}
+	items := []mapping.Item{legacyver.LatestItemMapping()}
+	for _, p := range all {
+		if p, ok := p.(*legacyver.Protocol); ok {
+			blocks = append(blocks, p.BlockTranslator().BlockMapping())
+			// legacy-version has no way to get at this table.
+			f := reflect.ValueOf(p.ItemTranslator()).Elem().FieldByName("mapping")
+			items = append(items, reflect.NewAt(f.Type(), f.Addr().UnsafePointer()).Elem().Interface().(mapping.Item))
+		}
+	}
+	for _, t := range blocks {
+		t.Adjust(entries)
+	}
+	for name, id := range customNumbers() {
+		for _, t := range items {
+			t.RegisterEntryRID(name, id, 2, nil)
+		}
+	}
 }

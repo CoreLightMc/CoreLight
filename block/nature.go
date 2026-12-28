@@ -26,8 +26,11 @@ var ticking = words(`grass_block mycelium crimson_nylium warped_nylium farmland 
 	lit_redstone_ore lit_deepslate_redstone_ore chorus_flower`)
 
 var natures = sync.OnceValue(func() []nature {
-	out := make([]nature, Count())
+	out := make([]nature, blocks().own)
 	for _, t := range blocks().types {
+		if t.custom != nil {
+			continue
+		}
 		for _, id := range t.States {
 			out[id] = findNature(id)
 		}
@@ -84,7 +87,10 @@ func (id ID) nature() nature {
 	if t := natures(); int(id) < len(t) {
 		return t[id]
 	}
-	return nature{}
+	if id == Missing {
+		return nature{}
+	}
+	return id.customNature()
 }
 
 // Light is the light that the block gives, from 0 to 15.

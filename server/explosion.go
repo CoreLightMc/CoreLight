@@ -409,7 +409,7 @@ func (w *World) burn(p, fire world.BlockPos, bound, age int) {
 func (p *Player) light(pos world.BlockPos, id block.ID, face block.Face) (done bool) {
 	w, held := p.loc.World, p.HeldItem()
 	sword := held.Enchantment(item.FireAspect) > 0
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	charge := held.Name == "minecraft:fire_charge"
 	if !charge && held.Name != "minecraft:flint_and_steel" && !sword {
 		return false

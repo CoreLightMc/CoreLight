@@ -39,6 +39,9 @@ type mining struct {
 var minings = sync.OnceValue(func() map[*Type]mining {
 	out := map[*Type]mining{}
 	for _, t := range blocks().types {
+		if t.custom != nil {
+			continue
+		}
 		out[t] = findMining(strings.TrimPrefix(t.Name, "minecraft:"), t.Hardness)
 	}
 	return out
@@ -47,6 +50,9 @@ var minings = sync.OnceValue(func() map[*Type]mining {
 // Mining tells which tools are made for the block, and the level they need for it to drop something.
 // With AnyLevel it drops whatever is used.
 func (id ID) Mining() (tool Tool, level int) {
+	if c := id.Type().custom; c != nil {
+		return c.Tool, c.Level
+	}
 	m := minings()[id.Type()]
 	return m.tool, int(m.level)
 }

@@ -46,6 +46,7 @@ var (
 	lives   = flag.Bool("entities", false, "test mobs, NPCs, arrows and experience in a flat world; needs -stay 20s and the same permissions")
 	makes   = flag.Bool("craft", false, "test crafting, a furnace, an anvil and other tables in a flat world; needs -stay 26s and the same permissions")
 	nature  = flag.Bool("world", false, "test water, pots, frames, bone meal, sand and TNT in a flat world; needs -stay 20s and the same permissions")
+	addons  = flag.Bool("plugins", false, "test custom blocks and items and a chest menu in a flat world with the example plugins; needs -stay 14s and the same permissions")
 	enemy   = flag.String("foe", "", "with -fight: the game version of the opponents, empty for the same one. A proxy takes two new bots without an account for one player")
 	saved   = flag.Bool("saved", false, "with -items: the inventory of the last time must be there")
 	tour    = flag.String("tour", "", "comma separated worlds between which the bots go all the time; they need the permission for /world")
@@ -61,6 +62,9 @@ func main() {
 		if *only == "" || strings.Contains(","+*only+",", ","+p.Ver()+",") {
 			protos = append(protos, p)
 		}
+	}
+	if *addons {
+		learnCustoms(protos)
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -151,6 +155,7 @@ type bot struct {
 	living  entityTest
 	crafts  craftTest
 	nature  worldTest
+	goods   protocol.ItemInstance // the first slot of a menu
 }
 
 func (b *bot) report(format string, a ...any) {
@@ -244,6 +249,9 @@ func (b *bot) run(others int) error {
 	if *fights {
 		return b.checkFight()
 	}
+	if *addons {
+		return b.checkPlugins()
+	}
 	if *builds {
 		return b.checkBlocks()
 	}
@@ -280,6 +288,10 @@ func (b *bot) act(stop chan struct{}) {
 		}
 		if *fights {
 			_ = b.conn.WritePacket(b.actFight(i))
+			continue
+		}
+		if *addons {
+			_ = b.conn.WritePacket(b.actPlugins(i))
 			continue
 		}
 		if *builds {
@@ -341,6 +353,9 @@ func (b *bot) act(stop chan struct{}) {
 }
 
 func (b *bot) handle(pk packet.Packet) error {
+	if *addons {
+		b.handlePlugins(pk)
+	}
 	if *builds {
 		b.handleBlocks(pk)
 	}
@@ -359,7 +374,7 @@ func (b *bot) handle(pk packet.Packet) error {
 	if *nature {
 		b.handleWorld(pk)
 	}
-	if *nature || *things || *builds || *fights || *lives || *makes {
+	if *addons || *nature || *things || *builds || *fights || *lives || *makes {
 		b.handleItems(pk)
 	}
 	switch pk := pk.(type) {

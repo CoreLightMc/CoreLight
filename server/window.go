@@ -31,7 +31,10 @@ type inventoryView struct {
 	openLater  func() // the next window, which waits for that
 	box        *openBox
 	table      *openTable
-	nextOffer  int64 // the last number given to an offer of an enchanting table
+	menu       *openMenu  // a chest menu, maybe before its window is open
+	waiting    *ChestMenu // the one in openLater
+	forms      []Form     // that wait for the window to close
+	nextOffer  int64      // the last number given to an offer of an enchanting table
 }
 
 // openBox is a chest or the like that the player looks into.
@@ -125,7 +128,7 @@ func (v *inventoryView) locateUI(container, slot int64) (*trackedInventory, int,
 		protocol.ContainerUIIds_FURNACE_FUEL, protocol.ContainerUIIds_FURNACE_RESULT, protocol.ContainerUIIds_BLAST_FURNACE_INGREDIENT,
 		protocol.ContainerUIIds_SMOKER_INGREDIENT, protocol.ContainerUIIds_BREWING_STAND_INPUT, protocol.ContainerUIIds_BREWING_STAND_RESULT,
 		protocol.ContainerUIIds_BREWING_STAND_FUEL:
-		if v.box != nil && v.windowOpen {
+		if (v.box != nil || v.menu != nil) && v.windowOpen {
 			return v.locate(v.window, slot)
 		}
 	}
@@ -271,6 +274,7 @@ func (v *inventoryView) sendHeld() {
 // open shows a window as soon as the client is done with the last one. show sends it.
 func (v *inventoryView) open(show func()) {
 	v.close()
+	v.dropMenu()   // a plugin may have opened one when the last was closed; what is wanted now comes first
 	if v.closing { // the client gets confused if the next window comes before it has confirmed this
 		v.openLater = show
 		return
@@ -319,8 +323,9 @@ func (v *inventoryView) openBlock(kind int64, at world.BlockPos, parts []*blockI
 	})
 }
 
-// forgetBox ends looking into a chest or working at a table.
+// forgetBox ends looking into a chest or a menu, or working at a table.
 func (v *inventoryView) forgetBox() {
+	v.forgetMenu()
 	v.forgetTable()
 	b := v.box
 	if b == nil {
@@ -336,20 +341,28 @@ func (v *inventoryView) forgetBox() {
 	Call(v.p.s, &InventoryCloseEvent{Player: v.p, World: b.parts[0].w, Pos: b.parts[0].pos, Inventory: b.parts[0].Inventory})
 }
 
+func (v *inventoryView) setClosing(on bool) {
+	v.closing = on
+	v.p.closing.Store(on)
+}
+
 // close closes the open window, if there is one.
 func (v *inventoryView) close() {
 	v.openLater = nil
 	if !v.windowOpen {
+		v.forgetMenu() // its window may still have to open
 		return
 	}
-	v.windowOpen, v.closing = false, true
+	v.windowOpen = false
+	v.setClosing(true)
 	v.p.Send(protocol.ContainerClosePacket_Create(v.window, v.windowType, true))
 	v.forgetBox()
 	v.p.emptyHands()
 }
 
 func (v *inventoryView) clientClosed(id int64) {
-	if id == protocol.ContainerIds_NONE || id == 0xff { // it couldn't show the window
+	refused := id == protocol.ContainerIds_NONE || id == 0xff // it couldn't show the window
+	if refused {
 		id = v.window
 	}
 	kind := protocol.WindowTypes_INVENTORY
@@ -358,15 +371,24 @@ func (v *inventoryView) clientClosed(id int64) {
 	}
 	if id == v.window && v.windowOpen {
 		v.windowOpen = false
+		if refused && v.retryMenu() {
+			v.p.Send(protocol.ContainerClosePacket_Create(id&0xff, kind, false))
+			return
+		}
 		v.forgetBox()
 		v.p.emptyHands()
 	}
 	v.p.Send(protocol.ContainerClosePacket_Create(id&0xff, kind, false)) // it always waits for this
 	if v.closing && id == v.window {
-		v.closing = false
+		v.setClosing(false)
 		if show := v.openLater; show != nil {
-			v.openLater = nil
+			v.openLater, v.waiting = nil, nil
 			show()
+		}
+		forms := v.forms
+		v.forms = nil
+		for _, f := range forms {
+			v.p.SendForm(f)
 		}
 	}
 }

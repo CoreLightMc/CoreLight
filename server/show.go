@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 
+	"pocketgo/item"
 	"pocketgo/protocol"
 )
 
@@ -197,7 +198,11 @@ func (p *Player) SetCooldown(name string, ticks int64) {
 	} else {
 		delete(p.cooldowns, name)
 	}
-	if c, ok := cooldownNames[name]; ok {
+	c, ok := cooldownNames[name]
+	if s := (item.Stack{Name: name}).Custom(); s != nil && s.Cooldown > 0 {
+		c, ok = name, true
+	}
+	if ok {
 		p.Send(protocol.PlayerStartItemCooldownPacket_Create(c, max(0, ticks)))
 	}
 }

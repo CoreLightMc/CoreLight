@@ -288,7 +288,7 @@ func trimMaterial(s item.Stack) string {
 }
 
 func trimPattern(s item.Stack) string {
-	n, ok := strings.CutSuffix(strings.TrimPrefix(s.Name, "minecraft:"), "_armor_trim_smithing_template")
+	n, ok := strings.CutSuffix(s.Vanilla(), "_armor_trim_smithing_template")
 	if !ok {
 		return ""
 	}

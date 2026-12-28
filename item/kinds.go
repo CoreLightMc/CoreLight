@@ -49,6 +49,9 @@ var kinds = sync.OnceValue(func() map[string]int {
 
 // MaxCount is how many of the item fit in one slot.
 func (s Stack) MaxCount() int {
+	if c := s.Custom(); c != nil {
+		return c.Max
+	}
 	if n, ok := kinds()[s.Name]; ok {
 		return n
 	}
@@ -57,7 +60,10 @@ func (s Stack) MaxCount() int {
 
 // ArmorSlot tells where the item can be worn: 0 head, 1 chest, 2 legs, 3 feet. ok is false for everything else.
 func (s Stack) ArmorSlot() (slot int, ok bool) {
-	n := strings.TrimPrefix(s.Name, "minecraft:")
+	if c := s.Custom(); c != nil && c.Armor != nil {
+		return c.Armor.Slot, true
+	}
+	n := s.Vanilla()
 	switch n {
 	case "elytra":
 		return 1, true
@@ -209,7 +215,7 @@ func (c creativeItem) stack() (Stack, bool) {
 }
 
 // Creative returns the game's creative menu. It must not be changed.
-var Creative = sync.OnceValue(func() []CreativeEntry {
+var Creative = again(func() []CreativeEntry {
 	var out []CreativeEntry
 	for _, f := range creativeFiles() {
 		for _, g := range f.groups {
@@ -226,5 +232,5 @@ var Creative = sync.OnceValue(func() []CreativeEntry {
 			}
 		}
 	}
-	return out
+	return withCustoms(out)
 })

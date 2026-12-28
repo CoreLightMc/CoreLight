@@ -149,9 +149,9 @@ func (w *World) carries(v Vec3) bool {
 	for _, d := range [5][2]float64{{0, 0}, {-0.3, -0.3}, {-0.3, 0.3}, {0.3, -0.3}, {0.3, 0.3}} {
 		at := blockAt(Vec3{X: v.X + d[0], Y: v.Y - 0.01, Z: v.Z + d[1]})
 		under := w.loaded(side(at, block.Down))
-		n := under.Name()
+		n := under.Vanilla()
 		high := under.Height() > 0 && (strings.Contains(n, "fence") || strings.HasSuffix(n, "_wall")) // these reach into the block above
-		if w.loaded(at).Height() > 0 || strings.HasSuffix(w.loaded(at).Name(), "door") || high {
+		if w.loaded(at).Height() > 0 || strings.HasSuffix(w.loaded(at).Vanilla(), "door") || high {
 			return true
 		}
 	}
@@ -191,6 +191,11 @@ func (p *Player) tickBreaking() {
 		p.swing()
 	}
 	b.ticks++
+	if b.progress >= 1.25 && (b.id.Type().Custom() != nil || p.HeldItem().Custom() != nil) {
+		// The client may not know how fast this goes, and it would go on without end.
+		p.stopBreaking()
+		p.breakBlock(b.pos)
+	}
 }
 
 func (p *Player) stopBreaking() {

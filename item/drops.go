@@ -38,7 +38,7 @@ func (s Stack) Places() (id block.ID, ok bool) {
 	if s.Empty() {
 		return 0, false
 	}
-	n := strings.TrimPrefix(s.Name, "minecraft:")
+	n := s.Vanilla()
 	if b, ok := placedAs[n]; ok {
 		if t, ok := block.Lookup(b); ok {
 			return t.States[0], true
@@ -61,7 +61,10 @@ func (s Stack) Places() (id block.ID, ok bool) {
 
 // PickBlock is the item that players hold to place the block. It's empty if there is none.
 func PickBlock(b block.ID, count int) Stack {
-	n := strings.TrimPrefix(b.Name(), "minecraft:")
+	if b.Type().Custom() != nil {
+		return OfBlock(b, count)
+	}
+	n := b.Vanilla()
 	if n == "air" {
 		return Stack{}
 	}
@@ -140,8 +143,11 @@ func set(s string) map[string]bool {
 
 // Drops rolls what a block leaves when it's broken with a tool. What's inside of it isn't included.
 func Drops(b block.ID, tool Stack) []Stack {
-	n := strings.TrimPrefix(b.Name(), "minecraft:")
-	if gone[n] || b.Liquid() {
+	n := b.Vanilla()
+	if c := b.Type().Custom(); c != nil {
+		return customDrops(b, c, tool)
+	}
+	if n == "" || gone[n] || b.Liquid() {
 		return nil
 	}
 	fortune := tool.Enchantment(Fortune)

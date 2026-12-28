@@ -131,7 +131,7 @@ func (s *Server) openWorld(name string) (w *World, fresh bool, err error) {
 	return s.addWorld(name, st), true, nil
 }
 
-// CreateWorld makes a new world of the type "flat" or "void".
+// CreateWorld makes a new world of the type "normal", "flat", "void" or "nether".
 func (s *Server) CreateWorld(name, kind, options string, seed int64) (*World, error) {
 	w, err := s.makeWorld(name, kind, options, seed)
 	if err == nil {

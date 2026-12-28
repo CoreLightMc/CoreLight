@@ -215,8 +215,23 @@ func (c *CustomForm) answer(p *Player, data []byte) bool {
 	return true
 }
 
-// SendForm shows a form.
+// SendForm shows a form. The client can't show one while a window is open, so close that first with CloseWindow; the form then
+// waits until it's gone.
 func (p *Player) SendForm(f Form) {
+	if p.closing.Load() {
+		p.Do(func() {
+			if v := p.view; v.closing {
+				v.forms = append(v.forms, f)
+			} else {
+				p.sendForm(f)
+			}
+		})
+		return
+	}
+	p.sendForm(f)
+}
+
+func (p *Player) sendForm(f Form) {
 	p.ui.Lock()
 	p.formID++
 	id := p.formID

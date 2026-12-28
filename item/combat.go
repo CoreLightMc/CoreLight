@@ -55,7 +55,10 @@ var tierDamage = map[string]float64{"wooden": 5, "golden": 5, "stone": 6, "coppe
 
 // AttackDamage is how much a hit with the item hurts, without enchantments. Two are one heart.
 func (s Stack) AttackDamage() float64 {
-	n := strings.TrimPrefix(s.Name, "minecraft:")
+	if c := s.Custom(); c != nil {
+		return max(1, c.Damage)
+	}
+	n := s.Vanilla()
 	switch n {
 	case "trident":
 		return 9
@@ -96,7 +99,13 @@ var armor = map[string][4]int{ // helmet, chestplate, leggings, boots
 
 // ArmorPoints is how much the item protects when it's worn. Each point takes away 4% of the damage.
 func (s Stack) ArmorPoints() int {
-	m, part, _ := strings.Cut(strings.TrimPrefix(s.Name, "minecraft:"), "_")
+	if c := s.Custom(); c != nil {
+		if c.Armor == nil {
+			return 0
+		}
+		return c.Armor.Points
+	}
+	m, part, _ := strings.Cut(s.Vanilla(), "_")
 	for i, p := range [4]string{"helmet", "chestplate", "leggings", "boots"} {
 		if p == part {
 			return armor[m][i]

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"pocketgo/block"
+	"pocketgo/item"
 	"pocketgo/network"
 	"pocketgo/protocol"
 )
@@ -55,6 +56,8 @@ type Server struct {
 	roster       sync.Mutex                 // held while the clients' lists of players are changed
 	book         atomic.Pointer[recipeBook] // nil for the game's own recipes
 	bookChange   sync.Mutex
+	databases    databases
+	complained   sync.Map // places in plugins that a warning was given for
 
 	mu          sync.RWMutex // for what follows
 	worlds      map[string]*World
@@ -68,6 +71,9 @@ type Server struct {
 // Start loads everything in a folder and starts the server. Plugins must be registered before.
 func Start(path string, log *slog.Logger) (*Server, error) {
 	begin := time.Now()
+	if err := errors.Join(block.Close(), item.Close()); err != nil {
+		return nil, fmt.Errorf("custom blocks and items: %w", err)
+	}
 	conf, err := loadConfig(path)
 	if err != nil {
 		return nil, err
@@ -82,6 +88,12 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	}
 	if s.packs, err = loadPacks(filepath.Join(path, "resource_packs")); err != nil {
 		return nil, err
+	}
+	if err = s.addCustomPack(path); err != nil {
+		return nil, err
+	}
+	if n, m := len(block.Customs()), len(item.Customs()); n+m > 0 {
+		log.Info("custom blocks and items", "blocks", n, "items", m)
 	}
 	if n := len(s.packs.list); n > 0 {
 		log.Info("resource packs loaded", "count", n)
@@ -222,6 +234,8 @@ func (s *Server) shutdown() {
 	for _, c := range slices.Backward(plugins) {
 		c.disable()
 	}
+	s.finishWork(plugins)
+	s.databases.close()
 	for _, w := range s.Worlds() {
 		w.end()
 	}

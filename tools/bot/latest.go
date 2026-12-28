@@ -60,3 +60,5 @@ func (b *bot) recipesOf(pk *packet.CraftingData) (out []recipe) {
 	}
 	return out
 }
+
+func learnCustoms([]minecraft.Protocol) {}

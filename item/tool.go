@@ -35,7 +35,13 @@ var toolKinds = map[string]block.Tool{"sword": block.Sword, "shovel": block.Shov
 
 // tool tells what kind of tool the item is, and what it's made of.
 func (s Stack) tool() (block.Tool, tier) {
-	n := strings.TrimPrefix(s.Name, "minecraft:")
+	if c := s.Custom(); c != nil {
+		if c.Tool == block.Hand {
+			return block.Hand, tier{}
+		}
+		return c.Tool, tier{c.Level, c.Durability, c.Speed}
+	}
+	n := s.Vanilla()
 	if n == "shears" {
 		return block.Shears, tier{block.WoodLevel, 239, 15}
 	}
@@ -69,7 +75,7 @@ func (s Stack) BreakTime(b block.ID) float64 {
 	if hardness <= 0 {
 		return 0
 	}
-	name := strings.TrimPrefix(b.Name(), "minecraft:")
+	name := b.Vanilla()
 	leaves := strings.HasSuffix(name, "leaves") || strings.HasSuffix(name, "leaves_flowered")
 	if leaves && kind == block.Shears || name == "bamboo" && kind == block.Sword {
 		return 0
@@ -103,7 +109,10 @@ func (s Stack) Durability() int {
 	if _, t := s.tool(); t.durability > 0 {
 		return t.durability
 	}
-	return durability[strings.TrimPrefix(s.Name, "minecraft:")]
+	if c := s.Custom(); c != nil {
+		return c.Durability
+	}
+	return durability[s.Vanilla()]
 }
 
 var durability = map[string]int{

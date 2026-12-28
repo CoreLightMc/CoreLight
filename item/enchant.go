@@ -108,7 +108,13 @@ func EnchantmentsGoTogether(a, b int) bool {
 
 // enchantKind is what the rules call the item.
 func (s Stack) enchantKind() string {
-	n := strings.TrimPrefix(s.Name, "minecraft:")
+	if c := s.Custom(); c != nil {
+		if c.Armor != nil {
+			return [...]string{"helmet", "chestplate", "leggings", "boots"}[c.Armor.Slot]
+		}
+		return enchantSlots[c.Tool]
+	}
+	n := s.Vanilla()
 	for _, k := range strings.Fields(allArmor + " sword spear " + blockTools) {
 		if strings.HasSuffix(n, "_"+k) {
 			return k
@@ -130,7 +136,10 @@ func (s Stack) CanHave(enchantment int) bool {
 }
 
 func (s Stack) enchantability() int {
-	n := strings.TrimPrefix(s.Name, "minecraft:")
+	if c := s.Custom(); c != nil {
+		return c.Enchantability
+	}
+	n := s.Vanilla()
 	material, _, _ := strings.Cut(n, "_")
 	if _, armor := s.ArmorSlot(); armor {
 		if v := map[string]int{"leather": 15, "chainmail": 12, "copper": 8, "iron": 9, "turtle": 9, "golden": 25, "diamond": 10, "netherite": 15}[material]; v > 0 {
@@ -250,12 +259,16 @@ func (s Stack) Disenchant() (Stack, int) {
 
 // repairs tells what repairs an item.
 func (s Stack) repairs(with Stack) bool {
-	n := strings.TrimPrefix(s.Name, "minecraft:")
+	n := s.Vanilla()
 	material, _, _ := strings.Cut(n, "_")
 	by := Ingredient{}
 	switch {
 	case s.Durability() == 0:
 		return false
+	case s.Custom() != nil:
+		if r := s.Custom().Repair; r != "" {
+			by = Any(r)
+		}
 	case n == "elytra":
 		by = Any("phantom_membrane")
 	case n == "shield":

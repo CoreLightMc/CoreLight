@@ -23,7 +23,7 @@ func (w *World) RandomTick(p world.BlockPos) {
 		return
 	}
 	up := side(p, block.Up)
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	switch n {
 	case "grass_block":
 		above := w.loaded(up)
@@ -563,7 +563,7 @@ func (w *World) woodNear(p world.BlockPos) bool {
 
 func (w *World) growTree(p world.BlockPos, id block.ID, by *Player) bool {
 	t := newTree(rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), w.loaded)
-	if !t.grow(strings.TrimSuffix(strings.TrimPrefix(id.Name(), "minecraft:"), "_sapling"), p) {
+	if !t.grow(strings.TrimSuffix(id.Vanilla(), "_sapling"), p) {
 		return false
 	}
 	return w.growAll(p, t.blocks, by)
@@ -613,7 +613,7 @@ func (w *World) thaw(p world.BlockPos, id block.ID) (gone bool) {
 
 // coral dies without water.
 func (w *World) coral(p world.BlockPos, id block.ID) {
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	dead, ok := block.Lookup("dead_" + n)
 	if strings.HasPrefix(n, "dead_") || !ok || w.left(p).Water() {
 		return
@@ -641,7 +641,7 @@ func (w *World) amethyst(p world.BlockPos) {
 	if o == block.Missing || at.Y < world.MinY || at.Y >= world.MaxY {
 		return
 	}
-	name, ok := next[strings.TrimPrefix(o.Name(), "minecraft:")]
+	name, ok := next[o.Vanilla()]
 	if !ok {
 		return
 	}
@@ -658,7 +658,7 @@ func (w *World) amethyst(p world.BlockPos) {
 // fertilize uses bone meal on a plant, or puts a bamboo on another one. done is false if nothing can be done with the item there.
 func (p *Player) fertilize(pos world.BlockPos, id block.ID) (done bool) {
 	w, held := p.loc.World, p.HeldItem()
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	if held.Name == "minecraft:bamboo" && (n == "bamboo" || n == "bamboo_sapling") {
 		top, tid := w.top(pos, id)
 		if w.growBamboo(top, tid, world.MaxY-world.MinY, 1, p) {
@@ -756,7 +756,7 @@ func (w *World) growNylium(p world.BlockPos, crimson bool) {
 
 // react is what a block does when something next to it, or the block itself, has changed. It returns true if it has become something else.
 func (w *World) react(p world.BlockPos, id block.ID) bool {
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	switch n {
 	case "farmland", "grass_path":
 		if above := w.loaded(side(p, block.Up)); above != block.Missing && above.Solid() {

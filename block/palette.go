@@ -1,7 +1,11 @@
 package block
 
 import (
+	"cmp"
 	"fmt"
+	"hash/fnv"
+	"slices"
+	"strings"
 	"sync"
 
 	"pocketgo/gamedata"
@@ -55,18 +59,20 @@ var skulls = []string{"wither_skeleton_skull", "zombie_head", "player_head", "cr
 func newPalette(suffix string) *Palette {
 	r := blocks()
 	old := readPalette(suffix)
-	p := &Palette{toNetwork: make([]uint32, len(r.states)), toServer: make([]ID, len(old)), idMeta: map[string]map[int]uint32{}, changed: map[uint32]StateData{}}
+	p := &Palette{toNetwork: make([]uint32, len(r.states)), idMeta: map[string]map[int]uint32{}, changed: map[uint32]StateData{}}
 	gamedata.JSON("block_state_meta_map"+suffix+".json", &p.metas)
 	if len(p.metas) != len(old) {
 		panic(fmt.Sprintf("palette %q has %d states but %d meta values", suffix, len(old), len(p.metas)))
 	}
+	old, p.metas = withCustoms(old, p.metas)
+	p.toServer = make([]ID, len(old))
 
 	byKey := make(map[string]uint32, len(old))
 	byName := map[string][]uint32{}
 	added := map[string]map[string]nbt.Tag{} // properties the upgrade adds with one value to all states of a block
 	for i, o := range old {
 		s := o
-		if suffix != "" {
+		if suffix != "" && strings.HasPrefix(o.Name, "minecraft:") {
 			s = Upgrades().Upgrade(o)
 		}
 		net := uint32(i)
@@ -136,6 +142,46 @@ func newPalette(suffix string) *Palette {
 		p.toNetwork[i] = net
 	}
 	return p
+}
+
+func nameHash(name string) uint64 {
+	h := fnv.New64()
+	h.Write([]byte(name))
+	return h.Sum64()
+}
+
+// withCustoms puts the custom blocks where the client has them in its own list: that is ordered by a hash of the names.
+func withCustoms(old []StateData, metas []int) ([]StateData, []int) {
+	own := byHash(Customs())
+	if len(own) == 0 {
+		return old, metas
+	}
+	var states []StateData
+	var numbers []int
+	add := func(t *Type) {
+		for n, id := range t.States {
+			states, numbers = append(states, id.Data()), append(numbers, n)
+		}
+	}
+	last := ""
+	for i, o := range old {
+		if o.Name != last {
+			last = o.Name
+			for h := nameHash(o.Name); len(own) > 0 && nameHash(own[0].Name) < h; own = own[1:] {
+				add(own[0])
+			}
+		}
+		states, numbers = append(states, o), append(numbers, metas[i])
+	}
+	for _, t := range own {
+		add(t)
+	}
+	return states, numbers
+}
+
+func byHash(list []*Type) []*Type {
+	slices.SortFunc(list, func(a, b *Type) int { return cmp.Compare(nameHash(a.Name), nameHash(b.Name)) })
+	return list
 }
 
 // Network returns the client's ID of a block, or that of info_update if the client doesn't know it.

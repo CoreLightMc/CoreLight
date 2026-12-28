@@ -10,7 +10,7 @@ import (
 // How high things lie on each block. It's rough: what is missing at the sides (stairs, fences, ...) isn't known.
 var heights = sync.OnceValue(func() []float32 {
 	r := blocks()
-	out := make([]float32, len(r.states))
+	out := make([]float32, r.own)
 	for i := range out {
 		out[i] = float32(height(ID(i)))
 	}
@@ -22,7 +22,10 @@ var heights = sync.OnceValue(func() []float32 {
 func (id ID) Height() float64 {
 	h := heights()
 	if int(id) >= len(h) {
-		return 1
+		if _, high, ok := id.customBox(); ok {
+			return high[1]
+		}
+		return 0
 	}
 	return float64(h[id])
 }

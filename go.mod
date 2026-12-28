@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/df-mc/goleveldb v1.1.9
 	github.com/google/uuid v1.6.0
-	github.com/klauspost/compress v1.19.0
+	github.com/klauspost/compress v1.19.2
 	github.com/sandertv/go-raknet v1.15.1
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -34,8 +34,13 @@ require (
 )
 
 require (
+	filippo.io/edwards25519 v1.2.0
 	github.com/df-mc/go-nethernet v1.0.28-0.20261213210855-140327f78d50
+	github.com/go-sql-driver/mysql v1.11.0
 	github.com/golang/snappy v0.0.4 // indirect
 	github.com/pion/ice/v5 v5.0.0-rc.9
 	github.com/pion/webrtc/v5 v5.0.0-rc.5
 )
+
+// The MySQL driver asks for a newer one, but only for a part of it that isn't used here.
+replace github.com/klauspost/compress => github.com/klauspost/compress v1.19.0

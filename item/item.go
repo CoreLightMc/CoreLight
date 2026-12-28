@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 
 	"pocketgo/block"
 	"pocketgo/gamedata"
@@ -25,7 +24,7 @@ type Stack struct {
 	NBT *nbt.Compound
 }
 
-var blockItems = sync.OnceValue(func() *blockMap { return loadBlockMap("") })
+var blockItems = again(func() *blockMap { return loadBlockMap("") })
 
 // blockMap links blocks to the items they drop as, for one version.
 type blockMap struct{ toItem, toBlock map[string]string }
@@ -38,6 +37,9 @@ func loadBlockMap(suffix string) *blockMap {
 		if old, ok := m.toBlock[i]; !ok || b == i || (old != i && b < old) {
 			m.toBlock[i] = b
 		}
+	}
+	for _, t := range block.Customs() {
+		m.toItem[t.Name], m.toBlock[t.Name] = t.Name, t.Name
 	}
 	return m
 }
