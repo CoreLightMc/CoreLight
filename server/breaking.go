@@ -4,11 +4,11 @@ import (
 	"math"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // breaking is a block that a player is hitting.

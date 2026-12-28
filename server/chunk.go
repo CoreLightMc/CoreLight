@@ -4,12 +4,12 @@ import (
 	"encoding/binary"
 	"sync"
 
-	"pocketgo/block"
-	"pocketgo/gamedata"
-	"pocketgo/nbt"
-	"pocketgo/network"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/gamedata"
+	"corelight/nbt"
+	"corelight/network"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 var knownBiomes = sync.OnceValue(func() map[uint32]bool {

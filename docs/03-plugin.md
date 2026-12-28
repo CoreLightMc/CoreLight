@@ -13,7 +13,7 @@
 ```go
 package greeter
 
-import "pocketgo/server"
+import "corelight/server"
 
 func init() {
 	server.Register(server.Plugin{Name: "Greeter", Version: "1.0.0", Enable: enable})
@@ -86,7 +86,7 @@ func enable(ctx *server.Context) error {
 
 ## چند پلاگین با هم
 
-پلاگین‌ها package معمولی Go هستند. تابع‌های با حرف بزرگ یک پلاگین را پلاگین دیگر با `import "pocketgo/plugins/local/money"` صدا می‌زند. اسم آن پلاگین را در `Depend` بنویسید. دو پلاگین نمی‌توانند هم‌زمان هم را import کنند.
+پلاگین‌ها package معمولی Go هستند. تابع‌های با حرف بزرگ یک پلاگین را پلاگین دیگر با `import "corelight/plugins/local/money"` صدا می‌زند. اسم آن پلاگین را در `Depend` بنویسید. دو پلاگین نمی‌توانند هم‌زمان هم را import کنند.
 
 ## اگر پلاگین خطا داد
 

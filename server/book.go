@@ -5,11 +5,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 const (

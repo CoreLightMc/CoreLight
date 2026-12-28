@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"pocketgo/protocol"
+	"corelight/protocol"
 
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"

@@ -4,10 +4,10 @@ import (
 	"math"
 	"slices"
 
-	"pocketgo/block"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // Entity is anything in a world that is neither a block nor a player: a DroppedItem, an Orb, a Projectile, a Mob, an NPC, a FloatingText
@@ -667,7 +667,7 @@ var loaders map[string]func(w *World, t *nbt.Compound, at Location) Entity
 func init() {
 	loaders = map[string]func(*World, *nbt.Compound, Location) Entity{"Item": loadItem, "minecraft:item": loadItem, "XPOrb": loadOrb, "minecraft:xp_orb": loadOrb,
 		"Arrow": loadArrow, "minecraft:arrow": loadArrow, "Trident": loadTrident, "minecraft:trident": loadTrident, "Human": loadNPC, "Painting": loadPainting, "minecraft:painting": loadPainting, "EnderCrystal": loadCrystal, "minecraft:ender_crystal": loadCrystal, "FallingSand": loadFalling, "minecraft:falling_block": loadFalling,
-		"PrimedTnt": loadTNT, "PrimedTNT": loadTNT, "minecraft:tnt": loadTNT, "PocketGo:Text": loadText, "PocketGo:Mob": loadMob}
+		"PrimedTnt": loadTNT, "PrimedTNT": loadTNT, "minecraft:tnt": loadTNT, "CoreLight:Text": loadText, "CoreLight:Mob": loadMob}
 	for name, kind := range classicMobs {
 		loaders[name], loaders["minecraft:"+kind] = loadMob, loadMob
 	}

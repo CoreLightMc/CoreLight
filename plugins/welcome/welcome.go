@@ -4,7 +4,7 @@ package welcome
 import (
 	"strings"
 
-	"pocketgo/server"
+	"corelight/server"
 )
 
 type config struct {
@@ -17,7 +17,7 @@ type config struct {
 const defaults = `# {name} is the player. An empty text turns a message off.
 join: "§8[§a+§8] §7{name}"
 quit: "§8[§c-§8] §7{name}"
-title: "§bPocketGo"
+title: "§bCoreLight"
 message: "§7Welcome, §f{name}§7!"
 `
 
@@ -52,7 +52,7 @@ func enable(ctx *server.Context) error {
 			by.SendMessage("Only players can see it")
 			return nil
 		}
-		p.SendForm(&server.Menu{Title: "§bPocketGo", Content: "Welcome, " + p.Name() + "!", Buttons: []server.Button{
+		p.SendForm(&server.Menu{Title: "§bCoreLight", Content: "Welcome, " + p.Name() + "!", Buttons: []server.Button{
 			{Text: "Who is online?", OnClick: func(p *server.Player) { p.Server().Execute(p, "list") }},
 			{Text: "Close"},
 		}})

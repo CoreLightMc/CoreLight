@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# ۱۹. توسعه‌ی خود PocketGo
+# ۱۹. توسعه‌ی خود CoreLight
 
 [فهرست راهنما](../GUIDE.md)
 

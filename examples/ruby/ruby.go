@@ -5,10 +5,10 @@ package ruby
 import (
 	"embed"
 
-	"pocketgo/block"
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/server"
+	"corelight/block"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/server"
 )
 
 //go:embed images/*.png

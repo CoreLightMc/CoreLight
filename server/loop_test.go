@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/world"
 )
 
 // wanderer is a player without a connection, with a name of their own.

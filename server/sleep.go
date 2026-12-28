@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 const (

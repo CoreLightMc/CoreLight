@@ -3,8 +3,8 @@ package server
 import (
 	"math"
 
-	"pocketgo/block"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/world"
 )
 
 // Light isn't stored anywhere. When something wants to know it, the way back to the nearest lamp and to the sky is searched.

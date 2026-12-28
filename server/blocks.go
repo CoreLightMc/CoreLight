@@ -3,11 +3,11 @@ package server
 import (
 	"slices"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 func side(p world.BlockPos, f block.Face) world.BlockPos {

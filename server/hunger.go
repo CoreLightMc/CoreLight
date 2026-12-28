@@ -5,11 +5,11 @@ import (
 	"math/rand/v2"
 	"slices"
 
-	"pocketgo/block"
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // ExhaustCause is why a player gets hungry.

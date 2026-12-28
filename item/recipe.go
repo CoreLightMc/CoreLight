@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"pocketgo/gamedata"
+	"corelight/gamedata"
 )
 
 // Where recipes are made.

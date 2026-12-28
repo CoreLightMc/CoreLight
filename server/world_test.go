@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 type checker struct {

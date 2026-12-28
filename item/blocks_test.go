@@ -3,7 +3,7 @@ package item
 import (
 	"testing"
 
-	"pocketgo/block"
+	"corelight/block"
 )
 
 func TestBreakTime(t *testing.T) {

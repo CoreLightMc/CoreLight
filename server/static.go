@@ -6,11 +6,11 @@ import (
 	"slices"
 	"sync"
 
-	"pocketgo/block"
-	"pocketgo/gamedata"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
+	"corelight/block"
+	"corelight/gamedata"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
 )
 
 // Packets that are the same for all players, made once.

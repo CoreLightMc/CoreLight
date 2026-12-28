@@ -3,7 +3,7 @@ package item
 import (
 	"strings"
 
-	"pocketgo/block"
+	"corelight/block"
 )
 
 // Numbers of the enchantments that matter in a fight.

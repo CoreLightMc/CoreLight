@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"pocketgo/protocol"
+	"corelight/protocol"
 
 	"github.com/google/uuid"
 )

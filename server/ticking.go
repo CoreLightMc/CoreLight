@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // Many blocks do something by themselves. Water flows some ticks after a change; that is scheduled. Plants grow and ice melts at random

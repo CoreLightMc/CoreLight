@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
 )
 
 // ---- what is made in the crafting grid without a recipe of its own, because it depends on the data of the items

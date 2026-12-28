@@ -3,10 +3,10 @@ package server
 import (
 	"math"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 const farthest = 7 // blocks that water flows from its source on flat land

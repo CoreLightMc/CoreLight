@@ -8,10 +8,10 @@ import (
 	_ "image/png" // skins are PNG files
 	"os"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
 
 	"github.com/google/uuid"
 )
@@ -324,7 +324,7 @@ func (w *World) newText(at Vec3, text string) *FloatingText {
 }
 
 // Keep saves the text with the world.
-func (t *FloatingText) Keep() { t.saveAs = "PocketGo:Text"; t.changed() }
+func (t *FloatingText) Keep() { t.saveAs = "CoreLight:Text"; t.changed() }
 
 func (t *FloatingText) Text() string { return t.name }
 
@@ -349,6 +349,6 @@ func (t *FloatingText) tick() { t.broadcast() }
 
 func loadText(w *World, t *nbt.Compound, at Location) Entity {
 	x := w.newText(at.Pos, t.GetString("CustomName"))
-	x.saveAs = "PocketGo:Text"
+	x.saveAs = "CoreLight:Text"
 	return x
 }

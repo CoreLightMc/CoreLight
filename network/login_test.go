@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"pocketgo/protocol"
+	"corelight/protocol"
 )
 
 type client struct {

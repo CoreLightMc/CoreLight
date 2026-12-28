@@ -3,7 +3,7 @@ package item
 import (
 	"testing"
 
-	"pocketgo/effect"
+	"corelight/effect"
 )
 
 func TestFood(t *testing.T) {

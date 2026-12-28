@@ -5,10 +5,10 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
 )
 
 const (

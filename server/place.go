@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 func nbtText(t nbt.Tag) string { s, _ := t.(nbt.String); return string(s) }

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"pocketgo/block"
-	"pocketgo/nbt"
+	"corelight/block"
+	"corelight/nbt"
 
 	"github.com/df-mc/goleveldb/leveldb"
 	"github.com/df-mc/goleveldb/leveldb/filter"

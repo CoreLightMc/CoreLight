@@ -3,8 +3,8 @@ package item
 import (
 	"testing"
 
-	"pocketgo/block"
-	"pocketgo/nbt"
+	"corelight/block"
+	"corelight/nbt"
 )
 
 func TestStack(t *testing.T) {

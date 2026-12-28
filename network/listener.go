@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"pocketgo/protocol"
+	"corelight/protocol"
 
 	"github.com/sandertv/go-raknet"
 )

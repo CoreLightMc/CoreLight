@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"pocketgo/nbt"
+	"corelight/nbt"
 )
 
 // StateData is a block state the way it's written in worlds and palettes: a name and its properties.

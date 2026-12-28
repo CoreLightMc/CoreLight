@@ -19,16 +19,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/network"
-	"pocketgo/protocol"
+	"corelight/block"
+	"corelight/item"
+	"corelight/network"
+	"corelight/protocol"
 )
 
 // Name and Version of the software.
 const (
-	Name    = "PocketGo"
-	Version = "0.4.0"
+	Name    = "CoreLight"
+	Version = "0.5.0"
 )
 
 // Server is a running server.

@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"pocketgo/block"
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // ticks lets time go by for a world and its players.

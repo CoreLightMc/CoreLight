@@ -5,12 +5,12 @@ import (
 	"slices"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // BellRingEvent is called before a bell rings.

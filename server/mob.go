@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
 )
 
 type mobDrop struct {
@@ -127,7 +127,7 @@ func (w *World) newMob(kind string, at Location) *Mob {
 	if !ok {
 		k = mobKind{0.6, 1.8, 20, 1, nil}
 	}
-	saveAs := "PocketGo:Mob"
+	saveAs := "CoreLight:Mob"
 	for name, n := range classicMobs {
 		if n == kind {
 			saveAs = name
@@ -439,7 +439,7 @@ func (m *Mob) save() *nbt.Compound {
 	if t == nil {
 		return nil
 	}
-	if m.saveAs == "PocketGo:Mob" {
+	if m.saveAs == "CoreLight:Mob" {
 		t.SetString("Mob", m.short())
 	}
 	return t.SetFloat("Health", m.health).SetFloat("MaxHealth", m.maxHealth).SetByte("IsBaby", number(m.baby)).SetInt("Profession", int64(m.job)).

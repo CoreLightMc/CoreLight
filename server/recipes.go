@@ -10,9 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"pocketgo/item"
-	"pocketgo/network"
-	"pocketgo/protocol"
+	"corelight/item"
+	"corelight/network"
+	"corelight/protocol"
 )
 
 // recipeBook is all that can be made on the server. It's never changed: a new recipe makes a new book.

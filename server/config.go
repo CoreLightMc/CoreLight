@@ -17,10 +17,10 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"pocketgo/nbt"
-	"pocketgo/network"
-	"pocketgo/protocol"
-	"pocketgo/redis"
+	"corelight/nbt"
+	"corelight/network"
+	"corelight/protocol"
+	"corelight/redis"
 )
 
 // Config holds the settings. The first part is in server.properties with PocketMine's names, the second in server.yml.
@@ -76,7 +76,7 @@ type Config struct {
 }
 
 const defaultProperties = `# Settings of the server. They have the same names as in PocketMine.
-motd=PocketGo
+motd=CoreLight
 server-ip=0.0.0.0
 server-port=19132
 max-players=100

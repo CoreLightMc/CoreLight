@@ -81,7 +81,7 @@ func pay(db *server.DB, from, to string, amount int64) error {
 
 <div dir="rtl">
 
-اتصال دیگر: `ctx.MySQL(server.MySQLConfig{Host: …})`. برای دیتابیس‌های دیگر (مثلاً SQLite) درایور `database/sql` آن را به پروژه اضافه کنید و `ctx.SQL("driver", "dsn")` بزنید؛ خود PocketGo فقط MySQL را همراه دارد.
+اتصال دیگر: `ctx.MySQL(server.MySQLConfig{Host: …})`. برای دیتابیس‌های دیگر (مثلاً SQLite) درایور `database/sql` آن را به پروژه اضافه کنید و `ctx.SQL("driver", "dsn")` بزنید؛ خود CoreLight فقط MySQL را همراه دارد.
 
 ## Redis
 

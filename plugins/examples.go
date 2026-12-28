@@ -2,4 +2,4 @@
 
 package plugins
 
-import _ "pocketgo/examples"
+import _ "corelight/examples"

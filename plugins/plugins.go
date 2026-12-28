@@ -3,5 +3,5 @@
 package plugins
 
 import (
-	_ "pocketgo/plugins/welcome"
+	_ "corelight/plugins/welcome"
 )

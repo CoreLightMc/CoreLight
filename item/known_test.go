@@ -3,7 +3,7 @@ package item
 import (
 	"testing"
 
-	"pocketgo/nbt"
+	"corelight/nbt"
 )
 
 func book(id int) Stack {

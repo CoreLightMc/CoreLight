@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"pocketgo/item"
-	"pocketgo/protocol"
+	"corelight/item"
+	"corelight/protocol"
 )
 
 // SlotChange is one slot that is about to change.

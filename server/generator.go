@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/world"
 )
 
 // generator makes the land of chunks that aren't saved yet. It's used by several goroutines at once.

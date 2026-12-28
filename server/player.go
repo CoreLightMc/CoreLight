@@ -9,12 +9,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"pocketgo/block"
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/network"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/network"
+	"corelight/protocol"
+	"corelight/world"
 
 	"github.com/google/uuid"
 )

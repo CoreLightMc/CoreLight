@@ -8,11 +8,11 @@ import (
 	"strings"
 	"sync"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 const (
@@ -60,7 +60,7 @@ func (m *Map) ID() int64 { return m.id }
 // Item is the map as an item.
 func (m *Map) Item() item.Stack {
 	s := item.Must("filled_map", 1).WithTag("map_uuid", nbt.Long(m.id)).WithTag("map_scale", nbt.Int(m.scale)).WithTag("map_is_init", nbt.Byte(1))
-	return s.WithTag("PocketGoWorld", nbt.String(m.w.Name()))
+	return s.WithTag("CoreLightWorld", nbt.String(m.w.Name()))
 }
 
 // Draw paints the map: f gives the colour of each of the 128x128 points, counted from the top left. Afterwards the land doesn't
@@ -207,7 +207,7 @@ func (p *Player) wantsMap(id int64) {
 	in := ""
 	for _, s := range []item.Stack{p.HeldItem(), p.offHand.Item(0)} {
 		if mapID(s) == id {
-			in = s.NBT.GetString("PocketGoWorld")
+			in = mapWorld(s)
 		}
 	}
 	p.findMap(id, in, func(m *Map) {
@@ -233,7 +233,7 @@ func (p *Player) tickMaps() {
 		v, ok := p.s.maps.Load(id)
 		if !ok {
 			if p.now%40 == 0 {
-				p.findMap(id, s.NBT.GetString("PocketGoWorld"), func(*Map) {})
+				p.findMap(id, mapWorld(s), func(*Map) {})
 			}
 			continue
 		}

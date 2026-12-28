@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"sync"
 
-	"pocketgo/gamedata"
-	"pocketgo/nbt"
+	"corelight/gamedata"
+	"corelight/nbt"
 )
 
 // jsonTag is a property value in the upgrade schemas: {"byte":1}, {"int":2} or {"string":"x"}.

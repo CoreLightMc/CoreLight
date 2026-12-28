@@ -4,8 +4,8 @@ package hello
 import (
 	"fmt"
 
-	"pocketgo/block"
-	"pocketgo/server"
+	"corelight/block"
+	"corelight/server"
 )
 
 type config struct {

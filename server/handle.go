@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"pocketgo/item"
-	"pocketgo/protocol"
+	"corelight/item"
+	"corelight/protocol"
 )
 
 // handle deals with a packet from the player.

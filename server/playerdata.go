@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/network"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/network"
 )
 
 // playerData is a player's file in the folder players. It has PocketMine's format, so its files can be used as well, and
@@ -48,7 +48,9 @@ func loadPlayerData(dir, name string) (*playerData, error) {
 	if err != nil {
 		return nil, err
 	}
-	d.tag, _, err = nbt.ReadCompound(b, nbt.BigEndian)
+	if d.tag, _, err = nbt.ReadCompound(b, nbt.BigEndian); err == nil {
+		renameOld(d.tag)
+	}
 	return d, err
 }
 
@@ -93,7 +95,7 @@ func (d *playerData) location(w *World) Location {
 }
 
 // lostItems keeps items that couldn't be read or had no room, so that a later version of the software can bring them back.
-const lostItems = "PocketGoUnknownItems"
+const lostItems = "CoreLightUnknownItems"
 
 // loadItems fills the player's inventories. In the list "Inventory" the slots count from 9, and armour from 100.
 func (d *playerData) loadItems(p *Player) {
@@ -221,7 +223,7 @@ func (d *playerData) loadLife(p *Player) {
 	}
 	p.health = number(health, p.maxHealth, 0, p.maxHealth)
 	if w := p.s.World(t.GetString("SpawnLevel")); w != nil && t.Has("SpawnX") {
-		p.respawnAt = &Location{World: w, rest: t.GetByte("PocketGoSpawnBed") != 0, Pos: Vec3{X: number("SpawnX", 0, -3e7, 3e7) + 0.5, Y: number("SpawnY", 0, -3e7, 3e7), Z: number("SpawnZ", 0, -3e7, 3e7) + 0.5}}
+		p.respawnAt = &Location{World: w, rest: t.GetByte("CoreLightSpawnBed") != 0, Pos: Vec3{X: number("SpawnX", 0, -3e7, 3e7) + 0.5, Y: number("SpawnY", 0, -3e7, 3e7), Z: number("SpawnZ", 0, -3e7, 3e7) + 0.5}}
 	}
 	if p.health <= 0 { // left the game on the death screen
 		clear(p.effects)
@@ -234,7 +236,7 @@ func (d *playerData) loadLife(p *Player) {
 
 func (d *playerData) setLife(p *Player) {
 	t := d.tag
-	t.Remove("HealF", "SpawnLevel", "SpawnX", "SpawnY", "SpawnZ", "PocketGoSpawnBed", "ActiveEffects")
+	t.Remove("HealF", "SpawnLevel", "SpawnX", "SpawnY", "SpawnZ", "CoreLightSpawnBed", "ActiveEffects")
 	t.SetFloat("Health", p.health).SetFloat("AbsorptionAmount", p.absorption)
 	t.SetShort("Air", int64(p.air)).SetShort("Fire", int64(min(p.fire, 32767)))
 	t.SetInt("foodLevel", int64(p.food)).SetInt("foodTickTimer", int64(p.foodTicks))
@@ -244,7 +246,7 @@ func (d *playerData) setLife(p *Player) {
 		b := l.Block()
 		t.SetString("SpawnLevel", l.World.Name()).SetInt("SpawnX", int64(b.X)).SetInt("SpawnY", int64(b.Y)).SetInt("SpawnZ", int64(b.Z))
 		if l.rest {
-			t.SetByte("PocketGoSpawnBed", 1)
+			t.SetByte("CoreLightSpawnBed", 1)
 		}
 	}
 	if len(p.effects) > 0 {

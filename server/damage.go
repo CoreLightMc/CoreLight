@@ -5,11 +5,11 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // Cause is why a player loses health.

@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"pocketgo/block"
-	"pocketgo/network"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/network"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // The tests also find out whether something is used in the wrong loop.

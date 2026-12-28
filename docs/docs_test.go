@@ -23,8 +23,8 @@ type world_ = server.World
 
 var (
 	snippet = regexp.MustCompile("(?s)```go\r?\n(.*?)```")
-	uses    = map[string]string{"server": "pocketgo/server", "item": "pocketgo/item", "block": "pocketgo/block", "effect": "pocketgo/effect", "world": "pocketgo/world",
-		"redis": "pocketgo/redis", "nbt": "pocketgo/nbt", "protocol": "pocketgo/protocol", "fmt": "fmt", "errors": "errors", "strings": "strings", "strconv": "strconv", "sync": "sync",
+	uses    = map[string]string{"server": "corelight/server", "item": "corelight/item", "block": "corelight/block", "effect": "corelight/effect", "world": "corelight/world",
+		"redis": "corelight/redis", "nbt": "corelight/nbt", "protocol": "corelight/protocol", "fmt": "fmt", "errors": "errors", "strings": "strings", "strconv": "strconv", "sync": "sync",
 		"time": "time", "sql": "database/sql", "embed": "embed", "http": "net/http", "io": "io", "filepath": "path/filepath", "testing": "testing", "color": "image/color", "rand": "math/rand/v2"}
 	topLevel = regexp.MustCompile(`(?m)^(func|type|const|//go:embed|import) `)
 )
@@ -118,8 +118,8 @@ func whole(name, code string) string {
 			head += fmt.Sprintf("%q\n", path)
 		}
 	}
-	if !strings.Contains(head, `"pocketgo/server"`) && strings.Contains(code, "server.") {
-		head += "\"pocketgo/server\"\n"
+	if !strings.Contains(head, `"corelight/server"`) && strings.Contains(code, "server.") {
+		head += "\"corelight/server\"\n"
 	}
 	return head + ")\n" + code
 }

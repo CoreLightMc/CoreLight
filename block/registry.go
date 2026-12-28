@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"pocketgo/gamedata"
-	"pocketgo/nbt"
+	"corelight/gamedata"
+	"corelight/nbt"
 )
 
 // ID is a block state of the server.
