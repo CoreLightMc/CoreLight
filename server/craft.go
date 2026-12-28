@@ -133,7 +133,8 @@ type making struct {
 	times   int
 	output  []item.Stack
 	given   []bool       // which of the output the player has placed already
-	first   bool         // the client may take the first of several things without asking for it
+	first   bool         // the client may take the first of several things without asking for it, and leave some of them
+	current int64        // the number of the thing in the player's hand
 	used    []item.Stack // what the request took for it
 	right   func(used []item.Stack) error
 	paid    func() // takes levels, makes a sound, ... when it's done
@@ -154,15 +155,31 @@ func (t *transaction) make(m *making) error {
 // pick puts one of the things that are made into the player's hand.
 func (t *transaction) pick(i int64) error {
 	m := t.making
-	if m == nil || i < 0 || i >= int64(len(m.output)) || m.given[i] {
-		return fmt.Errorf("nothing number %d was made", i)
+	if m != nil && t.created != nil && i == m.current {
+		return nil // it was picked already
 	}
+	if m == nil || i < 0 || i >= int64(len(m.output)) || m.given[i] {
+		what := "nothing"
+		if m != nil {
+			what = fmt.Sprint(m.output)
+		}
+		return fmt.Errorf("asked for number %d, but made %s", i, what)
+	}
+	t.putBack()
 	if t.created != nil && t.left > 0 {
 		return errors.New("the last thing wasn't put away")
 	}
-	m.given[i] = true
+	m.given[i], m.current = true, i
 	t.created, t.left = &m.output[i], m.output[i].Count
 	return nil
+}
+
+// putBack lays the thing in the hand down again if nothing was taken of it, so that another one can come first.
+func (t *transaction) putBack() {
+	if m := t.making; m.first && len(m.output) > 1 && t.created == &m.output[m.current] && t.left == t.created.Count {
+		m.given[m.current] = false
+		t.created, t.left = nil, 0
+	}
 }
 
 // finish checks at the end of a request that everything was used up and put away.
@@ -170,6 +187,9 @@ func (t *transaction) finish() error {
 	m := t.making
 	if m == nil {
 		return nil
+	}
+	if slices.Contains(m.given[:m.current], true) || slices.Contains(m.given[m.current+1:], true) {
+		t.putBack() // the player gets it below
 	}
 	if t.left > 0 {
 		return fmt.Errorf("%d of %s weren't put anywhere", t.left, t.created.Name)
