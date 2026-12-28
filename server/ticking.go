@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"pocketgo/block"
+	"pocketgo/protocol"
 	"pocketgo/world"
 )
 
@@ -76,6 +77,13 @@ func (w *World) step(p world.BlockPos, id block.ID) {
 		w.coral(p, id)
 	case id.Name() == "minecraft:fire":
 		w.fire(p, id)
+	case id.Name() == "minecraft:composter":
+		if id.Int("composter_fill_level") == 7 {
+			w.change(p, id.WithInt("composter_fill_level", 8))
+			w.Sound(p, protocol.LevelSoundEvent_BLOCK_COMPOSTER_READY)
+		}
+	case id.Name() == "minecraft:beacon":
+		w.beacon(p, id)
 	case id.Plate():
 		w.plate(p, id)
 	case id.Name() == "minecraft:campfire" || id.Name() == "minecraft:soul_campfire":

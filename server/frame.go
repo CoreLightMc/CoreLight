@@ -27,7 +27,7 @@ func publicTile(t *nbt.Compound, proto int64) *nbt.Compound {
 					t.Remove(k)
 				}
 			}
-		case k == "Item" || k == "RecordItem" || len(k) == 5 && strings.HasPrefix(k, "Item"):
+		case k == "Item" || k == "RecordItem" || k == "book" || len(k) == 5 && strings.HasPrefix(k, "Item"):
 			tag := t.GetCompoundTag(k)
 			if tag == nil {
 				continue
@@ -384,56 +384,6 @@ func (w *World) cook(p world.BlockPos, id block.ID) {
 	if busy {
 		w.Schedule(p, 10)
 	}
-}
-
-// ---- cauldrons
-
-func (w *World) fillCauldron(p world.BlockPos, id block.ID, liquid string, level int) {
-	w.change(p, id.WithText("cauldron_liquid", liquid).WithInt("fill_level", max(0, min(6, level))))
-	w.refresh(p)
-}
-
-func (p *Player) useCauldron(pos world.BlockPos, id block.ID) bool {
-	w, held := p.loc.World, p.HeldItem()
-	level, liquid := id.Int("fill_level"), id.Text("cauldron_liquid")
-	fill := func(what string, event int64) bool {
-		if p.swap(held, item.Must("bucket", 1)) {
-			w.fillCauldron(pos, id, what, 6)
-			w.levelEvent(pos, event, 0)
-		}
-		return true
-	}
-	switch held.Name {
-	case "minecraft:water_bucket":
-		return fill("water", protocol.LevelEvent_CAULDRON_FILL_WATER)
-	case "minecraft:lava_bucket":
-		return fill("lava", protocol.LevelEvent_SOUND_CAULDRON_FILL_LAVA)
-	case "minecraft:powder_snow_bucket":
-		return fill("powder_snow", protocol.LevelEvent_CAULDRON_FILL_WATER)
-	case "minecraft:bucket":
-		if level == 6 && p.swap(held, item.Must(liquid+"_bucket", 1)) {
-			w.fillCauldron(pos, id, "water", 0)
-			event := int64(protocol.LevelEvent_CAULDRON_TAKE_WATER)
-			if liquid == "lava" {
-				event = protocol.LevelEvent_SOUND_CAULDRON_TAKE_LAVA
-			}
-			w.levelEvent(pos, event, 0)
-		}
-		return true
-	case "minecraft:glass_bottle":
-		if liquid == "water" && level >= 2 && p.swap(held, item.Must("potion", 1)) {
-			w.fillCauldron(pos, id, liquid, level-2)
-			w.levelEvent(pos, protocol.LevelEvent_CAULDRON_TAKE_WATER, 0)
-		}
-		return true
-	case "minecraft:potion":
-		if held.Meta == 0 && (level == 0 || liquid == "water" && level < 6) && p.swap(held, item.Must("glass_bottle", 1)) {
-			w.fillCauldron(pos, id, "water", level+2)
-			w.levelEvent(pos, protocol.LevelEvent_CAULDRON_FILL_WATER, 0)
-		}
-		return true
-	}
-	return false
 }
 
 // ---- daylight sensors

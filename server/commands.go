@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/netip"
 	"runtime"
 	"slices"
 	"strconv"
@@ -21,9 +22,20 @@ func (s *Server) registerCommands() {
 		s.AddPermission("pocketmine.command."+n, ForEveryone)
 	}
 	target := Param{Name: "player", Type: Target}
+	modes := []string{"survival", "creative", "adventure", "spectator"}
 	add := func(name, params, description string, forms [][]Param, run func(CommandSender, []string) error, aliases ...string) {
 		s.addCommand(Command{Name: name, Aliases: aliases, Description: description, Usage: strings.TrimSpace("/" + name + " " + params),
-			Permission: "pocketmine.command." + name, Params: forms, Run: run})
+			Permission: "pocketmine.command." + name, Params: forms, Run: func(by CommandSender, args []string) error {
+				// @s is who sends the command
+				if p, ok := by.(*Player); ok && slices.ContainsFunc(forms, func(f []Param) bool { return slices.ContainsFunc(f, func(p Param) bool { return p.Type == Target }) }) {
+					for i := range args {
+						if args[i] == "@s" {
+							args[i] = p.Name()
+						}
+					}
+				}
+				return run(by, args)
+			}})
 	}
 	online := func(args []string) (*Player, error) {
 		if len(args) == 0 {
@@ -177,6 +189,49 @@ func (s *Server) registerCommands() {
 		by.SendMessage(fmt.Sprintf("Banned players (%d): %s", len(names), strings.Join(names, ", ")))
 		return nil
 	})
+	add("ban-ip", "<player|address> [reason]", "Bans an internet address", [][]Param{{{Name: "address", Type: Word}, {Name: "reason", Type: Text, Optional: true}}}, func(by CommandSender, args []string) error {
+		if len(args) == 0 {
+			return ErrUsage
+		}
+		ip, r := args[0], strings.Join(args[1:], " ")
+		if p := s.Player(ip); p != nil {
+			ip = p.conn.Login.IP
+		}
+		if a, err := netip.ParseAddr(ip); err != nil {
+			return errors.New("that is neither a player who is online nor an address")
+		} else {
+			ip = a.String()
+		}
+		err := s.lists.change(func() {
+			s.lists.ips = slices.DeleteFunc(slices.Clone(s.lists.ips), func(b Ban) bool { return b.Name == ip })
+			s.lists.ips = append(s.lists.ips, Ban{Name: ip, Reason: r, By: by.Name(), Date: time.Now()})
+		})
+		n := 0
+		for _, p := range s.Players() {
+			if p.conn.Login.IP == ip {
+				p.Disconnect("You are banned" + reasonText(r))
+				n++
+			}
+		}
+		by.SendMessage(fmt.Sprintf("%s is banned, %d players had to leave", ip, n))
+		return err
+	})
+	add("pardon-ip", "<address>", "Lifts the ban of an address", [][]Param{{{Name: "address", Type: Word}}}, func(by CommandSender, args []string) error {
+		if len(args) != 1 {
+			return ErrUsage
+		}
+		found := false
+		err := s.lists.change(func() {
+			n := len(s.lists.ips)
+			s.lists.ips = slices.DeleteFunc(slices.Clone(s.lists.ips), func(b Ban) bool { return b.Name == args[0] })
+			found = len(s.lists.ips) < n
+		})
+		if !found {
+			return errors.New("that address isn't banned")
+		}
+		by.SendMessage(args[0] + " isn't banned any more")
+		return err
+	}, "unban-ip")
 	add("whitelist", "<on|off|add|remove|list> [player]", "Controls who may join",
 		[][]Param{{{Name: "action", Options: []string{"on", "off", "list"}}}, {{Name: "change", Options: []string{"add", "remove"}}, target}},
 		func(by CommandSender, args []string) error {
@@ -209,6 +264,29 @@ func (s *Server) registerCommands() {
 		by.SendMessage("Saving everything")
 		return nil
 	})
+	for _, on := range []bool{true, false} {
+		name, text := "save-on", "The server saves by itself again"
+		if !on {
+			name, text = "save-off", "The server doesn't save by itself any more, only when it stops or with /save-all"
+		}
+		add(name, "", "Turns saving at intervals on or off", [][]Param{{}}, func(by CommandSender, _ []string) error {
+			s.noSaving.Store(!on)
+			by.SendMessage(text)
+			return nil
+		})
+	}
+	add("defaultgamemode", "<mode>", "Changes how new players play", [][]Param{{{Name: "mode", Options: modes}}}, func(by CommandSender, args []string) error {
+		if len(args) != 1 {
+			return ErrUsage
+		}
+		m, ok := ParseGameMode(args[0])
+		if !ok {
+			return ErrUsage
+		}
+		s.SetDefaultGameMode(m)
+		by.SendMessage("New players play in " + m.String() + " mode until the server restarts (see server.properties)")
+		return nil
+	})
 	add("status", "", "Shows how the server does", [][]Param{{}}, func(by CommandSender, _ []string) error {
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)
@@ -221,7 +299,6 @@ func (s *Server) registerCommands() {
 		by.SendMessage(strings.Join(lines, "\n"))
 		return nil
 	}, "tps")
-	modes := []string{"survival", "creative", "adventure", "spectator"}
 	add("gamemode", "<mode> [player]", "Changes the game mode", [][]Param{{{Name: "mode", Options: modes}, {Name: "player", Type: Target, Optional: true}}},
 		func(by CommandSender, args []string) error {
 			if len(args) == 0 {
@@ -435,6 +512,68 @@ func (s *Server) registerCommands() {
 			}
 			return nil
 		}, "mw")
+	add("spawnpoint", "[player] [x y z]", "Sets where a player comes back after death", [][]Param{{{Name: "player", Type: Target, Optional: true}, {Name: "position", Type: Position, Optional: true}}},
+		func(by CommandSender, args []string) error {
+			p, err := self(by, args[:min(len(args), 1)])
+			if err != nil {
+				return err
+			}
+			return s.With(by, p, func() error {
+				to := p.loc
+				if len(args) > 1 {
+					if to.Pos, err = parsePosition(args[1:], to.Pos); err != nil {
+						return err
+					}
+				}
+				b := blockAt(to.Pos)
+				p.SetSpawn(&Location{World: to.World, Pos: Vec3{X: float64(b.X) + 0.5, Y: float64(b.Y), Z: float64(b.Z) + 0.5}, Yaw: to.Yaw})
+				by.SendMessage(fmt.Sprintf("%s comes back at %d %d %d in %s", p.Name(), b.X, b.Y, b.Z, to.World.Name()))
+				return nil
+			})
+		})
+	add("seed", "", "Shows the seed of the world", [][]Param{{}}, func(by CommandSender, _ []string) error {
+		worlds := s.Worlds()
+		if p, ok := by.(*Player); ok {
+			worlds = []*World{p.loc.World}
+		}
+		for _, w := range worlds {
+			by.SendMessage(fmt.Sprintf("Seed of %s: %d", w.Name(), w.storage.Level.Seed()))
+		}
+		return nil
+	})
+	add("particle", "<name> [x y z] [count]", "Shows a particle, such as minecraft:heart_particle", [][]Param{{{Name: "name", Type: Word}, {Name: "position", Type: Position, Optional: true}, {Name: "count", Type: Integer, Optional: true}}},
+		func(by CommandSender, args []string) error {
+			p, ok := by.(*Player)
+			if !ok {
+				return errors.New("only players can use it")
+			}
+			if len(args) == 0 {
+				return ErrUsage
+			}
+			at, n, name := Vec3{X: p.loc.Pos.X, Y: p.loc.Pos.Y + 2.2, Z: p.loc.Pos.Z}, 1, args[0]
+			if len(args) >= 4 {
+				var err error
+				if at, err = parsePosition(args[1:4], p.loc.Pos); err != nil {
+					return err
+				}
+			}
+			if len(args) == 5 || len(args) == 2 {
+				var err error
+				if n, err = strconv.Atoi(args[len(args)-1]); err != nil || n < 1 || n > 500 {
+					return errors.New("the count must be from 1 to 500")
+				}
+			} else if len(args) != 1 && len(args) != 4 {
+				return ErrUsage
+			}
+			if !strings.Contains(name, ":") {
+				name = "minecraft:" + name
+			}
+			for range n {
+				p.loc.World.Particle(at, name)
+			}
+			by.SendMessage(fmt.Sprintf("Particle %s, %d times", Clean(name), n))
+			return nil
+		})
 	add("setworldspawn", "[x y z]", "Sets where players appear", [][]Param{{{Name: "position", Type: Position, Optional: true}}}, func(by CommandSender, args []string) error {
 		p, ok := by.(*Player)
 		if !ok {

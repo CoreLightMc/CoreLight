@@ -209,6 +209,7 @@ func (p *Player) hurt(e *PlayerDamageEvent) bool {
 			p.s.send(append(p.Viewers(), p), protocol.ActorEventPacket_Create(p.id, protocol.ActorEvent_HURT_ANIMATION, 0, nil))
 		}
 	}
+	p.WakeUp()
 	p.SetHealth(p.health - final)
 	if p.dead {
 		return true
@@ -421,8 +422,17 @@ func (p *Player) touchEntity(e Entity, attack bool) {
 	if n != nil && n.OnClick != nil {
 		n.OnClick(p)
 	}
-	if m, ok := e.(*Mob); ok && attack {
-		p.AttackMob(m)
+	switch e := e.(type) {
+	case *Mob:
+		if attack {
+			p.AttackMob(e)
+		} else {
+			p.nameEntity(e)
+		}
+	case strikable:
+		if attack && p.mode != Adventure {
+			e.struck(p)
+		}
 	}
 }
 
@@ -898,7 +908,7 @@ func (p *Player) live() {
 			p.Damage(10, ByVoid)
 		}
 	}
-	steps := []func(){p.touchBlocks, p.burn, p.tickEffects, p.suffocate, p.breathe, p.tickHunger, p.tickUsing}
+	steps := []func(){p.touchBlocks, p.burn, p.tickEffects, p.wearing, p.suffocate, p.breathe, p.tickHunger, p.tickUsing, p.tickMaps}
 	for _, f := range steps {
 		if p.dead || p.closed.Load() {
 			return

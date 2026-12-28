@@ -18,6 +18,7 @@ import (
 // recipeBook is all that can be made on the server. It's never changed: a new recipe makes a new book.
 type recipeBook struct {
 	list    []*item.Recipe
+	plain   bool                      // without the special ones
 	at      map[string][]*item.Recipe // by station
 	packets sync.Map                  // protocol -> func() *recipeList
 }
@@ -26,7 +27,7 @@ type recipeBook struct {
 type recipeList struct {
 	packet protocol.Packet
 	shared *network.Shared
-	byID   map[int64]*item.Recipe
+	byID   map[int64]*item.Recipe // nil for a special one, see special.go
 }
 
 func newBook(list []*item.Recipe) *recipeBook {
@@ -65,19 +66,26 @@ func (s *Server) AddRecipe(list ...*item.Recipe) error {
 			return err
 		}
 	}
-	s.changeRecipes(func(all []*item.Recipe) []*item.Recipe { return append(all, list...) })
+	s.changeRecipes(false, func(all []*item.Recipe) []*item.Recipe { return append(all, list...) })
 	return nil
 }
 
 // RemoveRecipes takes away the recipes for which f is true, also those of the game itself.
 func (s *Server) RemoveRecipes(f func(*item.Recipe) bool) {
-	s.changeRecipes(func(all []*item.Recipe) []*item.Recipe { return slices.DeleteFunc(all, f) })
+	s.changeRecipes(false, func(all []*item.Recipe) []*item.Recipe { return slices.DeleteFunc(all, f) })
 }
 
-func (s *Server) changeRecipes(f func([]*item.Recipe) []*item.Recipe) {
+// RemoveSpecialRecipes takes away what isn't in the list of recipes: repairing in the crafting grid, copying books, banners and maps,
+// fireworks with several colours and pots with pictures.
+func (s *Server) RemoveSpecialRecipes() {
+	s.changeRecipes(true, func(all []*item.Recipe) []*item.Recipe { return all })
+}
+
+func (s *Server) changeRecipes(plain bool, f func([]*item.Recipe) []*item.Recipe) {
 	s.bookChange.Lock()
 	defer s.bookChange.Unlock()
 	b := newBook(f(slices.Clone(s.recipeBook().list)))
+	b.plain = s.recipeBook().plain || plain
 	players := s.Players()
 	for _, p := range players {
 		b.forProtocol(p.Protocol()) // here, so that their worlds don't wait for it
@@ -239,11 +247,20 @@ func (b *recipeBook) build(proto int64) *recipeList {
 				pk.SmithingTrimRecipes = append(pk.SmithingTrimRecipes, protocol.NewSmithingTrimRecipe(name(), in[0], in[1], in[2], r.Station, id))
 			case r.Station == item.SmithingTable:
 				pk.SmithingTransformRecipes = append(pk.SmithingTransformRecipes, protocol.NewSmithingTransformRecipe(name(), in[0], in[1], in[2], output[0], r.Station, id))
+			case r.KeepsData:
+				pk.UserDataShapelessRecipes = append(pk.UserDataShapelessRecipes, protocol.NewShapelessRecipe(name(), in, output, uuid.Nil, r.Station, priority, always, id))
 			case r.Width == 0:
 				pk.ShapelessRecipes = append(pk.ShapelessRecipes, protocol.NewShapelessRecipe(name(), in, output, uuid.Nil, r.Station, priority, always, id))
 			default:
 				pk.ShapedRecipes = append(pk.ShapedRecipes, protocol.NewShapedRecipe(name(), slices.Collect(slices.Chunk(in, r.Width)), output, uuid.Nil, r.Station, priority, true, always, id))
 			}
+		}
+	}
+	if !b.plain {
+		for _, s := range item.SpecialRecipes() {
+			id++
+			l.byID[id] = nil
+			pk.MultiRecipes = append(pk.MultiRecipes, protocol.NewMultiRecipe(uuid.MustParse(s), id))
 		}
 	}
 	for _, r := range item.BrewingRecipes() {

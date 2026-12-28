@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
@@ -29,6 +30,7 @@ type items struct {
 	requests map[int32]bool // what the answer to each request must be
 	answers  int
 	next     int32
+	orbs     []uint64
 	dropped  map[uint64]protocol.ItemStack
 	where    map[uint64]mgl32.Vec3
 	taken    int
@@ -118,7 +120,14 @@ func (b *bot) handleItems(pk packet.Packet) {
 	case *packet.AddItemActor:
 		it.dropped[pk.EntityRuntimeID], it.where[pk.EntityRuntimeID] = pk.Item.Stack, pk.Position
 		b.report("%d x %s on the ground at %v", pk.Item.Stack.Count, b.itemOf(pk.Item.Stack), pk.Position)
+	case *packet.AddActor:
+		if pk.EntityType == "minecraft:xp_orb" {
+			it.orbs = append(it.orbs, pk.EntityRuntimeID)
+		}
 	case *packet.TakeItemActor:
+		if slices.Contains(it.orbs, pk.ItemEntityRuntimeID) {
+			return
+		}
 		if _, ok := it.dropped[pk.ItemEntityRuntimeID]; !ok {
 			b.fail("an unseen item was taken")
 		}

@@ -26,6 +26,6 @@
 | ۱۸ | [18-from-php](docs/18-from-php.md) | معادل چیزهای PocketMine |
 | ۱۹ | [19-develop](docs/19-develop.md) | توسعه‌ی خود PocketGo و تست‌ها |
 
-پلاگین‌های نمونه در [examples](examples) هستند. معرفی پروژه در [README.md](README.md) است و آنچه هست و نیست در [ROADMAP.md](ROADMAP.md).
+پلاگین‌های نمونه در [examples](examples) هستند. معرفی پروژه در [README.md](README.md) است و آنچه هست و نیست در [ROADMAP.md](ROADMAP.md). برای امتحان کردن سرور با بازی واقعی [TEST.md](TEST.md) را قدم‌به‌قدم بروید.
 
 </div>

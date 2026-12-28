@@ -122,7 +122,8 @@ func (v *inventoryView) locateUI(container, slot int64) (*trackedInventory, int,
 		protocol.ContainerUIIds_CARTOGRAPHY_INPUT, protocol.ContainerUIIds_CARTOGRAPHY_ADDITIONAL, protocol.ContainerUIIds_ENCHANTING_INPUT,
 		protocol.ContainerUIIds_ENCHANTING_MATERIAL, protocol.ContainerUIIds_GRINDSTONE_INPUT, protocol.ContainerUIIds_GRINDSTONE_ADDITIONAL,
 		protocol.ContainerUIIds_LOOM_INPUT, protocol.ContainerUIIds_LOOM_DYE, protocol.ContainerUIIds_LOOM_MATERIAL, protocol.ContainerUIIds_SMITHING_TABLE_INPUT,
-		protocol.ContainerUIIds_SMITHING_TABLE_MATERIAL, protocol.ContainerUIIds_SMITHING_TABLE_TEMPLATE, protocol.ContainerUIIds_STONECUTTER_INPUT:
+		protocol.ContainerUIIds_SMITHING_TABLE_MATERIAL, protocol.ContainerUIIds_SMITHING_TABLE_TEMPLATE, protocol.ContainerUIIds_STONECUTTER_INPUT,
+		protocol.ContainerUIIds_BEACON_PAYMENT:
 		return v.locate(protocol.ContainerIds_UI, slot)
 	case protocol.ContainerUIIds_LEVEL_ENTITY, protocol.ContainerUIIds_BARREL, protocol.ContainerUIIds_SHULKER_BOX, protocol.ContainerUIIds_FURNACE_INGREDIENT,
 		protocol.ContainerUIIds_FURNACE_FUEL, protocol.ContainerUIIds_FURNACE_RESULT, protocol.ContainerUIIds_BLAST_FURNACE_INGREDIENT,

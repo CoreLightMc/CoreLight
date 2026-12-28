@@ -29,7 +29,10 @@ type transaction struct {
 	making  *making
 	extra   []item.Stack // things that were made along with others
 	touched []touchedSlot
+	paying  bool     // for the effects of a beacon
+	paid    []func() // done at the end
 	names   []string // that the player wrote
+	request *protocol.ItemStackRequest
 }
 
 type touchedSlot struct{ container, slot int64 }
@@ -122,11 +125,15 @@ func (t *transaction) run(request int64) error {
 	for _, c := range t.changes {
 		c.Inventory.SetItem(c.Slot, c.After)
 	}
+	p.smelted(t.changes)
 	for _, s := range t.dropped {
 		p.throw(s)
 	}
 	if m != nil && m.paid != nil {
 		m.paid()
+	}
+	for _, f := range t.paid {
+		f()
 	}
 	p.Give(t.extra...)
 	v.settle()
@@ -156,7 +163,7 @@ func (p *Player) stackRequests(list []*protocol.ItemStackRequest) {
 
 // stackRequest carries out a request. The answer is made by the returned function, as more may happen before it's sent.
 func (p *Player) stackRequest(r *protocol.ItemStackRequest) func() *protocol.ItemStackResponse {
-	t := &transaction{p: p, names: r.FilterStrings}
+	t := &transaction{p: p, names: r.FilterStrings, request: r}
 	err := errors.New("too many actions")
 	if len(r.Actions) <= maxActions {
 		for _, a := range r.Actions {
@@ -304,6 +311,9 @@ func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) erro
 		}
 		t.dropped = append(t.dropped, s)
 	case *protocol.DestroyStackRequestAction:
+		if t.paying {
+			return nil // the ingot is taken already
+		}
 		s, err := t.take(request, a.Source, a.Count)
 		if err != nil {
 			return err
@@ -331,10 +341,15 @@ func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) erro
 	case *protocol.CraftRecipeAutoStackRequestAction:
 		return t.craft(a.RecipeId, a.Repetitions)
 	case *protocol.CraftRecipeOptionalStackRequestAction:
+		if t.p.station() == item.Cartography {
+			return t.chart()
+		}
 		if i := a.FilterStringIndex; i >= 0 && i < int64(len(t.names)) {
 			return t.anvil(&t.names[i])
 		}
 		return t.anvil(nil)
+	case *protocol.BeaconPaymentStackRequestAction:
+		return t.payBeacon(a.PrimaryEffectId, a.SecondaryEffectId)
 	case *protocol.GrindstoneStackRequestAction:
 		return t.grind()
 	case *protocol.LoomStackRequestAction:

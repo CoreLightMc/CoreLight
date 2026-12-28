@@ -281,9 +281,7 @@ func (p *Player) arrive(to Location) {
 	}
 	w.players = append(w.players, p)
 	p.stay()
-	if to.spawn {
-		to = w.SafeSpawn()
-	}
+	to = p.landing(to)
 	p.loc, p.headYaw, p.moved, p.fallen = to, to.Yaw, false, 0
 	switch {
 	case p.s.stopping.Load():

@@ -340,6 +340,10 @@ func (w *World) contents(p world.BlockPos, id block.ID) (out []item.Stack) {
 				b.SetItem(i, item.Stack{})
 			}
 		}
+		if f, ok := b.machine.(*furnace); ok {
+			w.DropXP(middle(p), f.xp)
+			f.xp = 0
+		}
 		return out
 	}
 	t := w.Tile(p)
@@ -398,6 +402,10 @@ func keepTile(s item.Stack, t *nbt.Compound) item.Stack {
 		}
 		if k := t.GetInt("Type"); k != 0 {
 			s = s.WithTag("Type", nbt.Int(k))
+		}
+	case n == "decorated_pot":
+		if l := t.GetListTag("sherds"); l != nil && l.Len() == 4 {
+			s = s.WithTag("sherds", l.Clone())
 		}
 	case isShulker(n):
 		if l := t.GetListTag("Items"); l != nil && l.Len() > 0 {

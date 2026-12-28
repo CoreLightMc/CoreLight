@@ -78,6 +78,8 @@ func (p *Player) blockAction(action int64, at *protocol.BlockPosition, face int6
 		}
 		p.stopBreaking()
 		p.breakBlock(pos)
+	case protocol.PlayerAction_STOP_SLEEPING:
+		p.WakeUp()
 	case protocol.PlayerAction_ABORT_BREAK, protocol.PlayerAction_STOP_BREAK:
 		p.stopBreaking()
 	}
@@ -98,7 +100,7 @@ func (p *Player) startBreaking(pos world.BlockPos, face int64) {
 		p.resend(pos, id)
 		return
 	}
-	if p.takeFromFrame(pos, id) {
+	if p.takeFromFrame(pos, id) || p.hitSmall(pos, id) {
 		p.broke, p.brokeAt = pos, p.now
 		p.resend(pos, w.Block(pos))
 		return

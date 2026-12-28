@@ -172,8 +172,9 @@ target.Do(func() {
 - Fighting: `PlayerDamageEvent` (C: Player, Cause, Attacker or nil, Projectile → Base, Modifiers, Knockback, Cooldown; `e.Final()`), `PlayerDeathEvent` (Player, Killer or nil, Cause → Drops, KeepInventory, KeepXP, XP, Message, ScreenMessage), `PlayerRespawnEvent` (→ To), `PlayerHealEvent` (C), `PlayerExhaustEvent` (C), `PlayerExperienceChangeEvent` (C), `PlayerEffectAddEvent` (C), `PlayerEffectRemoveEvent` (C), `PlayerIgniteEvent` (C)
 - Clicks and items: `PlayerInteractEvent` (C: World, Pos, Block, Face, Left, Item; a click on a block), `PlayerItemUseEvent` (C: Item; a click into the air), `PlayerInteractPlayerEvent` (Player, Target, Item), `PlayerClickEntityEvent` (C: Entity, Attack, Item), `PlayerItemHeldEvent` (C: Slot, Item), `PlayerItemConsumeEvent` (C), `PlayerDropItemEvent` (C: Item), `PlayerPickupItemEvent` (C: Item *DroppedItem), `PlayerPickupProjectileEvent` (C), `PlayerBlockPickEvent` (C), `PlayerBucketEmptyEvent` (C), `PlayerBucketFillEvent` (C), `InventoryOpenEvent` (C), `InventoryCloseEvent`, `InventoryTransactionEvent` (C: Changes, Dropped, Destroyed)
 - Making: `CraftItemEvent` (C: Station, Recipe or nil, Times, Input, Output), `PlayerEnchantOptionsEvent` (→ Options), `PlayerUseAnvilEvent` (C → Result, Cost), `FurnaceBurnEvent` (C → Time), `FurnaceSmeltEvent` (C → Result), `BrewItemEvent` (C → Result)
-- Blocks: `BlockBreakEvent` (C: Player, World, Pos, Block, Item → Drops, XP), `BlockPlaceEvent` (C: Player, World, Pos, Item, Against → Block), `SignChangeEvent` (C → Lines), `BlockGrowEvent`, `BlockSpreadEvent`, `BlockFormEvent`, `BlockMeltEvent`, `BlockDeathEvent` (all C: World, Pos, Old → New), `StructureGrowEvent` (C), `LeavesDecayEvent` (C), `BlockBurnEvent` (C), `FarmlandHydrationEvent` (C), `FarmlandTrampleEvent` (C), `PressurePlateUpdateEvent` (C)
-- Entities: `MobSpawnEvent` (C), `MobDamageEvent` (C: Mob, Cause, Attacker → Amount, Knockback), `MobDeathEvent` (Mob, Killer or nil → Drops, XP), `PlayerShootBowEvent` (C), `ProjectileLaunchEvent` (C), `ProjectileHitEvent` (Projectile, Player, Mob, Block, At), `ItemSpawnEvent`, `ItemDespawnEvent` (C), `EntityBlockChangeEvent` (C), `EntityPreExplodeEvent` (C → Radius, Blocks), `ExplodeEvent` (C → Blocks, Yield)
+- Blocks: `BlockBreakEvent` (C: Player, World, Pos, Block, Item → Drops, XP), `BlockPlaceEvent` (C: Player, World, Pos, Item, Against → Block), `SignChangeEvent` (C → Lines), `BlockGrowEvent`, `BlockSpreadEvent`, `BlockFormEvent`, `BlockMeltEvent`, `BlockDeathEvent` (all C: World, Pos, Old → New), `StructureGrowEvent` (C), `LeavesDecayEvent` (C), `BlockBurnEvent` (C), `FarmlandHydrationEvent` (C), `FarmlandTrampleEvent` (C), `PressurePlateUpdateEvent` (C), `BeaconActivateEvent` (C: Level, Effects → Range; every four seconds), `BellRingEvent` (C: Player or nil), `SpongeAbsorbEvent` (C → Water), `BlockTeleportEvent` (C → To; a dragon egg)
+- Sleep, books, cauldrons: `PlayerBedEnterEvent` (C), `PlayerBedLeaveEvent`, `NightSkipEvent` (C: World; all sleep), `PlayerRespawnAnchorUseEvent` (C → Explodes), `PlayerEditBookEvent` (C: Old, Signed → New), `LecternPageChangeEvent` (C: Page, from 0), `CauldronUseEvent` (C: Item, Level → Result)
+- Entities: `MobSpawnEvent` (C), `MobDamageEvent` (C: Mob, Cause, Attacker → Amount, Knockback), `MobDeathEvent` (Mob, Killer or nil → Drops, XP), `PlayerShootBowEvent` (C), `ProjectileLaunchEvent` (C), `ProjectileHitEvent` (Projectile, Player, Mob, Block, At), `ItemSpawnEvent`, `ItemDespawnEvent` (C), `EntityBlockChangeEvent` (C), `EntityPreExplodeEvent` (C → Radius, Blocks), `ExplodeEvent` (C → Blocks, Yield), `FireworkExplodeEvent` (C: Rocket)
 - Other: `WorldLoadEvent`, `WorldUnloadEvent` (C), `PacketReceiveEvent` (C), `PacketSendEvent` (C)
 
 Causes of damage: `ByCustom, ByContact, ByAttack, ByProjectile, BySuffocation, ByFall, ByFire, ByFireTick, ByLava, ByDrowning, ByExplosion, ByVoid, BySuicide, ByMagic, ByStarvation, ByFallingBlock`.
@@ -250,7 +251,7 @@ p.SetCooldown("myserver:dash", 100)
 
 More: `Name, XUID, UUID, Location, World, Health, MaxHealth, SetMaxHealth, Heal(n, server.HealCustom), Kill, Level, SetLevel, Effect, RemoveEffect, ClearEffects,
 Sneaking, OnGround, Flying, GameMode, IsOp, Ping, HidePlayer, ShowPlayer, ViewPlayer, SetImmobile, LockInput, HideHUD, ShowHUD, SetSpeed, SetSpawn, Knock, Cooldown,
-Kick, Disconnect, Transfer(address, port), CloseWindow, SendToast, RemoveBossBar, SetScoreTag, SetDisplayName, ShowCoordinates, InstantRespawn`.
+Kick, Disconnect, Transfer(address, port), CloseWindow, SendToast, RemoveBossBar, SetScoreTag, SetDisplayName, ShowCoordinates, InstantRespawn, Sleeping, WakeUp`.
 
 `item.Stack` is a **value**: `With…` methods return a changed copy.
 
@@ -333,6 +334,18 @@ w.Do(func() { // Enable is in the server's loop
 		m.Drops = []item.Stack{item.Must("diamond", 3)}
 	}
 })
+```
+
+Fireworks, paintings, maps and books:
+
+```go
+star := nbt.NewCompound().SetTag("FireworkColor", nbt.ByteArray{1}).SetTag("FireworkFade", nbt.ByteArray{}).SetByte("FireworkType", 1) // 1 is red; types 0 to 4
+show := nbt.NewCompound().SetByte("Flight", 1).SetTag("Explosions", nbt.NewList(star))
+w.LaunchFirework(pos, item.Must("firework_rocket", 1).WithTag("Fireworks", show), nil)
+w.SpawnPainting("Kebab", at, block.South) // server.Paintings() has the names
+m := w.NewMap(pos, 0)                     // a map that belongs to the world; scale 0 to 4
+m.Draw(func(x, y int) color.RGBA { return color.RGBA{R: uint8(x * 2), G: uint8(y * 2), A: 255} }) // 128 x 128 points, e.g. a picture
+p.Give(m.Item(), server.NewBook("Rules", "Staff", "Be nice.", "Page two"))
 ```
 
 NPCs and texts are gone after a restart: spawn them in `Enable`. (`Keep()` saves them with the world instead, but without `OnClick`.) Mobs stand still; a plugin can move them.

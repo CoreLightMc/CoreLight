@@ -46,6 +46,7 @@ var (
 	lives   = flag.Bool("entities", false, "test mobs, NPCs, arrows and experience in a flat world; needs -stay 20s and the same permissions")
 	makes   = flag.Bool("craft", false, "test crafting, a furnace, an anvil and other tables in a flat world; needs -stay 26s and the same permissions")
 	nature  = flag.Bool("world", false, "test water, pots, frames, bone meal, sand and TNT in a flat world; needs -stay 20s and the same permissions")
+	little  = flag.Bool("small", false, "test a book, a beacon, a painting, a rocket, a map and sleeping in a flat world; needs -stay 26s and the same permissions")
 	addons  = flag.Bool("plugins", false, "test custom blocks and items and a chest menu in a flat world with the example plugins; needs -stay 14s and the same permissions")
 	enemy   = flag.String("foe", "", "with -fight: the game version of the opponents, empty for the same one. A proxy takes two new bots without an account for one player")
 	saved   = flag.Bool("saved", false, "with -items: the inventory of the last time must be there")
@@ -109,7 +110,7 @@ func main() {
 			b.nature.tiles = map[protocol.BlockPos]map[string]any{}
 			b.crafts.ui = map[byte]protocol.ItemInstance{}
 			b.living = newEntities(24+int32(i)*12, max(0, p.ID()-2200))
-			if *nature {
+			if *nature || *little {
 				b.build.x = int32(i) * 24
 				b.living = newEntities(b.build.x, b.build.z)
 			}
@@ -155,6 +156,7 @@ type bot struct {
 	living  entityTest
 	crafts  craftTest
 	nature  worldTest
+	smalls  smallTest
 	goods   protocol.ItemInstance // the first slot of a menu
 }
 
@@ -258,7 +260,7 @@ func (b *bot) run(others int) error {
 	if *lives {
 		return b.checkEntities()
 	}
-	if *nature {
+	if *nature || *little {
 		return b.checkWorld()
 	}
 	if *makes {
@@ -296,6 +298,10 @@ func (b *bot) act(stop chan struct{}) {
 		}
 		if *builds {
 			_ = b.conn.WritePacket(b.actBlocks(i))
+			continue
+		}
+		if *little {
+			_ = b.conn.WritePacket(b.actSmall(i))
 			continue
 		}
 		if *nature {
@@ -374,7 +380,10 @@ func (b *bot) handle(pk packet.Packet) error {
 	if *nature {
 		b.handleWorld(pk)
 	}
-	if *addons || *nature || *things || *builds || *fights || *lives || *makes {
+	if *little {
+		b.handleSmall(pk)
+	}
+	if *addons || *nature || *little || *things || *builds || *fights || *lives || *makes {
 		b.handleItems(pk)
 	}
 	switch pk := pk.(type) {

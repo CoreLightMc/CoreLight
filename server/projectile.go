@@ -164,6 +164,7 @@ func (a *Projectile) tick() {
 				a.Remove()
 				return
 			}
+			a.w.press(a.box())
 			a.collect()
 			if !a.removed {
 				a.broadcast()
@@ -183,6 +184,7 @@ func (a *Projectile) tick() {
 		end = hit.t
 	}
 	e := &ProjectileHitEvent{Projectile: a}
+	var thing strikable // a painting or an end crystal in the way
 	if !a.spent {
 		for _, p := range a.w.players {
 			if !p.touchable(a.w) || p == a.owner && a.age < 5 {
@@ -194,12 +196,18 @@ func (a *Projectile) tick() {
 		}
 		reach := math.Sqrt(way.X*way.X+way.Z*way.Z) + 4
 		a.w.around(from, reach, func(o Entity) {
+			if s, ok := o.(strikable); ok {
+				if t, _, ok := s.get().box().ray(from, way); ok && t < end {
+					end, thing, e.Player, e.Mob = t, s, nil, nil
+				}
+				return
+			}
 			m, ok := o.(*Mob)
 			if !ok || !m.Alive() {
 				return
 			}
 			if t, _, ok := m.box().grow(0.3, 0.3, 0.3).ray(from, way); ok && t < end {
-				end, e.Mob, e.Player = t, m, nil
+				end, thing, e.Mob, e.Player = t, nil, m, nil
 			}
 		})
 	}
@@ -210,6 +218,13 @@ func (a *Projectile) tick() {
 	}
 	a.changeColumn()
 	a.aim()
+	if thing != nil {
+		thing.struck(a.shooter())
+		if a.kind != TridentProjectile {
+			a.Remove()
+		}
+		return
+	}
 	if e.Player == nil && e.Mob == nil {
 		if !wall {
 			a.broadcast()
@@ -239,6 +254,9 @@ func (a *Projectile) land(e *ProjectileHitEvent) {
 		}
 	}
 	near := func(pk ...protocol.Packet) { w.s.send(w.watching(at), pk...) }
+	if !someone && e.Block.ID.Vanilla() == "bell" {
+		w.ringBell(e.Block.Pos, e.Block.Face, a.shooter())
+	}
 	if !someone && a.fire > 0 {
 		w.lightByShot(e.Block.Pos)
 	}

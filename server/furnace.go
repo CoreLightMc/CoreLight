@@ -29,7 +29,7 @@ func newMachine(tile string, t *nbt.Compound) machine {
 	}
 	switch tile {
 	case "Furnace", "BlastFurnace", "Smoker":
-		f := &furnace{station: item.Furnace, need: 200, left: short("BurnTime"), cook: short("CookTime"), max: short("MaxTime", "BurnDuration")}
+		f := &furnace{station: item.Furnace, need: 200, left: short("BurnTime"), cook: short("CookTime"), max: short("MaxTime", "BurnDuration"), xp: int(min(max(t.GetInt("StoredXPInt"), 0), 100_000))}
 		switch tile {
 		case "BlastFurnace":
 			f.station, f.need = item.BlastFurnace, 100
@@ -63,7 +63,7 @@ func (w *World) wake(c *column) {
 		switch t.GetString("id") {
 		case "Campfire":
 			w.Schedule(p, 10)
-		case "DaylightDetector":
+		case "DaylightDetector", "Beacon":
 			w.Schedule(p, 20)
 		}
 	}
@@ -119,6 +119,7 @@ type furnace struct {
 	station         string
 	need            int // how long one item takes
 	left, cook, max int // of the fuel, of the item, and how long the fuel burns in all
+	xp              int // for who takes out what was smelted
 
 	// what is smelted into what, as far as it's known
 	book   *recipeBook
@@ -130,7 +131,7 @@ type furnace struct {
 func (f *furnace) numbers() [3]int64 { return [3]int64{int64(f.cook), int64(f.left), int64(f.max)} }
 
 func (f *furnace) save(t *nbt.Compound) {
-	t.SetShort("BurnTime", int64(f.left)).SetShort("CookTime", int64(f.cook)).SetShort("MaxTime", int64(f.max))
+	t.SetShort("BurnTime", int64(f.left)).SetShort("CookTime", int64(f.cook)).SetShort("MaxTime", int64(f.max)).SetInt("StoredXPInt", int64(f.xp))
 }
 
 func (f *furnace) accepts(slot int, s item.Stack) bool {
@@ -188,6 +189,7 @@ func (f *furnace) tick(b *blockInventory) bool {
 		}
 		if e := Call(s, &FurnaceSmeltEvent{World: b.w, Pos: b.pos, Source: raw, Result: out}); !e.Cancelled() {
 			b.SetItem(slotSmelted, e.Result)
+			f.earn(r.Output[0])
 			if raw.Name == "minecraft:wet_sponge" && b.Item(slotFuel).Name == "minecraft:bucket" {
 				b.SetItem(slotFuel, item.Must("water_bucket", 1))
 			}

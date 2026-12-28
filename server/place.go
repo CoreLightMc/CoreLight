@@ -78,7 +78,7 @@ func (p *Player) clickBlock(d *protocol.UseItemTransactionData) {
 		p.showAround(pos, face)
 		return
 	}
-	if !p.pour(pos, id, face) && !p.fertilize(pos, id) && !p.light(pos, id, face) && !p.useOn(pos, id, face) && !p.spawnEgg(pos, face) {
+	if !p.pour(pos, id, face) && !p.fertilize(pos, id) && !p.light(pos, id, face) && !p.useCopper(pos, id) && !p.useOn(pos, id, face) && !p.hangPainting(pos, face) && !p.placeCrystal(pos, id) && !p.lightRocket(pos, face) && !p.spawnEgg(pos, face) {
 		p.place(pos, face, hit)
 	}
 	p.showAround(pos, face)
@@ -226,6 +226,10 @@ func (p *Player) newTile(id block.ID, s item.Stack, c block.Click) *nbt.Compound
 	case tileNames[n] != "":
 		t.SetString("id", tileNames[n])
 		switch n {
+		case "decorated_pot":
+			if l := s.NBT.GetListTag("sherds"); l != nil {
+				t.SetTag("sherds", l.Clone())
+			}
 		case "bed":
 			t.SetByte("color", int64(s.Meta))
 		case "standing_banner", "wall_banner":

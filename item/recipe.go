@@ -2,6 +2,7 @@ package item
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -69,6 +70,9 @@ type Recipe struct {
 	Width  int
 	Input  []Ingredient
 	Output []Stack // for armour trims it's empty
+	// KeepsData means that what is made has the name, the content and the rest of the data of the first ingredient,
+	// as a shulker box that is dyed.
+	KeepsData bool
 }
 
 // Needs lists the ingredients without the empty places.
@@ -272,16 +276,27 @@ var Recipes = sync.OnceValue(func() []*Recipe {
 	}
 	stations := map[string]bool{CraftingTable: true, Stonecutter: true, Cartography: true, Furnace: true, BlastFurnace: true, Smoker: true, Campfire: true, SoulCampfire: true}
 
-	var shapeless []struct {
-		Block         string
-		Input, Output []recipeItem
-	}
-	gamedata.JSON("recipes/shapeless_crafting.json", &shapeless)
-	for _, d := range shapeless {
-		if stations[d.Block] {
-			r := &Recipe{Station: d.Block}
+	for _, file := range []string{"shapeless_crafting", "shapeless_shulker_box"} {
+		var shapeless []struct {
+			Block         string
+			Input, Output []recipeItem
+		}
+		gamedata.JSON("recipes/"+file+".json", &shapeless)
+		seen := map[string]bool{}
+		for _, d := range shapeless {
+			if !stations[d.Block] {
+				continue
+			}
+			r := &Recipe{Station: d.Block, KeepsData: file == "shapeless_shulker_box"}
 			for _, i := range d.Input {
 				r.Input = append(r.Input, i.ingredient())
+			}
+			if r.KeepsData { // some are listed twice
+				key := fmt.Sprint(r.Input, d.Output)
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
 			}
 			add(r, d.Output...)
 		}
@@ -327,6 +342,12 @@ var Recipes = sync.OnceValue(func() []*Recipe {
 			}
 		}
 	}
+	return out
+})
+
+// SpecialRecipes are the numbers of what the client works out by itself: repairing, copying books, fireworks, maps, ...
+var SpecialRecipes = sync.OnceValue(func() (out []string) {
+	gamedata.JSON("recipes/special_hardcoded.json", &out)
 	return out
 })
 

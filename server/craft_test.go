@@ -41,6 +41,7 @@ func TestOwnRecipes(t *testing.T) {
 		t.Error("a bad recipe was taken")
 	}
 	s.RemoveRecipes(func(o *item.Recipe) bool { return o != r })
+	s.RemoveSpecialRecipes()
 	if l := s.recipeBook().forProtocol(c.p.Protocol()); len(l.byID) != 1 || l.byID[1] != r || len(gameBook().list) != before {
 		t.Errorf("%d recipes left", len(l.byID))
 	}

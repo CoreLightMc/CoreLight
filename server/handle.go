@@ -80,6 +80,12 @@ func (p *Player) handle(pk protocol.Packet) {
 			}
 			p.pickBlock(s)
 		}
+	case *protocol.BookEditPacket:
+		p.editBook(pk)
+	case *protocol.MapInfoRequestPacket:
+		p.wantsMap(pk.MapId)
+	case *protocol.LecternUpdatePacket:
+		p.turnPage(pk)
 	case *protocol.BlockActorDataPacket:
 		p.signText(pk)
 	case *protocol.PlayerActionPacket:

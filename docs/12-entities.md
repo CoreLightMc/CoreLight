@@ -93,8 +93,18 @@ for _, e := range w.EntitiesNear(pos, 10) {
 
 <div dir="rtl">
 
-نوع‌ها: `*server.Mob`، `*server.NPC`، `*server.FloatingText`، `*server.DroppedItem`، `*server.Orb`، `*server.Projectile`، `*server.TNT`، `*server.FallingBlock`، `*server.Cloud`. بازیکن‌ها موجود حساب نمی‌شوند؛ `w.Players()` را ببینید.
+نوع‌ها: `*server.Mob`، `*server.NPC`، `*server.FloatingText`، `*server.DroppedItem`، `*server.Orb`، `*server.Projectile`، `*server.TNT`، `*server.FallingBlock`، `*server.Cloud`، `*server.Rocket`، `*server.Painting`، `*server.EndCrystal`. بازیکن‌ها موجود حساب نمی‌شوند؛ `w.Players()` را ببینید.
 
 رویدادها: `MobDamageEvent`، `MobDeathEvent`، `MobSpawnEvent`، `PlayerClickEntityEvent`، `ProjectileHitEvent`، `PlayerShootBowEvent`.
 
+## آتش‌بازی، نقاشی، کریستال
+
 </div>
+
+```go
+star := nbt.NewCompound().SetTag("FireworkColor", nbt.ByteArray{1}).SetTag("FireworkFade", nbt.ByteArray{}).SetByte("FireworkType", 1) // ۱ قرمز است؛ شکل از ۰ تا ۴
+show := nbt.NewCompound().SetByte("Flight", 1).SetTag("Explosions", nbt.NewList(star))
+w.LaunchFirework(pos, item.Must("firework_rocket", 1).WithTag("Fireworks", show), nil)
+w.SpawnPainting("Kebab", at, block.South) // اسم‌ها: server.Paintings()؛ at بلاکی است که رویش آویزان می‌شود
+w.SpawnEndCrystal(pos)
+```

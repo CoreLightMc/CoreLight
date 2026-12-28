@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"pocketgo/block"
+	"pocketgo/item"
 	"pocketgo/protocol"
 	"pocketgo/world"
 )
@@ -680,6 +681,13 @@ func (p *Player) fertilize(pos world.BlockPos, id block.ID) (done bool) {
 		used = w.growPitcher(pos, id, p)
 	case "sweet_berry_bush":
 		used = id.Age() < 3 && w.grow(pos, id.Grown(id.Age()+1), p)
+	case "pink_petals", "wildflowers":
+		if n := id.Int("growth"); n < 3 {
+			used = w.grow(pos, id.WithInt("growth", n+1), p)
+		} else {
+			w.spill(pos, []item.Stack{item.PickBlock(id, 1)})
+			used = true
+		}
 	case "cocoa":
 		used = id.Age() < 2 && w.grow(pos, id.Grown(id.Age()+1), p)
 	case "reeds":
@@ -768,6 +776,22 @@ func (w *World) react(p world.BlockPos, id block.ID) bool {
 			if o := w.loaded(side(p, f)); o != block.Missing && !o.Is(stemFruit(id)) {
 				w.change(p, id.WithInt("facing_direction", 0))
 			}
+		}
+	case "beacon":
+		w.Schedule(p, 80)
+	case "bed":
+		if _, _, ok := w.bedParts(p, id); !ok {
+			w.SetBlock(p, block.Air())
+			return true
+		}
+	case "sponge":
+		return w.soak(p)
+	case "wet_sponge":
+		if w.Nether() {
+			w.SetBlock(p, block.Of("sponge"))
+			w.levelEvent(p, protocol.LevelEvent_PARTICLE_EVAPORATE, 0)
+			w.Sound(p, protocol.LevelSoundEvent_FIZZ)
+			return true
 		}
 	case "frosted_ice":
 		w.Schedule(p, 20+rand.Int64N(21))

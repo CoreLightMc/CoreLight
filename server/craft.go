@@ -41,6 +41,7 @@ var tableKinds = map[string]tableKind{
 	"damaged_anvil":     {stationAnvil, protocol.WindowTypes_ANVIL, []int64{1, 2}},
 	"enchanting_table":  {stationEnchanting, protocol.WindowTypes_ENCHANTMENT, []int64{14, 15}}, // item, lapis
 	"grindstone":        {stationGrindstone, protocol.WindowTypes_GRINDSTONE, []int64{16, 17}},
+	"beacon":            {stationBeacon, protocol.WindowTypes_BEACON, []int64{protocol.UIInventorySlotOffset_BEACON_PAYMENT}},
 	"loom":              {stationLoom, protocol.WindowTypes_LOOM, []int64{9, 10, 11}}, // banner, dye, pattern
 }
 
@@ -73,6 +74,9 @@ func (p *Player) openTable(at world.BlockPos, id block.ID) (done bool) {
 	}
 	w := p.loc.World
 	t := &openTable{tableKind: k, Inventory: NewInventory(len(k.slots)), w: w, pos: at}
+	if k.station == stationBeacon {
+		t.accepts = func(_ int, s item.Stack) bool { return beaconPayment(s) }
+	}
 	if Call(p.s, &InventoryOpenEvent{Player: p, World: w, Pos: at, Inventory: t.Inventory}).Cancelled() {
 		return true
 	}
@@ -177,24 +181,19 @@ func (t *transaction) finish() error {
 	return m.right(m.used)
 }
 
-func (t *transaction) recipe(id int64) (*item.Recipe, error) {
-	r := t.p.s.recipeBook().forProtocol(t.p.Protocol()).byID[id]
-	if r == nil {
-		return nil, fmt.Errorf("there is no recipe %d", id)
-	}
-	return r, nil
-}
-
 func (t *transaction) craft(id, times int64) error {
 	if t.p.station() == stationEnchanting {
 		return t.enchant(id)
 	}
-	r, err := t.recipe(id)
-	if err != nil {
-		return err
+	r, ok := t.p.s.recipeBook().forProtocol(t.p.Protocol()).byID[id]
+	if !ok {
+		return fmt.Errorf("there is no recipe %d", id)
 	}
 	if times < 1 || times > 256 {
 		return fmt.Errorf("can't make it %d times", times)
+	}
+	if r == nil || r.Station == item.CraftingTable && !r.KeepsData && fireworks(r) {
+		return t.special(int(times))
 	}
 	if t.p.station() != r.Station && !(r.Station == item.CraftingTable && r.FitsInHand() && t.p.station() == "") {
 		return fmt.Errorf("a recipe for %s at %q", r.Station, t.p.station())
@@ -205,6 +204,20 @@ func (t *transaction) craft(id, times int64) error {
 	m := &making{station: r.Station, recipe: r, times: int(times)}
 	for _, s := range r.Output {
 		m.output = append(m.output, s.WithCount(s.Count*int(times)))
+	}
+	if r.KeepsData {
+		in, err := t.ingredients(int(times))
+		if err != nil {
+			return err
+		}
+		for _, s := range in {
+			if r.Input[0].Matches(s.Stack) {
+				if times != 1 || s.Count != 1 {
+					return errors.New("one at a time")
+				}
+				m.output[0].NBT = s.NBT
+			}
+		}
 	}
 	m.right = func(used []item.Stack) error {
 		if !r.Uses(used, int(times)) {

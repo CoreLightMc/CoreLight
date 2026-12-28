@@ -112,4 +112,18 @@ s.RemoveRecipes(func(r *item.Recipe) bool {
 
 خانه‌ی خالی در دستور شکل‌دار `item.Ingredient{}` است.
 
+دستورهای خاص خود بازی (تعمیر دو ابزار، کپی کتاب و بنر، ستاره‌ی آتش‌بازی و موشک، گلدان تزیینی) با `s.RemoveSpecialRecipes()` برداشته می‌شوند.
+
+## کتاب و نقشه
+
 </div>
+
+```go
+p.Give(server.NewBook("Rules", "Staff", "Be nice.", "Page two"))
+for i, page := range server.BookPages(p.HeldItem()) {
+	p.Messagef("%d: %s", i+1, page)
+}
+m := w.NewMap(pos, 0) // بزرگی از ۰ تا ۴؛ همراه دنیا ذخیره می‌شود
+m.Draw(func(x, y int) color.RGBA { return color.RGBA{R: uint8(x * 2), G: uint8(y * 2), A: 255} }) // ۱۲۸ در ۱۲۸ نقطه، مثلاً یک عکس
+p.Give(m.Item())
+```

@@ -20,6 +20,7 @@ func (w *World) ticks(n int) {
 		for _, p := range w.players {
 			p.live()
 		}
+		w.tickSleep()
 		w.tickScheduled()
 		w.tickEntities()
 	}
