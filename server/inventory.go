@@ -3,7 +3,7 @@ package server
 import (
 	"slices"
 
-	"apex/item"
+	"pocketgo/item"
 )
 
 // Inventory is a row of slots with items: a player's pockets, their armour, a chest, ...

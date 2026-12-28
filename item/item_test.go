@@ -3,8 +3,8 @@ package item
 import (
 	"testing"
 
-	"apex/block"
-	"apex/nbt"
+	"pocketgo/block"
+	"pocketgo/nbt"
 )
 
 func TestStack(t *testing.T) {

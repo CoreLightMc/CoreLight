@@ -3,7 +3,7 @@ package block
 import (
 	"testing"
 
-	"apex/nbt"
+	"pocketgo/nbt"
 )
 
 func TestRegistry(t *testing.T) {

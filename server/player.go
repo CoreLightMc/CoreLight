@@ -9,12 +9,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"apex/block"
-	"apex/effect"
-	"apex/item"
-	"apex/network"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/network"
+	"pocketgo/protocol"
+	"pocketgo/world"
 
 	"github.com/google/uuid"
 )
@@ -1094,7 +1094,7 @@ func (p *Player) PlaySound(name string, volume, pitch float64) {
 	p.Send(protocol.PlaySoundPacket_Create(name, v.X, v.Y, v.Z, volume, pitch, 0, false, nil, nil, nil, nil))
 }
 
-const sidebarName = "apex"
+const sidebarName = "sidebar"
 
 // SetSidebar shows a scoreboard at the side. No lines remove it.
 func (p *Player) SetSidebar(title string, lines ...string) {

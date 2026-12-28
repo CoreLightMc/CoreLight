@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"apex/protocol"
+	"pocketgo/protocol"
 )
 
 // This file holds what plugins can show to a single player. The ideas come from Dragonfly.

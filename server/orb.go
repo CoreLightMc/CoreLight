@@ -5,10 +5,10 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"apex/block"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
 )
 
 const (

@@ -6,10 +6,10 @@ import (
 	"slices"
 	"sync"
 
-	"apex/gamedata"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
+	"pocketgo/gamedata"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
 )
 
 // Packets that are the same for all players, made once.

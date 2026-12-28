@@ -19,15 +19,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"apex/block"
-	"apex/network"
-	"apex/protocol"
+	"pocketgo/block"
+	"pocketgo/network"
+	"pocketgo/protocol"
 )
 
 // Name and Version of the software.
 const (
-	Name    = "ApexPM"
-	Version = "0.2.0"
+	Name    = "PocketGo"
+	Version = "0.3.0"
 )
 
 // Server is a running server.

@@ -5,12 +5,12 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"apex/block"
-	"apex/effect"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // Kinds of projectiles, for World.Launch.

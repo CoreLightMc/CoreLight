@@ -5,11 +5,11 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"apex/block"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // field clears a flat place around the player, who stands at 8.5 64 8.5 and looks south.

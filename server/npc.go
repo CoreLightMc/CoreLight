@@ -8,10 +8,10 @@ import (
 	_ "image/png" // skins are PNG files
 	"os"
 
-	"apex/block"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
 
 	"github.com/google/uuid"
 )

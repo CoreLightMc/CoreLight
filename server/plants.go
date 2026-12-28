@@ -4,9 +4,9 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"apex/block"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 func chance(one, of int) bool { return rand.IntN(of) < one }

@@ -1,4 +1,4 @@
-module apex
+module pocketgo
 
 go 1.26.0
 

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"sync"
 
-	"apex/gamedata"
-	"apex/nbt"
+	"pocketgo/gamedata"
+	"pocketgo/nbt"
 )
 
 // Palette translates block IDs to the ones a version of the client uses.

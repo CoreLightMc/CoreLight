@@ -5,11 +5,11 @@ import (
 	"math/rand/v2"
 	"slices"
 
-	"apex/block"
-	"apex/effect"
-	"apex/item"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // ExhaustCause is why a player gets hungry.

@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"apex/block"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 func nbtText(t nbt.Tag) string { s, _ := t.(nbt.String); return string(s) }

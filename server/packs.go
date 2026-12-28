@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"apex/protocol"
+	"pocketgo/protocol"
 
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"

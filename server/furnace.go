@@ -1,11 +1,11 @@
 package server
 
 import (
-	"apex/block"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // machine is a block that works by itself while someone is near: a furnace or a brewing stand.

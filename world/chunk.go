@@ -1,8 +1,8 @@
 package world
 
 import (
-	"apex/block"
-	"apex/nbt"
+	"pocketgo/block"
+	"pocketgo/nbt"
 )
 
 const (

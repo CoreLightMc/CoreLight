@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"sync"
 
-	"apex/gamedata"
-	"apex/nbt"
+	"pocketgo/gamedata"
+	"pocketgo/nbt"
 )
 
 // jsonTag is a property value in the upgrade schemas: {"byte":1}, {"int":2} or {"string":"x"}.

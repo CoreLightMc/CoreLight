@@ -4,10 +4,10 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"apex/block"
-	"apex/item"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // useBlock is a right click on a block that does something by itself: a door opens, a chest shows what is in it.

@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"apex/effect"
-	"apex/item"
-	"apex/nbt"
-	"apex/network"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/network"
 )
 
 // playerData is a player's file in the folder players. It has PocketMine's format, so its files can be used as well, and
@@ -93,7 +93,7 @@ func (d *playerData) location(w *World) Location {
 }
 
 // lostItems keeps items that couldn't be read or had no room, so that a later version of the software can bring them back.
-const lostItems = "ApexUnknownItems"
+const lostItems = "PocketGoUnknownItems"
 
 // loadItems fills the player's inventories. In the list "Inventory" the slots count from 9, and armour from 100.
 func (d *playerData) loadItems(p *Player) {

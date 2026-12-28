@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"apex/block"
-	"apex/nbt"
+	"pocketgo/block"
+	"pocketgo/nbt"
 
 	"github.com/df-mc/goleveldb/leveldb"
 	"github.com/df-mc/goleveldb/leveldb/filter"

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"syscall"
 
-	_ "apex/plugins"
-	"apex/server"
+	_ "pocketgo/plugins"
+	"pocketgo/server"
 )
 
 func main() {

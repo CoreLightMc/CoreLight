@@ -3,7 +3,7 @@ package item
 import (
 	"strings"
 
-	"apex/block"
+	"pocketgo/block"
 )
 
 // Numbers of the enchantments that matter in a fight.

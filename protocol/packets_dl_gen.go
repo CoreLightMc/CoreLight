@@ -3,9 +3,9 @@
 package protocol
 
 import (
-	"apex/nbt"
 	"fmt"
 	"github.com/google/uuid"
+	"pocketgo/nbt"
 )
 
 // ---- DeathInfoPacket.php

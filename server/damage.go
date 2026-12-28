@@ -5,11 +5,11 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"apex/block"
-	"apex/effect"
-	"apex/item"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // Cause is why a player loses health.

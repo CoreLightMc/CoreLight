@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"apex/block"
-	"apex/item"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // What plugins can show must be possible to send to every version, and only changes are sent.

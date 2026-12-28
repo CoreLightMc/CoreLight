@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"apex/block"
-	"apex/item"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 type checker struct {

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"sync"
 
-	"apex/block"
-	"apex/gamedata"
-	"apex/nbt"
+	"pocketgo/block"
+	"pocketgo/gamedata"
+	"pocketgo/nbt"
 )
 
 // Stack is a number of the same item. The zero value is an empty slot.

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"apex/block"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/world"
 )
 
 // Many blocks do something by themselves. Water flows some ticks after a change; that is scheduled. Plants grow and ice melts at random

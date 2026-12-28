@@ -23,7 +23,7 @@ import (
 	"github.com/df-mc/go-nethernet/endpoint"
 	"github.com/pion/webrtc/v5"
 
-	"apex/protocol"
+	"pocketgo/protocol"
 )
 
 func listenTest(t *testing.T, auth bool) (*Listener, chan *Conn) {
@@ -109,9 +109,9 @@ func signIn(t *testing.T, c *Conn, info, data string) string {
 
 func TestNetherNetStatus(t *testing.T) {
 	l, _ := listenTest(t, false)
-	l.Status(Status{Motd: "Apex", World: "city", Players: 3, Max: 50, Protocol: 5, Version: "1.2"})
+	l.Status(Status{Motd: "Test", World: "city", Players: 3, Max: 50, Protocol: 5, Version: "1.2"})
 	s, err := endpoint.NewClient().Status(context.Background(), "http://"+l.NetherNetAddr().String())
-	if err != nil || s.ServerName != "Apex" || s.PlayerCount != 3 || s.MaxPlayerCount != 50 {
+	if err != nil || s.ServerName != "Test" || s.PlayerCount != 3 || s.MaxPlayerCount != 50 {
 		t.Fatalf("%+v %v", s, err)
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"apex/protocol"
+	"pocketgo/protocol"
 
 	"github.com/sandertv/go-raknet"
 )

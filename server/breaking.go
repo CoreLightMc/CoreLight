@@ -4,11 +4,11 @@ import (
 	"math"
 	"strings"
 
-	"apex/block"
-	"apex/effect"
-	"apex/item"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // breaking is a block that a player is hitting.

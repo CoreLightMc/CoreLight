@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"apex/block"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/world"
 )
 
 // generator makes the land of chunks that aren't saved yet. It's used by several goroutines at once.
