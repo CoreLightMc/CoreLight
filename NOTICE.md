@@ -9,4 +9,5 @@ Parts of it are derived from other projects:
 - `gamedata/gamedata.zip` is collected by `tools/gamedata` from the data packages of the same projects.
 - Some ideas, such as a loop for every world, come from Dragonfly (MIT). None of its code is included.
 
+The connection itself uses ready-made libraries: go-raknet for RakNet, and go-nethernet with Pion for NetherNet.
 Libraries are listed in `go.mod` and keep their own licences.

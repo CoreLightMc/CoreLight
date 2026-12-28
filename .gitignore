@@ -2,3 +2,4 @@
 /bin/
 *.exe
 __pycache__/
+nethernet.key

@@ -27,7 +27,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "ApexPM"
-	Version = "0.1.0"
+	Version = "0.2.0"
 )
 
 // Server is a running server.
@@ -105,7 +105,20 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	s.defaultWorld = s.World(conf.LevelName)
 	s.updatePong()
 	s.enablePlugins()
+	var nether *network.NetherNetConfig
+	if slices.Contains(conf.Transports, "nethernet") {
+		n := &conf.NetherNet
+		file := func(f string) string { // files are in the server's folder unless the path is complete
+			if f == "" || filepath.IsAbs(f) {
+				return f
+			}
+			return filepath.Join(path, f)
+		}
+		nether = &network.NetherNetConfig{Addr: fmt.Sprintf("%s:%d", conf.IP, n.Port), KeyFile: file("nethernet.key"), Name: Clean(conf.Motd),
+			MinPort: n.minPort, MaxPort: n.maxPort, Addresses: n.Addresses, Certificate: file(n.Certificate), Key: file(n.Key)}
+	}
 	s.listener, err = network.Listen(network.Config{
+		RakNet: slices.Contains(conf.Transports, "raknet"), NetherNet: nether,
 		Addr: fmt.Sprintf("%s:%d", conf.IP, conf.Port), Auth: conf.XboxAuth, Proxies: conf.Proxies, Encryption: conf.Encryption,
 		Compression: s.compression(), Pong: func() string { return *s.pong.Load() }, Accept: s.accept, Log: log,
 	})
@@ -119,6 +132,9 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 		s.shutdown()
 	}()
 	go s.protect("reading the recipes", func() { s.recipeBook() }) // so that the first player doesn't wait for it
+	if a := s.listener.NetherNetAddr(); a != nil {
+		log.Info("NetherNet is on", "tcp", a, "udp", fmt.Sprintf("%d-%d", conf.NetherNet.minPort, conf.NetherNet.maxPort))
+	}
 	log.Info("server is ready", "address", s.listener.Addr(), "took", time.Since(begin).Round(time.Millisecond))
 	return s, nil
 }
@@ -162,6 +178,10 @@ func (s *Server) updatePong() {
 	p := fmt.Sprintf("MCPE;%s;%d;%s;%d;%d;%d;%s;%s;1;%d;%d;", motd, protocol.CURRENT_PROTOCOL, protocol.MINECRAFT_VERSION_NETWORK,
 		len(s.onlineNow()), s.Conf.MaxPlayers, id, Name, mode, s.Conf.Port, s.Conf.Port)
 	s.pong.Store(&p)
+	if s.listener != nil {
+		s.listener.Status(network.Status{Motd: s.Conf.Motd, World: s.Conf.LevelName, Players: len(s.onlineNow()), Max: s.Conf.MaxPlayers,
+			Creative: s.Conf.GameMode == Creative, Protocol: protocol.CURRENT_PROTOCOL, Version: protocol.MINECRAFT_VERSION_NETWORK})
+	}
 }
 
 // Stop ends the server after the current work. Wait for Stopped to know when all is saved.

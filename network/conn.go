@@ -41,6 +41,9 @@ type Transport interface {
 	Latency() time.Duration
 }
 
+// sealed is a transport that encrypts by itself, such as NetherNet. secure returns the key the player has proven to have, or nil.
+type sealed interface{ secure() *ecdsa.PublicKey }
+
 // Compression sets how batches are compressed.
 type Compression struct {
 	Level     int // 1 (fast) to 9 (small)
@@ -50,6 +53,7 @@ type Compression struct {
 // Conn is the connection of one player.
 type Conn struct {
 	t        Transport
+	sealed   sealed // not nil if the transport encrypts by itself; then batches have no header either
 	settings Compression
 	protocol int64
 	Login    *Login
@@ -103,7 +107,8 @@ func (s *Shared) encode(proto int64) ([]byte, error) {
 }
 
 func newConn(t Transport, c Compression) *Conn {
-	return &Conn{t: t, settings: c, protocol: protocol.CURRENT_PROTOCOL, tokens: batchesSaved, last: time.Now(),
+	s, _ := t.(sealed)
+	return &Conn{t: t, sealed: s, settings: c, protocol: protocol.CURRENT_PROTOCOL, tokens: batchesSaved, last: time.Now(),
 		wake: make(chan struct{}, 1), done: make(chan struct{})}
 }
 
@@ -146,10 +151,12 @@ func (c *Conn) readBatch() ([][]byte, error) {
 	if c.tokens--; c.tokens < 0 {
 		return nil, errors.New("too many packets")
 	}
-	if len(b) < 2 || b[0] != packetHeader {
-		return nil, errors.New("not a game packet")
+	if c.sealed == nil {
+		if len(b) < 2 || b[0] != packetHeader {
+			return nil, errors.New("not a game packet")
+		}
+		b = b[1:]
 	}
-	b = b[1:]
 	if c.in != nil {
 		if b, err = c.in.decrypt(b); err != nil {
 			return nil, err
@@ -393,6 +400,10 @@ func (c *Conn) writeRaw(b []byte) error {
 	msg := make([]byte, 1, len(b)+9)
 	msg[0] = packetHeader
 	msg = append(msg, b...)
+	if c.sealed != nil {
+		_, err := c.t.Write(msg[1:])
+		return err
+	}
 	if c.out != nil {
 		enc := c.out.encrypt(msg[1:])
 		msg = append(msg[:1], enc...)

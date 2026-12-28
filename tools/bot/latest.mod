@@ -3,8 +3,10 @@ module apexbot
 go 1.26.0
 
 require (
+	github.com/df-mc/go-nethernet v1.0.28-0.20261213210855-140327f78d50
 	github.com/go-gl/mathgl v1.2.0
 	github.com/google/uuid v1.6.0
+	github.com/pion/webrtc/v5 v5.0.0-rc.5
 	github.com/sandertv/gophertunnel v1.64.1
 )
 
@@ -13,7 +15,6 @@ require (
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/coreos/go-oidc/v3 v3.17.0 // indirect
 	github.com/df-mc/dragonfly v0.10.5 // indirect
-	github.com/df-mc/go-nethernet v1.0.28-0.20261213210855-140327f78d50 // indirect
 	github.com/df-mc/go-playfab/v2 v2.0.2 // indirect
 	github.com/df-mc/go-xsapi/v2 v2.0.3 // indirect
 	github.com/df-mc/goleveldb v1.1.9 // indirect
@@ -44,7 +45,6 @@ require (
 	github.com/pion/turn/v5 v5.1.2 // indirect
 	github.com/pion/turn/v6 v6.0.0-rc.1 // indirect
 	github.com/pion/webrtc/v4 v4.2.21-0.20260920133716-91bfc6c2039f // indirect
-	github.com/pion/webrtc/v5 v5.0.0-rc.5 // indirect
 	github.com/samber/lo v1.49.1 // indirect
 	github.com/sandertv/go-raknet v1.15.2-0.20260705184311-0d1fd09e2cf6 // indirect
 	github.com/segmentio/fasthash v1.0.3 // indirect
