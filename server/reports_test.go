@@ -218,6 +218,45 @@ func TestCopyTakesOriginal(t *testing.T) {
 				t.Error("asked", x, "and got", p.inv.Items()[:3])
 			}
 		}
+		// in any order, and the original back into the grid
+		pick := func(i int64) protocol.ItemStackRequestAction {
+			return &protocol.CraftingCreateSpecificResultStackRequestAction{ResultIndex: i}
+		}
+		for i, f := range []func(made *protocol.ItemStackRequestSlotInfo) []protocol.ItemStackRequestAction{
+			func(m *protocol.ItemStackRequestSlotInfo) []protocol.ItemStackRequestAction {
+				return []protocol.ItemStackRequestAction{pick(1), take(1, m, at(hotbar, 1, 0)), pick(0), take(1, m, at(hotbar, 0, 0))}
+			},
+			func(m *protocol.ItemStackRequestSlotInfo) []protocol.ItemStackRequestAction {
+				return []protocol.ItemStackRequestAction{pick(0), pick(1), take(1, m, at(hotbar, 1, 0))}
+			},
+			func(m *protocol.ItemStackRequestSlotInfo) []protocol.ItemStackRequestAction {
+				return []protocol.ItemStackRequestAction{pick(0), take(1, m, at(hotbar, 0, 0)), pick(1)}
+			},
+			func(m *protocol.ItemStackRequestSlotInfo) []protocol.ItemStackRequestAction {
+				return []protocol.ItemStackRequestAction{pick(0), take(1, m, at(hotbar, 0, 0)), pick(1), take(1, m, at(ui, 32, 0))}
+			},
+			func(m *protocol.ItemStackRequestSlotInfo) []protocol.ItemStackRequestAction {
+				return []protocol.ItemStackRequestAction{pick(1), take(1, m, at(ui, 32, m.StackId)), pick(0), take(1, m, at(hotbar, 0, 0))}
+			},
+		} {
+			p.inv.Clear()
+			c.grid(book, empty)
+			ok := c.ask(append([]protocol.ItemStackRequestAction{craft(id, 1), use(1, c.known(ui, 32)), use(1, c.known(ui, 33))}, f(at(created, result, c.next-2))...)...)
+			copies, originals := 0, 0
+			for _, s := range append(p.inv.Items(), p.view.table.Items()...) {
+				if s.Name == book.Name && s.NBT.GetInt("generation") == 0 {
+					originals += s.Count
+				} else if s.Name == book.Name {
+					copies += s.Count
+				} else if !s.Empty() {
+					t.Error("way", i, "left", s)
+				}
+			}
+			if !ok || copies != 1 || originals != 1 {
+				t.Error("way", i, ok, "copies", copies, "originals", originals)
+			}
+		}
+		p.view.table.Clear()
 		made := at(created, result, c.next-2)
 		if try(true, true, &protocol.CraftingCreateSpecificResultStackRequestAction{ResultIndex: 1}, take(1, made, at(hotbar, 2, 0))) {
 			t.Error("the original was taken twice")

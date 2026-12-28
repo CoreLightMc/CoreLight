@@ -229,13 +229,14 @@ func (t *transaction) slot(request int64, i *protocol.ItemStackRequestSlotInfo) 
 		return nil, fmt.Errorf("container %d has no slot %d", container, i.SlotId)
 	}
 	t.touched = append(t.touched, touchedSlot{container, i.SlotId})
-	if i.StackId != request { // or else this request has just made the stack itself
+	c := t.change(tr.Inventory, slot)
+	if i.StackId != request && (i.StackId != 0 || !c.After.Empty()) { // or else this request has just made the stack itself, or used it up
 		info := tr.info[slot]
 		if i.StackId < 0 && info.request != i.StackId || i.StackId >= 0 && info.id != i.StackId {
 			return nil, fmt.Errorf("slot %d of container %d has stack %d of request %d, not %d", i.SlotId, container, info.id, info.request, i.StackId)
 		}
 	}
-	return t.change(tr.Inventory, slot), nil
+	return c, nil
 }
 
 // take removes items from a slot, or from the hand of the creative menu.
@@ -367,9 +368,6 @@ func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) erro
 		}
 		t.making.used = append(t.making.used, s)
 	case *protocol.CraftingCreateSpecificResultStackRequestAction:
-		if m := t.making; m != nil && a.ResultIndex == 0 && t.created == &m.output[0] {
-			return nil // it was picked already
-		}
 		return t.pick(a.ResultIndex)
 	default:
 		return fmt.Errorf("%T isn't supported yet", a)
