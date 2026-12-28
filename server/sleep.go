@@ -48,6 +48,7 @@ type PlayerRespawnAnchorUseEvent struct {
 
 type sleep struct {
 	at    world.BlockPos // the head of the bed
+	from  Vec3           // where the player stood before
 	since int64
 }
 
@@ -124,8 +125,10 @@ func (p *Player) sleepIn(head world.BlockPos) bool {
 	}
 	p.stopUsing()
 	p.stopBreaking()
-	p.asleep = &sleep{at: head, since: p.now}
 	w.occupy(head, true)
+	p.asleep = &sleep{at: head, from: p.loc.Pos, since: p.now}
+	p.relocate(Vec3{X: float64(head.X) + 0.5, Y: float64(head.Y) + 0.6875, Z: float64(head.Z) + 0.5})
+	p.broadcastMove(true) // the client of the player goes there by itself, and would get up if it was told
 	p.sendMetadata()
 	return true
 }
@@ -146,8 +149,11 @@ func (w *World) occupy(head world.BlockPos, on bool) {
 // Sleeping tells whether the player lies in a bed.
 func (p *Player) Sleeping() bool { return p.asleep != nil }
 
-// WakeUp gets the player out of bed.
-func (p *Player) WakeUp() {
+// WakeUp gets the player out of bed, to a free place next to it.
+func (p *Player) WakeUp() { p.wake(true) }
+
+// wake is WakeUp. tell is false if the player leaves the world.
+func (p *Player) wake(tell bool) {
 	s := p.asleep
 	if s == nil {
 		return
@@ -158,9 +164,20 @@ func (p *Player) WakeUp() {
 		return
 	}
 	w.occupy(s.at, false)
-	if !p.closed.Load() {
-		p.sendMetadata()
+	to := s.from
+	if w.Block(s.at).Vanilla() == "bed" {
+		if l, ok := w.restingPlace(s.at); ok && !solid(w.Block(l.Block())) {
+			to = l.Pos // there may be no free place at all
+		}
+	}
+	if !tell || p.closed.Load() {
+		p.loc.Pos = to
+	} else {
+		p.relocate(to)
 		p.s.send(append(p.Viewers(), p), protocol.AnimatePacket_Create(p.id, protocol.AnimatePacket_ACTION_STOP_SLEEP, 0, nil, protocol.HandSlot_MAINHAND))
+		p.sendMetadata()
+		p.sendPosition(protocol.MovePlayerPacket_MODE_TELEPORT)
+		p.broadcastMove(true)
 	}
 	Call(p.s, &PlayerBedLeaveEvent{Player: p, World: w, Pos: s.at})
 }

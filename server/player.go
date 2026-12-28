@@ -108,7 +108,7 @@ type Player struct {
 	lastChat                                                           []time.Time
 	breaking                                                           *breaking
 	lastClick                                                          click
-	signEdit                                                           *world.BlockPos // a new sign that waits for its text
+	signEdit                                                           *world.BlockPos // the sign that the player is writing on
 	broke                                                              world.BlockPos  // the last block broken in the creative mode
 	brokeAt                                                            int64
 
@@ -423,7 +423,7 @@ func (p *Player) leave(reason string) {
 
 // vanish takes the player out of the list of the world, and out of the sight of the others.
 func (p *Player) vanish() {
-	p.WakeUp()
+	p.wake(false)
 	w := p.home.Load()
 	w.players = slices.DeleteFunc(w.players, func(o *Player) bool { return o == p })
 	for _, o := range w.players {
@@ -709,6 +709,26 @@ func (p *Player) CanSee(o *Player) bool { _, h := p.hidden[o.id]; return !h }
 // offset is the position as the client counts it: at the eyes.
 func offset(v Vec3) Vec3 { return Vec3{X: v.X, Y: v.Y + eyeHeight, Z: v.Z} }
 
+// shownPos is the position that others get. They count it at the eyes, and in a bed those are low.
+func (p *Player) shownPos() Vec3 {
+	if p.asleep != nil {
+		return Vec3{X: p.loc.Pos.X, Y: p.loc.Pos.Y + 0.2, Z: p.loc.Pos.Z}
+	}
+	return offset(p.loc.Pos)
+}
+
+// relocate changes where the player is, without telling anyone.
+func (p *Player) relocate(to Vec3) {
+	old := p.loc.Block().Chunk()
+	p.loc.Pos, p.moved, p.fallen = to, false, 0
+	if p.loc.Block().Chunk() != old && p.viewDistance > 0 {
+		p.orderChunks()
+		if p.joined.Load() {
+			p.updateSeen()
+		}
+	}
+}
+
 func (p *Player) sendPosition(mode int64) {
 	l := p.loc
 	to := l.Pos
@@ -724,7 +744,7 @@ func (p *Player) broadcastMove(teleport bool) {
 	if teleport {
 		flags |= protocol.MoveActorAbsolutePacket_FLAG_TELEPORT
 	}
-	p.s.send(p.Viewers(), protocol.MoveActorAbsolutePacket_Create(p.id, offset(p.loc.Pos), p.loc.Pitch, p.loc.Yaw, p.headYaw, flags))
+	p.s.send(p.Viewers(), protocol.MoveActorAbsolutePacket_Create(p.id, p.shownPos(), p.loc.Pitch, p.loc.Yaw, p.headYaw, flags))
 }
 
 // Teleport moves the player. It returns false if a plugin prevented it. To another world the player only goes when the
@@ -807,6 +827,9 @@ func finite(vs ...float64) bool {
 func round4(v float64) float64 { return math.Round(v*1e4) / 1e4 }
 
 func (p *Player) move(pos Vec3, yaw, pitch, headYaw float64) {
+	if p.asleep != nil {
+		return // the client counts the position in a bed differently, and who sleeps doesn't walk
+	}
 	pos = Vec3{X: round4(pos.X), Y: round4(pos.Y - eyeHeight), Z: round4(pos.Z)}
 	if p.awaiting != nil {
 		if dist2(pos, *p.awaiting) > 1 {
@@ -958,23 +981,20 @@ func (p *Player) metadata() map[int64]protocol.MetadataProperty {
 	set(protocol.EntityMetadataFlags_HAS_COLLISION, !p.noClip)
 	set(protocol.EntityMetadataFlags_NO_AI, p.immobile)
 	set(protocol.EntityMetadataFlags_INVISIBLE, p.invisible || p.has(effect.Invisibility))
-	set(protocol.EntityMetadataFlags_SNEAKING, p.sneaking)
+	set(protocol.EntityMetadataFlags_SNEAKING, p.sneaking && p.asleep == nil)
+	set(protocol.EntityMetadataFlags_SLEEPING, p.asleep != nil)
 	set(protocol.EntityMetadataFlags_SPRINTING, p.sprinting)
 	set(protocol.EntityMetadataFlags_SWIMMING, p.swimming)
 	set(protocol.EntityMetadataFlags_GLIDING, p.gliding)
 	set(protocol.EntityMetadataFlags_CRAWLING, p.crawling)
 	color, ambient, visible := p.bubbles()
-	state, bed := int64(0), world.BlockPos{}
-	if p.asleep != nil {
-		state, bed = 1<<protocol.PlayerMetadataFlags_SLEEP, p.asleep.at
-	}
 	asByte := func(b bool) int64 {
 		if b {
 			return 1
 		}
 		return 0
 	}
-	return map[int64]protocol.MetadataProperty{
+	data := map[int64]protocol.MetadataProperty{
 		protocol.EntityMetadataProperties_FLAGS:               protocol.NewLongMetadataProperty(flags[0]),
 		protocol.EntityMetadataProperties_FLAGS2:              protocol.NewLongMetadataProperty(flags[1]),
 		protocol.EntityMetadataProperties_ALWAYS_SHOW_NAMETAG: protocol.NewByteMetadataProperty(asByte(!p.has(effect.Invisibility))),
@@ -992,10 +1012,16 @@ func (p *Player) metadata() map[int64]protocol.MetadataProperty {
 		protocol.EntityMetadataProperties_POTION_AMBIENT:      protocol.NewByteMetadataProperty(asByte(ambient)),
 		protocol.EntityMetadataProperties_POTION_COLOR:        protocol.NewIntMetadataProperty(int64(color)),
 		protocol.EntityMetadataProperties_VISIBLE_MOB_EFFECTS: protocol.NewLongMetadataProperty(visible),
-		protocol.EntityMetadataProperties_PLAYER_FLAGS:        protocol.NewByteMetadataProperty(state),
-		protocol.EntityMetadataProperties_PLAYER_BED_POSITION: protocol.NewBlockPosMetadataProperty(netPos(bed)),
+		protocol.EntityMetadataProperties_PLAYER_FLAGS:        protocol.NewByteMetadataProperty(0),
 		protocol.EntityMetadataProperties_PLAYER_HAS_DIED:     protocol.NewByteMetadataProperty(0),
 	}
+	if p.asleep != nil {
+		data[protocol.EntityMetadataProperties_PLAYER_FLAGS] = protocol.NewByteMetadataProperty(1 << protocol.PlayerMetadataFlags_SLEEP)
+		data[protocol.EntityMetadataProperties_BOUNDING_BOX_WIDTH] = protocol.NewFloatMetadataProperty(0.2)
+		// Only for those who sleep: a client that gets up goes to this place, wherever it is.
+		data[protocol.EntityMetadataProperties_PLAYER_BED_POSITION] = protocol.NewBlockPosMetadataProperty(netPos(p.asleep.at))
+	}
+	return data
 }
 
 func (p *Player) sendMetadata() {

@@ -155,8 +155,7 @@ func (p *Player) place(clicked world.BlockPos, face block.Face, hit Vec3) bool {
 		p.SetHeldItem(held.WithCount(held.Count - 1))
 	}
 	if strings.HasSuffix(changes[0].Block.Vanilla(), "sign") && w.Block(at).Is(changes[0].Block) {
-		p.signEdit = &at
-		p.Send(protocol.OpenSignPacket_Create(netPos(at), true))
+		p.writeSign(at, w.Tile(at), false)
 	}
 	return true
 }
@@ -242,10 +241,7 @@ func (p *Player) newTile(id block.ID, s item.Stack, c block.Click) *nbt.Compound
 		return nil
 	}
 	if strings.HasSuffix(n, "sign") {
-		side := func() *nbt.Compound {
-			return nbt.NewCompound().SetString("Text", "").SetInt("SignTextColor", -0x1000000).SetByte("IgnoreLighting", 0).SetByte("PersistFormatting", 1)
-		}
-		t.SetTag("FrontText", side()).SetTag("BackText", side()).SetByte("IsWaxed", 0).SetLong("LockedForEditingBy", p.id)
+		fillSign(t).SetByte("IsWaxed", 0).SetLong("LockedForEditingBy", p.id)
 	}
 	if name := s.CustomName(); name != "" {
 		t.SetString("CustomName", name)
@@ -258,45 +254,4 @@ func (p *Player) newTile(id block.ID, s item.Stack, c block.Click) *nbt.Compound
 		}
 	}
 	return t
-}
-
-// signText is what the player wrote on a new sign.
-func (p *Player) signText(pk *protocol.BlockActorDataPacket) {
-	pos, ok := p.reach(pk.BlockPosition)
-	if !ok || p.signEdit == nil || *p.signEdit != pos || pk.Nbt == nil {
-		return
-	}
-	w := p.loc.World
-	id, t := w.Block(pos), w.Tile(pos)
-	sent, _ := pk.Nbt.GetRoot().(*nbt.Compound)
-	if t == nil || sent == nil || !strings.HasSuffix(id.Vanilla(), "sign") {
-		p.signEdit = nil
-		return
-	}
-	for _, name := range []string{"FrontText", "BackText"} {
-		text := sent.GetCompoundTag(name).GetString("Text")
-		old := t.GetCompoundTag(name)
-		if old == nil || text == old.GetString("Text") {
-			continue
-		}
-		lines := strings.Split(Clean(text), "\n")
-		if len(lines) > 4 {
-			lines = lines[:4]
-		}
-		for i, l := range lines {
-			if r := []rune(l); len(r) > 128 {
-				lines[i] = string(r[:128])
-			}
-		}
-		p.signEdit = nil // it can be written on once
-		e := Call(p.s, &SignChangeEvent{Player: p, World: w, Pos: pos, Lines: lines, Back: name == "BackText"})
-		if !e.Cancelled() && w.Block(pos) == id {
-			t.SetTag(name, old.Clone().SetString("Text", strings.Join(e.Lines, "\n")))
-		}
-		t.SetLong("LockedForEditingBy", -1)
-		if w.Block(pos) == id {
-			w.putTile(pos, t)
-		}
-		return
-	}
 }

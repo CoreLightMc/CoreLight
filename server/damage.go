@@ -755,6 +755,8 @@ func (w *World) water(p world.BlockPos) bool {
 func (p *Player) eyes() Vec3 {
 	v := p.loc.Pos
 	switch {
+	case p.asleep != nil:
+		v.Y += 0.2
 	case p.swimming, p.gliding, p.crawling:
 		v.Y += 0.4
 	case p.sneaking:
@@ -769,6 +771,8 @@ func (p *Player) underwater() bool { return p.loc.World.water(blockAt(p.eyes()))
 
 func (p *Player) height() float64 {
 	switch {
+	case p.asleep != nil:
+		return 0.2
 	case p.swimming, p.gliding, p.crawling:
 		return 0.6
 	case p.sneaking:

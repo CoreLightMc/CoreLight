@@ -76,16 +76,12 @@ func (t *transaction) special(times int) error {
 	if times > 1 && (out.MaxCount() == 1 || len(back) > 0) {
 		return errors.New("one at a time")
 	}
-	all := []item.Stack{out.WithCount(out.Count * times)}
+	all := append([]item.Stack{out.WithCount(out.Count * times)}, back...) // some clients take the original of a copy as well, the others get it
 	used := make([]item.Stack, len(in))
 	for i, s := range in {
 		used[i] = s.WithCount(s.Count * times)
 	}
-	if err := t.make(&making{station: item.CraftingTable, times: times, output: all, right: exactly(used...)}); err != nil {
-		return err
-	}
-	t.extra = append(t.extra, back...)
-	return nil
+	return t.make(&making{station: item.CraftingTable, times: times, output: all, first: true, right: exactly(used...)})
 }
 
 var starShapes = map[string]int64{"minecraft:fire_charge": 1, "minecraft:gold_nugget": 2, "minecraft:feather": 4}

@@ -19,6 +19,7 @@ type smallTest struct {
 	pixels   int
 	flags    byte // of the player
 	slept    bool
+	woke     mgl32.Vec3 // where the player got up
 }
 
 func (b *bot) handleSmall(pk packet.Packet) {
@@ -36,8 +37,18 @@ func (b *bot) handleSmall(pk packet.Packet) {
 	case *packet.SetActorData:
 		if pk.EntityRuntimeID == b.me() {
 			if v, ok := pk.EntityMetadata[protocol.EntityDataKeyPlayerFlags].(byte); ok {
+				if _, bed := pk.EntityMetadata[protocol.EntityDataKeyBedPosition]; bed != (v&2 != 0) {
+					b.wrong("a bed position %v with the flags %d", bed, v)
+				}
 				t.flags = v
 				t.slept = t.slept || v&2 != 0
+			}
+		}
+	case *packet.MovePlayer:
+		if pk.EntityRuntimeID == b.me() {
+			t.woke = pk.Position
+			if t.flags&2 != 0 {
+				b.wrong("moved while asleep")
 			}
 		}
 	case *packet.ClientBoundMapItemData:
@@ -120,10 +131,14 @@ func (b *bot) actSmall(tick uint64) packet.Packet {
 		if !w.slept {
 			b.wrong("not asleep")
 		}
+		w.woke = mgl32.Vec3{}
 	}
 	if r := b.living.actors["minecraft:fireworks_rocket"]; tick > s+140 && w.slept && w.flags&2 == 0 {
 		if len(r) != 1 || !b.living.removed[r[0]] {
 			b.wrong("the rocket is still there")
+		}
+		if d := w.woke.Sub(mgl32.Vec3{float32(t.x) + 0.5, 4 + 1.62, float32(t.z) + 4.5}); d.Len() > 3 {
+			b.wrong("got up at %v", w.woke)
 		}
 		t.finished = true
 	}
