@@ -297,6 +297,7 @@ type lists struct {
 	path       string
 	ops, white []string
 	bans       []Ban
+	ips        []Ban // the name is an address
 }
 
 func readNames(path string) ([]string, error) {
@@ -323,6 +324,14 @@ func (l *lists) load(path string) (err error) {
 	if err == nil {
 		if err = json.Unmarshal(b, &l.bans); err != nil {
 			err = fmt.Errorf("bans.json: %w", err)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if b, err = fileOr(filepath.Join(path, "banned-ips.json"), "[]"); err == nil {
+		if err = json.Unmarshal(b, &l.ips); err != nil {
+			err = fmt.Errorf("banned-ips.json: %w", err)
 		}
 	}
 	return err
@@ -352,7 +361,8 @@ func (l *lists) pardon(name string) {
 
 func (l *lists) save() error {
 	b, err := json.MarshalIndent(l.bans, "", "  ")
-	return errors.Join(err, writeFile(filepath.Join(l.path, "bans.json"), b),
+	ips, err2 := json.MarshalIndent(l.ips, "", "  ")
+	return errors.Join(err, err2, writeFile(filepath.Join(l.path, "bans.json"), b), writeFile(filepath.Join(l.path, "banned-ips.json"), ips),
 		writeFile(filepath.Join(l.path, "ops.txt"), []byte(strings.Join(l.ops, "\n")+"\n")),
 		writeFile(filepath.Join(l.path, "white-list.txt"), []byte(strings.Join(l.white, "\n")+"\n")))
 }
@@ -369,10 +379,14 @@ func (l *lists) whitelisted(n string) bool {
 	return slices.Contains(l.white, strings.ToLower(n))
 }
 
-func (l *lists) banned(n string) (Ban, bool) {
+func (l *lists) banned(n string) (Ban, bool) { return l.banOf(&l.bans, n) }
+
+func (l *lists) bannedIP(ip string) (Ban, bool) { return l.banOf(&l.ips, ip) }
+
+func (l *lists) banOf(list *[]Ban, n string) (Ban, bool) {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	for _, b := range l.bans {
+	for _, b := range *list {
 		if strings.EqualFold(b.Name, n) && (b.Until.IsZero() || time.Now().Before(b.Until)) {
 			return b, true
 		}

@@ -136,6 +136,7 @@ type Player struct {
 	usingSince                      int64
 	usingItem                       item.Stack
 	respawnAt                       *Location
+	asleep                          *sleep // nil if the player is awake
 	dirtyAttributes, dirtyMetadata  bool
 
 	attachments map[string]bool
@@ -253,7 +254,7 @@ func (p *Player) enter() {
 	s := p.s
 	if !p.prepared {
 		p.prepared = true
-		p.mode = s.Conf.GameMode
+		p.mode = s.DefaultGameMode()
 		if !p.data.new {
 			if m, ok := p.data.gameMode(); ok && !s.Conf.ForceGameMode {
 				p.mode = m
@@ -288,7 +289,7 @@ func (p *Player) begin() {
 	ls := protocol.NewLevelSettings()
 	ls.Seed = -1
 	ls.SpawnSettings = protocol.NewSpawnSettings(protocol.SpawnSettings_BIOME_TYPE_DEFAULT, "", protocol.DimensionIds_OVERWORLD)
-	ls.WorldGamemode = s.Conf.GameMode.network()
+	ls.WorldGamemode = s.DefaultGameMode().network()
 	ls.Difficulty = int64(w.Difficulty())
 	ls.SpawnPosition = netPos(w.Spawn())
 	ls.Time = w.time
@@ -422,6 +423,7 @@ func (p *Player) leave(reason string) {
 
 // vanish takes the player out of the list of the world, and out of the sight of the others.
 func (p *Player) vanish() {
+	p.WakeUp()
 	w := p.home.Load()
 	w.players = slices.DeleteFunc(w.players, func(o *Player) bool { return o == p })
 	for _, o := range w.players {
@@ -748,9 +750,7 @@ func (p *Player) put(to Location) {
 		p.goTo(to)
 		return
 	}
-	if to.spawn {
-		to = to.World.SafeSpawn()
-	}
+	to = p.landing(to)
 	p.loc, p.headYaw = to, to.Yaw
 }
 
@@ -777,9 +777,8 @@ func (p *Player) teleport(to Location, force bool) bool {
 		return true
 	}
 	p.stay()
-	if to.spawn {
-		to = to.World.SafeSpawn()
-	}
+	p.WakeUp()
+	to = p.landing(to)
 	p.loc, p.headYaw = to, to.Yaw
 	p.moved, p.fallen = false, 0
 	if p.stage == stagePacks || p.viewDistance == 0 {
@@ -965,6 +964,10 @@ func (p *Player) metadata() map[int64]protocol.MetadataProperty {
 	set(protocol.EntityMetadataFlags_GLIDING, p.gliding)
 	set(protocol.EntityMetadataFlags_CRAWLING, p.crawling)
 	color, ambient, visible := p.bubbles()
+	state, bed := int64(0), world.BlockPos{}
+	if p.asleep != nil {
+		state, bed = 1<<protocol.PlayerMetadataFlags_SLEEP, p.asleep.at
+	}
 	asByte := func(b bool) int64 {
 		if b {
 			return 1
@@ -989,7 +992,8 @@ func (p *Player) metadata() map[int64]protocol.MetadataProperty {
 		protocol.EntityMetadataProperties_POTION_AMBIENT:      protocol.NewByteMetadataProperty(asByte(ambient)),
 		protocol.EntityMetadataProperties_POTION_COLOR:        protocol.NewIntMetadataProperty(int64(color)),
 		protocol.EntityMetadataProperties_VISIBLE_MOB_EFFECTS: protocol.NewLongMetadataProperty(visible),
-		protocol.EntityMetadataProperties_PLAYER_FLAGS:        protocol.NewByteMetadataProperty(0),
+		protocol.EntityMetadataProperties_PLAYER_FLAGS:        protocol.NewByteMetadataProperty(state),
+		protocol.EntityMetadataProperties_PLAYER_BED_POSITION: protocol.NewBlockPosMetadataProperty(netPos(bed)),
 		protocol.EntityMetadataProperties_PLAYER_HAS_DIED:     protocol.NewByteMetadataProperty(0),
 	}
 }

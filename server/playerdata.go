@@ -221,7 +221,7 @@ func (d *playerData) loadLife(p *Player) {
 	}
 	p.health = number(health, p.maxHealth, 0, p.maxHealth)
 	if w := p.s.World(t.GetString("SpawnLevel")); w != nil && t.Has("SpawnX") {
-		p.respawnAt = &Location{World: w, Pos: Vec3{X: number("SpawnX", 0, -3e7, 3e7) + 0.5, Y: number("SpawnY", 0, -3e7, 3e7), Z: number("SpawnZ", 0, -3e7, 3e7) + 0.5}}
+		p.respawnAt = &Location{World: w, rest: t.GetByte("PocketGoSpawnBed") != 0, Pos: Vec3{X: number("SpawnX", 0, -3e7, 3e7) + 0.5, Y: number("SpawnY", 0, -3e7, 3e7), Z: number("SpawnZ", 0, -3e7, 3e7) + 0.5}}
 	}
 	if p.health <= 0 { // left the game on the death screen
 		clear(p.effects)
@@ -234,7 +234,7 @@ func (d *playerData) loadLife(p *Player) {
 
 func (d *playerData) setLife(p *Player) {
 	t := d.tag
-	t.Remove("HealF", "SpawnLevel", "SpawnX", "SpawnY", "SpawnZ", "ActiveEffects")
+	t.Remove("HealF", "SpawnLevel", "SpawnX", "SpawnY", "SpawnZ", "PocketGoSpawnBed", "ActiveEffects")
 	t.SetFloat("Health", p.health).SetFloat("AbsorptionAmount", p.absorption)
 	t.SetShort("Air", int64(p.air)).SetShort("Fire", int64(min(p.fire, 32767)))
 	t.SetInt("foodLevel", int64(p.food)).SetInt("foodTickTimer", int64(p.foodTicks))
@@ -243,6 +243,9 @@ func (d *playerData) setLife(p *Player) {
 	if l := p.respawnAt; l != nil && l.World != nil {
 		b := l.Block()
 		t.SetString("SpawnLevel", l.World.Name()).SetInt("SpawnX", int64(b.X)).SetInt("SpawnY", int64(b.Y)).SetInt("SpawnZ", int64(b.Z))
+		if l.rest {
+			t.SetByte("PocketGoSpawnBed", 1)
+		}
 	}
 	if len(p.effects) > 0 {
 		l := nbt.NewList()

@@ -32,7 +32,48 @@ func openLog(dir string) (*logger, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return &logger{mu: &sync.Mutex{}, out: io.MultiWriter(os.Stdout, f), level: &slog.LevelVar{}}, func() { f.Close() }, nil
+	w := &window{lines: make(chan []byte, 2000), done: make(chan struct{})}
+	go w.run()
+	return &logger{mu: &sync.Mutex{}, out: io.MultiWriter(f, w), level: &slog.LevelVar{}}, func() { w.close(); f.Close() }, nil
+}
+
+// window writes to the server's window. While someone marks text in it, Windows lets nothing be written, and the server must go on
+// meanwhile. What there's no room for is only in the file.
+type window struct {
+	lines chan []byte
+	done  chan struct{}
+}
+
+func (w *window) Write(b []byte) (int, error) {
+	select {
+	case w.lines <- bytes.Clone(b):
+	default:
+	}
+	return len(b), nil
+}
+
+func (w *window) run() {
+	defer close(w.done)
+	for b := range w.lines {
+		if b == nil {
+			return
+		}
+		os.Stdout.Write(b)
+	}
+}
+
+// close waits until everything is written. What is written later goes nowhere.
+func (w *window) close() {
+	late := time.After(2 * time.Second)
+	select {
+	case w.lines <- nil:
+	case <-late:
+		return
+	}
+	select {
+	case <-w.done:
+	case <-late:
+	}
 }
 
 func (l *logger) Enabled(_ context.Context, v slog.Level) bool { return v >= l.level.Level() }

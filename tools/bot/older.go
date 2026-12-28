@@ -15,6 +15,8 @@ import (
 
 func older() []minecraft.Protocol { return legacyver.All() }
 
+func mapPixels(pk *packet.ClientBoundMapItemData) int { return len(pk.Pixels) }
+
 func (b *bot) blockName(id uint32) (string, bool) {
 	var table mapping.Block = legacyver.LatestBlockMapping()
 	if old, ok := b.proto.(*legacyver.Protocol); ok {

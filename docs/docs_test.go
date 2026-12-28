@@ -25,7 +25,7 @@ var (
 	snippet = regexp.MustCompile("(?s)```go\r?\n(.*?)```")
 	uses    = map[string]string{"server": "pocketgo/server", "item": "pocketgo/item", "block": "pocketgo/block", "effect": "pocketgo/effect", "world": "pocketgo/world",
 		"redis": "pocketgo/redis", "nbt": "pocketgo/nbt", "protocol": "pocketgo/protocol", "fmt": "fmt", "errors": "errors", "strings": "strings", "strconv": "strconv", "sync": "sync",
-		"time": "time", "sql": "database/sql", "embed": "embed", "http": "net/http", "io": "io", "filepath": "path/filepath", "testing": "testing", "rand": "math/rand/v2"}
+		"time": "time", "sql": "database/sql", "embed": "embed", "http": "net/http", "io": "io", "filepath": "path/filepath", "testing": "testing", "color": "image/color", "rand": "math/rand/v2"}
 	topLevel = regexp.MustCompile(`(?m)^(func|type|const|//go:embed|import) `)
 )
 
@@ -92,7 +92,7 @@ func TestNothingMissing(t *testing.T) {
 		}
 	}
 	files, _ := filepath.Glob("*.md")
-	for _, f := range append(files, "../AI.md", "../GUIDE.md", "../README.md", "../ROADMAP.md") {
+	for _, f := range append(files, "../AI.md", "../GUIDE.md", "../README.md", "../ROADMAP.md", "../TEST.md") {
 		b, _ := os.ReadFile(f)
 		for _, m := range regexp.MustCompile(`\]\(([^)#:" ]+)\)`).FindAllStringSubmatch(string(b), -1) {
 			if _, err := os.Stat(filepath.Join(filepath.Dir(f), m[1])); err != nil {

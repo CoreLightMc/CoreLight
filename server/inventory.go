@@ -313,7 +313,7 @@ func (p *Player) useHeld() {
 			p.Give(s.WithCount(s.Count - 1))
 		}
 	}
-	if p.throwHeld() {
+	if p.useSmallItem() || p.openMap() || p.boost() || p.throwHeld() {
 		return
 	}
 	p.startUsing()

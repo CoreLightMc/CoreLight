@@ -75,7 +75,7 @@ p.SetSpawn(&l)
 
 ## صفحه‌ی بازی
 
-`p.HideHUD(server.HUDFood, server.HUDHealth)` و `p.ShowHUD()`؛ `p.ShowCoordinates(true)`؛ `p.InstantRespawn(true)`.
+`p.HideHUD(server.HUDFood, server.HUDHealth)` و `p.ShowHUD()`؛ `p.ShowCoordinates(true)`؛ `p.InstantRespawn(true)`. `p.Sleeping()` می‌گوید خوابیده است و `p.WakeUp()` بیدارش می‌کند.
 
 ## آیتم‌ها
 

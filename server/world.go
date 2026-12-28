@@ -26,6 +26,7 @@ type Location struct {
 	Yaw, Pitch float64
 
 	spawn bool // the world finds the place itself when someone arrives
+	rest  bool // the place is a bed or a respawn anchor, and the player appears beside it
 }
 
 // Block is the position of the block at the location.
@@ -315,6 +316,7 @@ func (w *World) ReadOnly() bool { return w.readOnly.Load() }
 func (w *World) SetReadOnly(on bool) { w.readOnly.Store(on) }
 
 func (w *World) save(closing bool) {
+	w.saveMaps(closing)
 	if w.ReadOnly() {
 		return
 	}
@@ -428,7 +430,7 @@ func (w *World) tick() {
 	for _, p := range slices.Clone(w.players) {
 		w.s.protect("tick of a player", p.tick)
 	}
-	if n := int64(w.s.Conf.AutosaveMinutes) * 60 * TicksPerSecond; n > 0 && w.now%n == 0 {
+	if n := int64(w.s.Conf.AutosaveMinutes) * 60 * TicksPerSecond; n > 0 && w.now%n == 0 && !w.s.noSaving.Load() {
 		w.saveAll()
 	}
 	if !w.TimeStopped {
@@ -439,6 +441,7 @@ func (w *World) tick() {
 			p.Send(protocol.SetTimePacket_Create(w.time))
 		}
 	}
+	w.tickSleep()
 	w.tickEntities()
 	w.tickMachines()
 	w.runLater()

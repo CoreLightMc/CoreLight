@@ -69,6 +69,10 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 				w.Sound(pos, protocol.LevelSoundEvent_POWER_OFF)
 			}
 		})
+	case n == "bed":
+		p.useBed(pos, id)
+	case n == "respawn_anchor":
+		return p.useAnchor(pos, id)
 	case n == "lever":
 		w.change(pos, id.WithBit("open_bit", !id.Open()))
 		sound(!id.Open(), protocol.LevelSoundEvent_POWER_ON, protocol.LevelSoundEvent_POWER_OFF)
@@ -82,7 +86,7 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 		w.spill(pos, []item.Stack{item.Must("glow_berries", 1)})
 		w.Sound(pos, protocol.LevelSoundEvent_PICK_BERRIES_CAVE_VINES)
 	default:
-		return p.useDecoration(pos, id) || p.openTable(pos, id) || p.openBlock(pos, id)
+		return p.useDecoration(pos, id) || p.useSmall(pos, id) || p.openTable(pos, id) || p.openBlock(pos, id)
 	}
 	return true
 }

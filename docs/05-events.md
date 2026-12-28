@@ -118,6 +118,22 @@ server.On(ctx, server.Normal, func(e *server.PlayerChatEvent) {
 | `BlockBurnEvent` | ✔ | `World`، `Pos`، `Block`، `Fire` |
 | `FarmlandHydrationEvent`، `FarmlandTrampleEvent` | ✔ | `World`، `Pos` |
 | `PressurePlateUpdateEvent` | ✔ | `World`، `Pos`، `On`، `By` |
+| `BeaconActivateEvent` | ✔ | `World`، `Pos`، `Level`، `Range` (قابل تغییر)، `Effects`؛ هر چهار ثانیه |
+| `BellRingEvent` | ✔ | `World`، `Pos`، `Player` (یا `nil` اگر تیر خورده باشد) |
+| `SpongeAbsorbEvent` | ✔ | `World`، `Pos`، `Water` (قابل تغییر) |
+| `BlockTeleportEvent` | ✔ | `World`، `Pos`، `To` (قابل تغییر)، `Teleport`؛ تخم اژدها |
+
+## خواب، کتاب، دیگ
+
+| رویداد | لغو | فیلدها |
+|---|---|---|
+| `PlayerBedEnterEvent` | ✔ | `Player`، `World`، `Pos` |
+| `PlayerBedLeaveEvent` | | `Player`، `World`، `Pos` |
+| `NightSkipEvent` | ✔ | `World`؛ همه خوابیده‌اند و صبح می‌شود |
+| `PlayerRespawnAnchorUseEvent` | ✔ | `Player`، `World`، `Pos`، `Explodes` (قابل تغییر) |
+| `PlayerEditBookEvent` | ✔ | `Player`، `Old`، `New` (قابل تغییر)، `Signed` |
+| `LecternPageChangeEvent` | ✔ | `Player`، `World`، `Pos`، `Page` (اولین صفحه ۰ است) |
+| `CauldronUseEvent` | ✔ | `Player`، `World`، `Pos`، `Item`، `Result` (قابل تغییر)، `Level` |
 
 ## موجودات و انفجار
 
@@ -133,6 +149,7 @@ server.On(ctx, server.Normal, func(e *server.PlayerChatEvent) {
 | `ItemDespawnEvent` | ✔ | `Item` |
 | `EntityBlockChangeEvent` | ✔ | `Entity`، `World`، `Pos`، `Old`، `New` |
 | `EntityPreExplodeEvent` | ✔ | `Entity`، `Radius`، `Blocks` (قابل تغییر) |
+| `FireworkExplodeEvent` | ✔ | `Rocket`؛ لغو یعنی بی‌صدا ناپدید شود |
 | `ExplodeEvent` | ✔ | `World`، `Entity`، `At`، `Blocks`، `Yield` (قابل تغییر) |
 
 ## دنیا و شبکه

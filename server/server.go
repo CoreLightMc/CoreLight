@@ -28,7 +28,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "PocketGo"
-	Version = "0.3.0"
+	Version = "0.4.0"
 )
 
 // Server is a running server.
@@ -56,6 +56,9 @@ type Server struct {
 	roster       sync.Mutex                 // held while the clients' lists of players are changed
 	book         atomic.Pointer[recipeBook] // nil for the game's own recipes
 	bookChange   sync.Mutex
+	gameMode     atomic.Int32 // for new players, one more than the mode if a command has changed it
+	noSaving     atomic.Bool
+	maps         sync.Map // number -> *Map, of all worlds
 	databases    databases
 	complained   sync.Map // places in plugins that a warning was given for
 
@@ -179,7 +182,7 @@ func (s *Server) doTick() {
 
 func (s *Server) updatePong() {
 	mode := "Survival"
-	if s.Conf.GameMode == Creative {
+	if s.DefaultGameMode() == Creative {
 		mode = "Creative"
 	}
 	id := int64(1)
@@ -192,7 +195,7 @@ func (s *Server) updatePong() {
 	s.pong.Store(&p)
 	if s.listener != nil {
 		s.listener.Status(network.Status{Motd: s.Conf.Motd, World: s.Conf.LevelName, Players: len(s.onlineNow()), Max: s.Conf.MaxPlayers,
-			Creative: s.Conf.GameMode == Creative, Protocol: protocol.CURRENT_PROTOCOL, Version: protocol.MINECRAFT_VERSION_NETWORK})
+			Creative: s.DefaultGameMode() == Creative, Protocol: protocol.CURRENT_PROTOCOL, Version: protocol.MINECRAFT_VERSION_NETWORK})
 	}
 }
 
@@ -460,6 +463,9 @@ func (s *Server) login(c *network.Conn) (p, old *Player) {
 	if b, ok := s.lists.banned(l.Name); ok {
 		return refuse("You are banned" + reasonText(b.Reason))
 	}
+	if b, ok := s.lists.bannedIP(l.IP); ok {
+		return refuse("You are banned" + reasonText(b.Reason))
+	}
 	op := s.lists.isOp(l.Name)
 	if s.whitelist.Load() && !op && !s.lists.whitelisted(l.Name) {
 		return refuse("Server is white-listed")
@@ -510,3 +516,14 @@ func mapValues[K comparable, V any](m map[K]V) []V {
 	}
 	return out
 }
+
+// DefaultGameMode is how new players play: that of server.properties, or the one set since then.
+func (s *Server) DefaultGameMode() GameMode {
+	if m := s.gameMode.Load(); m > 0 {
+		return GameMode(m - 1)
+	}
+	return s.Conf.GameMode
+}
+
+// SetDefaultGameMode changes how new players play until the server stops.
+func (s *Server) SetDefaultGameMode(m GameMode) { s.gameMode.Store(int32(m) + 1) }

@@ -666,7 +666,7 @@ var loaders map[string]func(w *World, t *nbt.Compound, at Location) Entity
 
 func init() {
 	loaders = map[string]func(*World, *nbt.Compound, Location) Entity{"Item": loadItem, "minecraft:item": loadItem, "XPOrb": loadOrb, "minecraft:xp_orb": loadOrb,
-		"Arrow": loadArrow, "minecraft:arrow": loadArrow, "Trident": loadTrident, "minecraft:trident": loadTrident, "Human": loadNPC, "FallingSand": loadFalling, "minecraft:falling_block": loadFalling,
+		"Arrow": loadArrow, "minecraft:arrow": loadArrow, "Trident": loadTrident, "minecraft:trident": loadTrident, "Human": loadNPC, "Painting": loadPainting, "minecraft:painting": loadPainting, "EnderCrystal": loadCrystal, "minecraft:ender_crystal": loadCrystal, "FallingSand": loadFalling, "minecraft:falling_block": loadFalling,
 		"PrimedTnt": loadTNT, "PrimedTNT": loadTNT, "minecraft:tnt": loadTNT, "PocketGo:Text": loadText, "PocketGo:Mob": loadMob}
 	for name, kind := range classicMobs {
 		loaders[name], loaders["minecraft:"+kind] = loadMob, loadMob

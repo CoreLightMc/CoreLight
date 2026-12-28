@@ -70,8 +70,12 @@ func (b *bot) checkTour() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	t := &b.trip
+	last := ""
+	if n := len(b.texts); n > 0 {
+		last = b.texts[n-1]
+	}
 	if t.asked == 0 || t.arrived < t.asked-1 {
-		return fmt.Errorf("arrived %d times of %d", t.arrived, t.asked)
+		return fmt.Errorf("%s arrived %d times of %d; the last message was %q", b.name, t.arrived, t.asked, last)
 	}
 	if t.doubled > 0 {
 		return fmt.Errorf("%d players were shown twice", t.doubled)

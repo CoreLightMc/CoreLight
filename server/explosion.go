@@ -210,6 +210,9 @@ func (w *World) explode(at Vec3, radius float64, breaks, inWater bool, by Entity
 			continue
 		case *Mob:
 			o.Damage(hurt(f), ByExplosion)
+		case strikable:
+			o.struck(nil)
+			continue
 		case *DroppedItem:
 			o.hurt(hurt(f))
 		}

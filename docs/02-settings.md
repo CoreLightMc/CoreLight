@@ -14,7 +14,7 @@
 | `players/` | بازیکن‌ها |
 | `resource_packs/` | ریسورس پک‌ها؛ پک رمزدار با `Pack.zip.key` کنارش |
 | `plugin_data/` | فایل‌های پلاگین‌ها |
-| `ops.txt`، `white-list.txt`، `bans.json` | اپراتورها، لیست سفید، بن‌ها |
+| `ops.txt`، `white-list.txt`، `bans.json`، `banned-ips.json` | اپراتورها، لیست سفید، بن‌ها، آدرس‌های بن‌شده |
 
 ## server.properties
 
@@ -66,12 +66,14 @@ chunk-ticking:
 | دستور | کارش |
 |---|---|
 | `/help`، `/list`، `/version`، `/plugins`، `/status` | اطلاعات |
-| `/op`، `/deop`، `/kick`، `/ban`، `/pardon`، `/banlist`، `/whitelist` | مدیریت بازیکن‌ها |
+| `/op`، `/deop`، `/kick`، `/ban`، `/pardon`، `/banlist`، `/ban-ip`، `/pardon-ip`، `/whitelist` | مدیریت بازیکن‌ها |
 | `/me`، `/tell`، `/say`، `/title` | پیام |
-| `/gamemode`، `/give`، `/clear`، `/enchant`، `/effect`، `/xp`، `/kill` | بازیکن |
-| `/tp`، `/world`، `/setworldspawn`، `/time`، `/difficulty` | دنیا |
+| `/gamemode`، `/defaultgamemode`، `/spawnpoint`، `/give`، `/clear`، `/enchant`، `/effect`، `/xp`، `/kill` | بازیکن |
+| `/tp`، `/world`، `/setworldspawn`، `/time`، `/difficulty`، `/seed`، `/particle` | دنیا |
 | `/summon`، `/clearentities` | موجودات |
-| `/transferserver`، `/save-all`، `/stop` | سرور |
+| `/transferserver`، `/save-all`، `/save-on`، `/save-off`، `/stop` | سرور |
+
+در دستورها `@s` یعنی خودتان: `/give @s diamond 5`. پشت پراکسی `/ban-ip` فقط وقتی درست کار می‌کند که آدرس پراکسی در `proxies` نوشته شده باشد؛ وگرنه آدرس همه یکی است و همه بن می‌شوند.
 
 دنیای تازه با `/world create زمین normal` ساخته می‌شود (اسم را انگلیسی بنویسید) و با `/world tp زمین` به آن می‌روید. `/world grow زمین on` رشد گیاه را تا خاموش شدن سرور روشن می‌کند.
 

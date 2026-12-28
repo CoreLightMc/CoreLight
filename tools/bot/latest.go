@@ -15,6 +15,11 @@ import (
 
 func older() []minecraft.Protocol { return nil }
 
+func mapPixels(pk *packet.ClientBoundMapItemData) int {
+	v, _ := pk.Pixels.Value()
+	return len(v)
+}
+
 // blockName knows no names here, only whether the number can be right.
 func (b *bot) blockName(id uint32) (string, bool) { return fmt.Sprint("number ", id), id < 26000 }
 
