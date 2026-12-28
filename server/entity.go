@@ -67,6 +67,7 @@ type body struct {
 	invisible  bool
 	still      bool // the client must not move it itself
 	fire       int  // ticks
+	heavy      bool // water doesn't carry it along
 	dirty      bool // its looks have changed
 	tag        *nbt.Compound
 }
@@ -533,12 +534,16 @@ func (b *body) move() bool {
 
 // fly is move with everything that belongs to it. It returns false if the entity fell out of the world.
 func (b *body) fly() (moved, ok bool) {
+	if !b.heavy {
+		b.drift()
+	}
 	if moved = b.move(); moved {
 		if b.pos.Y < world.MinY-16 {
 			b.Remove()
 			return true, false
 		}
 		b.changeColumn()
+		b.w.press(b.box())
 	}
 	return moved, true
 }
@@ -661,7 +666,8 @@ var loaders map[string]func(w *World, t *nbt.Compound, at Location) Entity
 
 func init() {
 	loaders = map[string]func(*World, *nbt.Compound, Location) Entity{"Item": loadItem, "minecraft:item": loadItem, "XPOrb": loadOrb, "minecraft:xp_orb": loadOrb,
-		"Arrow": loadArrow, "minecraft:arrow": loadArrow, "Trident": loadTrident, "minecraft:trident": loadTrident, "Human": loadNPC, "PocketGo:Text": loadText, "PocketGo:Mob": loadMob}
+		"Arrow": loadArrow, "minecraft:arrow": loadArrow, "Trident": loadTrident, "minecraft:trident": loadTrident, "Human": loadNPC, "FallingSand": loadFalling, "minecraft:falling_block": loadFalling,
+		"PrimedTnt": loadTNT, "PrimedTNT": loadTNT, "minecraft:tnt": loadTNT, "PocketGo:Text": loadText, "PocketGo:Mob": loadMob}
 	for name, kind := range classicMobs {
 		loaders[name], loaders["minecraft:"+kind] = loadMob, loadMob
 	}

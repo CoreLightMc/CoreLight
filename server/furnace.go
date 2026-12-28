@@ -60,6 +60,12 @@ func (w *World) wake(c *column) {
 		if isMachine(t.GetString("id")) && (t.GetListTag("Items").Len() > 0 || t.GetShort("BurnTime") > 0) {
 			w.machines[p] = struct{}{}
 		}
+		switch t.GetString("id") {
+		case "Campfire":
+			w.Schedule(p, 10)
+		case "DaylightDetector":
+			w.Schedule(p, 20)
+		}
 	}
 }
 

@@ -50,6 +50,13 @@ type Config struct {
 	SavePlayerData       bool     `yaml:"save-player-data"`
 	DisabledPlugins      []string `yaml:"disabled-plugins"`
 	Debug                bool     `yaml:"debug"`
+
+	Ticking struct {
+		Worlds []string `yaml:"worlds"`
+		Radius int      `yaml:"radius"`
+		Blocks int      `yaml:"blocks-per-subchunk"`
+		Not    []string `yaml:"disabled-blocks"`
+	} `yaml:"chunk-ticking"`
 }
 
 const defaultProperties = `# Settings of the server. They have the same names as in PocketMine.
@@ -63,7 +70,7 @@ force-gamemode=off
 difficulty=2
 # Players can hurt each other.
 pvp=on
-# The folder of the first world, in "worlds". If it doesn't exist, it's made with the type below: flat or void.
+# The folder of the first world, in "worlds". If it doesn't exist, it's made with the type below: normal, flat, void or nether.
 level-name=world
 level-type=flat
 generator-settings=
@@ -91,6 +98,17 @@ chunks-per-tick: 4
 autosave-minutes: 5
 save-player-data: true
 disabled-plugins: []
+# What happens to blocks by itself: plants grow, grass spreads, leaves fall, ice melts, farmland dries out.
+chunk-ticking:
+  # The worlds in which this happens, for example [survival, farm], or ["*"] for all. Finished maps are better left out:
+  # their fields without water would turn into dirt. "/world grow <world> on" turns it on until the server stops.
+  worlds: []
+  # How many chunks around each player this happens.
+  radius: 3
+  # How many random blocks of each 16x16x16 cube get a chance in every tick. More is faster, 0 turns it all off.
+  blocks-per-subchunk: 3
+  # Blocks that should stay as they are, for example [grass_block].
+  disabled-blocks: []
 # Writes more to the log.
 debug: false
 `
@@ -108,6 +126,7 @@ func fileOr(path, def string) ([]byte, error) {
 
 func loadConfig(path string) (Config, error) {
 	c := Config{Encryption: true, CompressionLevel: 1, CompressionThreshold: 256, ChunksPerTick: 4, AutosaveMinutes: 5, SavePlayerData: true}
+	c.Ticking.Radius, c.Ticking.Blocks = 3, 3
 	b, err := fileOr(filepath.Join(path, "server.properties"), defaultProperties)
 	if err != nil {
 		return c, err
@@ -165,6 +184,7 @@ func loadConfig(path string) (Config, error) {
 		bad = errors.Join(bad, fmt.Errorf("server.yml: %w", err))
 	}
 	c.ChunksPerTick, c.CompressionLevel = max(1, c.ChunksPerTick), max(1, min(9, c.CompressionLevel))
+	c.Ticking.Radius, c.Ticking.Blocks = max(0, min(16, c.Ticking.Radius)), max(0, min(4096, c.Ticking.Blocks))
 	return c, bad
 }
 

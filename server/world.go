@@ -61,11 +61,17 @@ type World struct {
 	readOnly atomic.Bool
 	// TimeStopped keeps the time as it is.
 	TimeStopped bool
-	closed      atomic.Bool
-	work        []laterWork
-	chunkCount  atomic.Int64                // the number of chunks
-	pressed     map[world.BlockPos]int64    // buttons, and when they come out again
-	machines    map[world.BlockPos]struct{} // furnaces that may have something to do
+	// NothingGrows turns off what happens to blocks at random moments: plants grow, ice melts, leaves fall, farmland dries out.
+	// It's set from server.yml when the world is loaded.
+	NothingGrows bool
+	closed       atomic.Bool
+	work         []laterWork
+	chunkCount   atomic.Int64                // the number of chunks
+	pressed      map[world.BlockPos]int64    // buttons, and when they come out again
+	machines     map[world.BlockPos]struct{} // furnaces that may have something to do
+	plan         schedule                    // blocks with something to do later
+	nowTicking   []*column                   // where things grow
+	lights       *lightSearch
 }
 
 // column is a loaded chunk.
@@ -78,6 +84,8 @@ type column struct {
 	damaged  bool // couldn't be read, so it must not be written either
 	encoded  map[int64]encodedChunk
 	boxes    map[world.BlockPos]*blockInventory // what is in the chests that were opened
+	at       world.ChunkPos
+	sky      *[256]int16 // see skyAt
 }
 
 type encodedChunk struct {
@@ -142,10 +150,10 @@ func (s *Server) makeWorld(name, kind, options string, seed int64) (*World, erro
 	if _, err := os.Stat(path); err == nil {
 		return nil, fmt.Errorf("the folder of world %s exists already", name)
 	}
-	if kind != "flat" && kind != "void" {
-		return nil, fmt.Errorf("there is no world type %q yet; use flat or void", kind)
+	if !slices.Contains(WorldTypes(), kind) {
+		return nil, fmt.Errorf("there is no world type %q; use one of %s", kind, strings.Join(WorldTypes(), ", "))
 	}
-	gen, err := newGenerator(kind, options)
+	gen, err := newGenerator(kind, options, seed)
 	if err != nil {
 		return nil, err
 	}
@@ -160,14 +168,14 @@ func (s *Server) makeWorld(name, kind, options string, seed int64) (*World, erro
 }
 
 func (s *Server) addWorld(name string, st *world.Storage) *World {
-	w := &World{VoidY: world.MinY - 16, s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, entities: map[int64]Entity{}, machines: map[world.BlockPos]struct{}{}, io: make(chan func(), 1024), ioDone: make(chan struct{}),
+	w := &World{VoidY: world.MinY - 16, NothingGrows: !slices.Contains(s.Conf.Ticking.Worlds, name) && !slices.Contains(s.Conf.Ticking.Worlds, "*"), s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, entities: map[int64]Entity{}, machines: map[world.BlockPos]struct{}{}, io: make(chan func(), 1024), ioDone: make(chan struct{}),
 		time: st.Level.Time()}
 	log := s.Log.With("world", name)
 	st.Report = func(problem string) { log.Warn("problem in the map", "problem", problem) }
 	w.readOnly.Store(slices.ContainsFunc(s.Conf.ReadOnlyWorlds, func(n string) bool { return strings.EqualFold(n, name) }))
 	kind, options := st.Level.Generator()
 	var err error
-	if w.gen, err = newGenerator(kind, options); err != nil {
+	if w.gen, err = newGenerator(kind, options, st.Level.Seed()); err != nil {
 		log.Warn("new land of this world will be empty", "reason", err)
 		w.gen = voidGenerator{}
 	}
@@ -434,6 +442,8 @@ func (w *World) tick() {
 	w.tickEntities()
 	w.tickMachines()
 	w.runLater()
+	w.tickScheduled()
+	w.tickRandomly()
 	if w.now%TicksPerSecond != 0 {
 		return
 	}

@@ -239,6 +239,9 @@ func (a *Projectile) land(e *ProjectileHitEvent) {
 		}
 	}
 	near := func(pk ...protocol.Packet) { w.s.send(w.watching(at), pk...) }
+	if !someone && a.fire > 0 {
+		w.lightByShot(e.Block.Pos)
+	}
 	switch a.kind {
 	case ArrowProjectile, TridentProjectile:
 		sound := protocol.LevelSoundEvent_BOW_HIT
@@ -402,6 +405,8 @@ func (a *Projectile) potion(e *ProjectileHitEvent) {
 			if n := w.loaded(q).Name(); n == "minecraft:fire" || n == "minecraft:soul_fire" {
 				w.SetBlock(q, block.Air())
 				w.Sound(q, protocol.LevelSoundEvent_EXTINGUISH_FIRE)
+			} else if (n == "minecraft:campfire" || n == "minecraft:soul_campfire") && !w.loaded(q).Bit("extinguished") {
+				w.lightCampfire(q, w.loaded(q), false)
 			}
 		}
 	}

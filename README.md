@@ -16,6 +16,10 @@
 
 چند کپی از مپ‌های آریانا در `run/worlds` است: `/world tp city-10`، `/world tp farm`، `/world tp mine1`، `/world tp fishing`.
 
+دنیای تازه: `/world create زمین normal` زمین معمولی می‌سازد و به‌جای `normal` می‌شود `flat`، `void` یا `nether` هم نوشت. بعد با `/world tp زمین` بروید (اسم را انگلیسی بنویسید).
+
+رشد گیاه، پخش شدن چمن و خشک شدن زمین کشاورزی **پیش‌فرض خاموش است**، مثل شهر، farm و fishing سرور فعلی؛ وگرنه مزرعه‌های بدون آب به خاک تبدیل می‌شوند. برای امتحان `/world grow اسم‌دنیا on` را بزنید. برای همیشه، اسم دنیا را در `server.yml` در `chunk-ticking` جلوی `worlds` بگذارید. پودر استخوان همیشه کار می‌کند.
+
 > مپی که این سرور ذخیره کند شاید دیگر در سرور فعلی باز نشود. همیشه با **کپی** مپ کار کنید.
 
 ## پوشه‌ی سرور (`run`)
@@ -23,7 +27,7 @@
 | فایل | کارش |
 |---|---|
 | `server.properties` | تنظیمات اصلی، با همان نام‌های PocketMine |
-| `server.yml` | دنیاهای دیگر، پراکسی، فشرده‌سازی، ذخیره‌ی خودکار |
+| `server.yml` | دنیاهای دیگر، پراکسی، فشرده‌سازی، ذخیره‌ی خودکار، رشد گیاه (`chunk-ticking`) |
 | `worlds/` | مپ‌ها (همان فرمت LevelDB) |
 | `players/` | بازیکن‌ها، با همان فرمت PocketMine |
 | `resource_packs/` | پک‌ها؛ پک رمزدار با `Pack.zip.key` کنارش |
@@ -95,6 +99,12 @@ func init() {
 | `getCraftingManager()->registerShapedRecipe()` | `s.AddRecipe(&item.Recipe{Station: item.CraftingTable, Width: 2, Input: …, Output: …})`، `s.RemoveRecipes(…)`؛ بازیکن‌های داخل بازی هم همان لحظه می‌بینند |
 | `CraftItemEvent`، `FurnaceSmeltEvent`، `FurnaceBurnEvent`، `BrewItemEvent` | با همان نام‌ها در `server` |
 | `PlayerUseAnvilEvent`، `PlayerEnchantingOptionsRequestEvent` | `server.PlayerUseAnvilEvent`، `server.PlayerEnchantOptionsEvent` |
+| انفجار (`Explosion`)، TNT | `w.Explode(pos, 4, true)` (آخری: بلاک‌ها هم خراب شوند)، `w.SpawnTNT(pos, 80)`، `server.EntityPreExplodeEvent`، `server.ExplodeEvent` با `e.Blocks` |
+| `BlockGrowEvent`، `StructureGrowEvent`، `BlockSpreadEvent`، `BlockFormEvent`، `BlockMeltEvent`، `LeavesDecayEvent`، `BlockBurnEvent` | با همان نام‌ها در `server` |
+| `$world->scheduleDelayedBlockUpdate()` | `w.Schedule(pos, 20)` |
+| `getFullLightAt()`، `getBlockLightAt()` | `w.Light(pos)`، `w.BlockLight(pos)`، `w.SkyLight(pos)` |
+| شن در حال افتادن (`FallingBlock`) | `w.SpawnFallingBlock(pos, block.Of("sand"))` |
+| `chunk-ticking` در `pocketmine.yml` | همان در `server.yml`، برای هر دنیا جدا؛ در پلاگین `w.NothingGrows = false` |
 | مپی که تغییرش ذخیره نشود | `w.SetReadOnly(true)` یا `read-only-worlds` در `server.yml` |
 
 ### چند هسته‌ای: کد کجا اجرا می‌شود
@@ -118,6 +128,7 @@ func init() {
 - `tools/bot` با `-blocks -stay 22s` در یک دنیای flat بلاک می‌گذارد، می‌شکند و صندوق و در را امتحان می‌کند.
 - `tools/bot` با `-fight -stay 26s` در یک دنیای flat دو بات از هر نسخه را به جان هم می‌اندازد: ضربه، مرگ، برگشت، افتادن، افکت و غذا.
 - `tools/bot` با `-craft -stay 26s` در یک دنیای flat کرفت می‌کند، آهن ذوب می‌کند و سندان، میز انچنت و میز آهنگری را امتحان می‌کند.
+- `tools/bot` با `-world -stay 20s` در یک دنیای flat آب، گلدان، قاب آیتم، پودر استخوان، افتادن شن و TNT را امتحان می‌کند.
 - `tools/bot` با `-tour home,a,b -copies 10` بات‌ها را هر دو ثانیه به دنیای دیگری می‌فرستد. از پشت پراکسی، `-fight` به `-foe 1.21.50` نیاز دارد.
 - تست‌های `server` هر استفاده‌ی اشتباه از بازیکن یا دنیا در حلقه‌ی دیگر را پیدا می‌کنند.
 - `tools/bot` با ۲۵ نسخه‌ی بازی وارد سرور می‌شود و نقشه، حرکت، چت، دستور و فرم را بررسی می‌کند. نسخه‌ی ۱.۲۰.۶۰ در آن خطا می‌دهد، چون کتابخانه‌ی خودِ بات شماره‌ی نوع‌های دستور را برای این نسخه اشتباه دارد.

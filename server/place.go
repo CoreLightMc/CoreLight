@@ -78,7 +78,7 @@ func (p *Player) clickBlock(d *protocol.UseItemTransactionData) {
 		p.showAround(pos, face)
 		return
 	}
-	if !p.useOn(pos, id, face) && !p.spawnEgg(pos, face) {
+	if !p.pour(pos, id, face) && !p.fertilize(pos, id) && !p.light(pos, id, face) && !p.useOn(pos, id, face) && !p.spawnEgg(pos, face) {
 		p.place(pos, face, hit)
 	}
 	p.showAround(pos, face)
