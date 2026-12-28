@@ -4,8 +4,8 @@ import (
 	"maps"
 	"slices"
 
-	"pocketgo/item"
-	"pocketgo/protocol"
+	"corelight/item"
+	"corelight/protocol"
 )
 
 // This file holds what plugins can show to a single player. The ideas come from Dragonfly.

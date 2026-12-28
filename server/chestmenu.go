@@ -7,11 +7,11 @@ import (
 	"slices"
 	"sync"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // ChestMenu is a window that looks like a chest but isn't in the world: a shop, a list of kits, someone's inventory.

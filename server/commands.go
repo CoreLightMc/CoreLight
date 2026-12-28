@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/world"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/world"
 )
 
 // registerCommands adds the commands of the server itself. The permissions have PocketMine's names.

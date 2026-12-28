@@ -11,9 +11,9 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"pocketgo/block"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // Vec3 is a point or direction.

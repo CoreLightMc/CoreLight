@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# راهنمای PocketGo
+# راهنمای CoreLight
 
 **می‌خواهید با هوش مصنوعی پلاگین بسازید؟** فقط فایل [AI.md](AI.md) را به آن بدهید و بگویید چه می‌خواهید. همه‌ی چیزهای لازم در همان است و اگر جزئیات بیشتری خواست، خودش اسم یکی از فایل‌های زیر را می‌گوید.
 
@@ -24,7 +24,7 @@
 | ۱۶ | [16-custom-blocks](docs/16-custom-blocks.md) | بلاک سفارشی |
 | ۱۷ | [17-network](docs/17-network.md) | پراکسی، NetherNet، ریسورس پک |
 | ۱۸ | [18-from-php](docs/18-from-php.md) | معادل چیزهای PocketMine |
-| ۱۹ | [19-develop](docs/19-develop.md) | توسعه‌ی خود PocketGo و تست‌ها |
+| ۱۹ | [19-develop](docs/19-develop.md) | توسعه‌ی خود CoreLight و تست‌ها |
 
 پلاگین‌های نمونه در [examples](examples) هستند. معرفی پروژه در [README.md](README.md) است و آنچه هست و نیست در [ROADMAP.md](ROADMAP.md). برای امتحان کردن سرور با بازی واقعی [TEST.md](TEST.md) را قدم‌به‌قدم بروید.
 

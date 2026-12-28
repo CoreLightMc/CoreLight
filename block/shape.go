@@ -4,7 +4,7 @@ import (
 	"strings"
 	"sync"
 
-	"pocketgo/nbt"
+	"corelight/nbt"
 )
 
 // How high things lie on each block. It's rough: what is missing at the sides (stairs, fences, ...) isn't known.

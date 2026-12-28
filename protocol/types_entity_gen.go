@@ -3,8 +3,8 @@
 package protocol
 
 import (
+	"corelight/nbt"
 	"math"
-	"pocketgo/nbt"
 )
 
 // ---- types/entity/Attribute.php

@@ -14,7 +14,7 @@
 
 پلاگین‌ها همراه سرور ساخته می‌شوند. پس سورس پروژه و زبان Go (نسخه‌ی ۱.۲۶ یا بالاتر، از `go.dev/dl`) لازم است.
 
-1. پوشه‌ی سورس PocketGo را داشته باشید.
+1. پوشه‌ی سورس CoreLight را داشته باشید.
 2. پوشه‌ی پلاگین را در `plugins/local/` بگذارید.
 3. `start.bat` را اجرا کنید. خودش پلاگین‌ها را پیدا می‌کند، سرور را می‌سازد و اجرا می‌کند.
 
@@ -31,7 +31,7 @@ go run ./tools/plugins
 </div>
 
 ```powershell
-go build -o bin/pocketgo.exe .
+go build -o bin/corelight.exe .
 ```
 
 <div dir="rtl">
@@ -39,7 +39,7 @@ go build -o bin/pocketgo.exe .
 </div>
 
 ```powershell
-./bin/pocketgo.exe run
+./bin/corelight.exe run
 ```
 
 <div dir="rtl">
@@ -68,7 +68,7 @@ go build -o bin/pocketgo.exe .
 </div>
 
 ```powershell
-go build -tags examples -o bin/pocketgo.exe .
+go build -tags examples -o bin/corelight.exe .
 ```
 
 <div dir="rtl">
@@ -77,7 +77,7 @@ go build -tags examples -o bin/pocketgo.exe .
 
 پوشه‌ی مپ را در `run/worlds` بگذارید و در بازی `/world tp اسم` بزنید. مپی که این سرور ذخیره کند شاید دیگر در سافت‌ور قبلی باز نشود؛ همیشه با **کپی** کار کنید.
 
-## به‌روزرسانی PocketGo
+## به‌روزرسانی CoreLight
 
 پوشه‌ی `plugins/local` و `run` جزو پروژه نیستند و با به‌روزرسانی دست نمی‌خورند. قبل از هر به‌روزرسانی از `run` یک کپی بگیرید.
 

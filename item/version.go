@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"sync"
 
-	"pocketgo/block"
-	"pocketgo/gamedata"
-	"pocketgo/nbt"
+	"corelight/block"
+	"corelight/gamedata"
+	"corelight/nbt"
 )
 
 type upgradeSchema struct {

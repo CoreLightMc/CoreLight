@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"pocketgo/block"
-	"pocketgo/nbt"
+	"corelight/block"
+	"corelight/nbt"
 )
 
 const (

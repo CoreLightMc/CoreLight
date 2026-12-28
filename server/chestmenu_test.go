@@ -6,10 +6,10 @@ import (
 	"slices"
 	"testing"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 const chestUI = protocol.ContainerUIIds_LEVEL_ENTITY

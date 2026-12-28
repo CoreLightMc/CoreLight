@@ -23,7 +23,7 @@ import (
 	"github.com/df-mc/go-nethernet/endpoint"
 	"github.com/pion/webrtc/v5"
 
-	"pocketgo/protocol"
+	"corelight/protocol"
 )
 
 func listenTest(t *testing.T, auth bool) (*Listener, chan *Conn) {

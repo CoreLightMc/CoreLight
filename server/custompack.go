@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"pocketgo/block"
-	"pocketgo/item"
+	"corelight/block"
+	"corelight/item"
 
 	"github.com/google/uuid"
 )
@@ -57,7 +57,7 @@ func customPack() ([]byte, error) {
 			icons[key] = texture{"textures/items/" + key}
 		}
 		if c.Armor != nil && len(c.Armor.Worn) > 0 {
-			key := "pocketgo_" + strings.NewReplacer(":", "_", "/", "_", ".", "_").Replace(c.Name)
+			key := "corelight_" + strings.NewReplacer(":", "_", "/", "_", ".", "_").Replace(c.Name)
 			files["textures/models/armor/"+key+".png"] = c.Armor.Worn
 			part := [...]string{"helmet", "chestplate", "leggings", "boots"}[c.Armor.Slot]
 			layer := [...]string{"helmet", "chest", "leg", "boot"}[c.Armor.Slot]
@@ -75,10 +75,10 @@ func customPack() ([]byte, error) {
 		return nil, nil
 	}
 	if len(terrain) > 0 {
-		put("textures/terrain_texture.json", map[string]any{"resource_pack_name": "pocketgo", "texture_name": "atlas.terrain", "padding": 8, "num_mip_levels": 4, "texture_data": terrain})
+		put("textures/terrain_texture.json", map[string]any{"resource_pack_name": "corelight", "texture_name": "atlas.terrain", "padding": 8, "num_mip_levels": 4, "texture_data": terrain})
 	}
 	if len(icons) > 0 {
-		put("textures/item_texture.json", map[string]any{"resource_pack_name": "pocketgo", "texture_name": "atlas.items", "texture_data": icons})
+		put("textures/item_texture.json", map[string]any{"resource_pack_name": "corelight", "texture_name": "atlas.items", "texture_data": icons})
 	}
 	if len(sounds) > 0 {
 		sounds["format_version"] = []int{1, 1, 0}

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"unicode"
 
-	"pocketgo/protocol"
+	"corelight/protocol"
 )
 
 // CommandSender is who runs a command: a Player or the Console.

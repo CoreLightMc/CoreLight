@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"pocketgo/protocol"
+	"corelight/protocol"
 
 	"github.com/klauspost/compress/flate"
 )

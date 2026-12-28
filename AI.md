@@ -1,25 +1,25 @@
-# PocketGo: everything an AI assistant needs to build plugins and servers
+# CoreLight: everything an AI assistant needs to build plugins and servers
 
 > **برای کاربر (فارسی):** این فایل را به هوش مصنوعی‌تان (Claude، ChatGPT، Gemini و …) بدهید و بگویید چه می‌خواهید، مثلاً: «با این راهنما برایم
 > پلاگینی بنویس که با شکستن الماس ۱۰ سکه بدهد». اگر هوش مصنوعی به فایل‌های پروژه دسترسی ندارد و جزئیات بیشتری خواست، فایلی را که از پوشه‌ی
 > `docs` نام می‌برد هم به آن بدهید. `server.yml` را ندهید، چون رمز دیتابیس در آن است. متن زیر انگلیسی است تا همه‌ی هوش مصنوعی‌ها دقیق بفهمند.
 
-You are helping somebody who runs a Minecraft **Bedrock** server on PocketGo. Read this file completely before you write code.
+You are helping somebody who runs a Minecraft **Bedrock** server on CoreLight. Read this file completely before you write code.
 Answer in the user's language, in simple words: many users aren't programmers. Give whole files, say in which folder each file goes,
 and which command to run.
 
-## 1. What PocketGo is
+## 1. What CoreLight is
 
-- A server for Minecraft Bedrock, written in Go (module `pocketgo`, Go 1.26 or newer). Clients from 1.20.0 to 1.26.70 can join the same server;
+- A server for Minecraft Bedrock, written in Go (module `corelight`, Go 1.26 or newer). Clients from 1.20.0 to 1.26.70 can join the same server;
   the server translates blocks, items and recipes for each version, so plugins never deal with versions.
 - **Plugins are Go packages that are compiled into the server.** There are no plugin files to drop in at run time, no `plugin.yml`, no hot
   reload. After a change the server is built again and restarted.
 - Plugins of other server software (PHP, Java, JavaScript) don't run here and must be rewritten.
 - **Every world runs in its own loop, at the same time as the others, on different CPU cores.** Section 4 is the part that matters most.
-- It's young: mobs have no AI and don't walk by themselves; redstone wire and pistons don't work; players can't sleep in beds; there is no weather.
+- It's young: mobs have no AI and don't walk by themselves; redstone wire and pistons don't work; there is no weather.
   Don't promise these.
 
-**Never invent API.** If something isn't in this file, look into the files of section 13 or the source (`server/*.go`; `go doc pocketgo/server.Player`
+**Never invent API.** If something isn't in this file, look into the files of section 13 or the source (`server/*.go`; `go doc corelight/server.Player`
 lists all methods of a player). If you can't look, tell the user which file you need, or that you aren't sure.
 
 ## 2. Folders and commands
@@ -37,8 +37,8 @@ Build and run on Windows: double-click `start.bat`. Or by hand, in the project's
 ```
 go run ./tools/plugins          # finds the folders in plugins/local; needed when one was added or removed
 go vet ./plugins/...            # checks the code
-go build -o bin/pocketgo.exe .
-./bin/pocketgo.exe run
+go build -o bin/corelight.exe .
+./bin/corelight.exe run
 ```
 
 The downloaded release is only the finished program. For plugins the user needs the source folder and Go.
@@ -54,8 +54,8 @@ import (
 	"errors"
 	"sync"
 
-	"pocketgo/block"
-	"pocketgo/server"
+	"corelight/block"
+	"corelight/server"
 )
 
 type config struct {
@@ -113,7 +113,7 @@ func (b *purse) add(name string, n int) int {
 ```
 
 `ctx *server.Context` belongs to the plugin: `ctx.Server`, `ctx.Log` (slog), `ctx.Folder()`, `ctx.Config`, `ctx.SaveConfig(name, v)`.
-`Plugin.Depend` lists plugins to enable first; other plugins are used by importing them (`pocketgo/plugins/local/money`).
+`Plugin.Depend` lists plugins to enable first; other plugins are used by importing them (`corelight/plugins/local/money`).
 `Plugin.Disable func(*server.Context)` runs when the server stops.
 
 In the shorter samples below these variables exist: `ctx`, `s *server.Server` (= `ctx.Server`), `p, o *server.Player`, `w *server.World`,
@@ -416,9 +416,9 @@ package ruby
 import (
 	_ "embed"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/server"
+	"corelight/block"
+	"corelight/item"
+	"corelight/server"
 )
 
 //go:embed ruby.png
@@ -496,7 +496,7 @@ Ask the user for the lines of the log around the error, but never for `server.ym
 | [docs/15-custom-items.md](docs/15-custom-items.md), [docs/16-custom-blocks.md](docs/16-custom-blocks.md) | custom items and blocks |
 | [docs/17-network.md](docs/17-network.md) | proxies, NetherNet, resource packs, packets |
 | [docs/18-from-php.md](docs/18-from-php.md) | what the parts of a PHP plugin are called here |
-| [docs/19-develop.md](docs/19-develop.md) | working on PocketGo itself |
+| [docs/19-develop.md](docs/19-develop.md) | working on CoreLight itself |
 | [examples/hello](examples/hello/hello.go) | config, events, command, form, task |
 | [examples/shop](examples/shop/shop.go) | a shop in a chest menu |
 | [examples/homes](examples/homes/homes.go) | homes in MySQL |

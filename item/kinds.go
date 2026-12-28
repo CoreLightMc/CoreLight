@@ -8,9 +8,9 @@ import (
 	"strings"
 	"sync"
 
-	"pocketgo/block"
-	"pocketgo/gamedata"
-	"pocketgo/nbt"
+	"corelight/block"
+	"corelight/gamedata"
+	"corelight/nbt"
 )
 
 // kinds says how many of an item fit in one slot, as in NetherGames. All others: 64.

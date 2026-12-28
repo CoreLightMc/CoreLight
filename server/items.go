@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"sync"
 
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/network"
-	"pocketgo/protocol"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/network"
+	"corelight/protocol"
 )
 
 // How items look to the clients.

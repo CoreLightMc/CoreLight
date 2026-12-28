@@ -10,8 +10,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"corelight/nbt"
 	"github.com/google/uuid"
-	"pocketgo/nbt"
 )
 
 // Vector3 is a position or direction.

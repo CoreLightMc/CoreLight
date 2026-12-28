@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"pocketgo/nbt"
+	"corelight/nbt"
 )
 
 // How the client is told about custom blocks.
@@ -38,7 +38,7 @@ func (t Texture) Key(owner, part string) string {
 	if part != "" && part != "*" {
 		key += "_" + part
 	}
-	return "pocketgo_" + key
+	return "corelight_" + key
 }
 
 // Pictures lists the pictures of a custom block by their keys, with those of its other looks.

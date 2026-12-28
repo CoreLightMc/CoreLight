@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"pocketgo/server"
+	"corelight/server"
 )
 
 const table = `CREATE TABLE IF NOT EXISTS homes (

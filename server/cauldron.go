@@ -3,11 +3,11 @@ package server
 import (
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // CauldronUseEvent is called before a player changes what is in a cauldron, or uses it on the held item.

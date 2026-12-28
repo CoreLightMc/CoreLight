@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"pocketgo/nbt"
+	"corelight/nbt"
 )
 
 // EnchantmentLevel is an enchantment on an item.

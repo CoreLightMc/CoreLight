@@ -6,11 +6,11 @@ import (
 	"strconv"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // publicTile is the data of a block as one version of the client understands it, without what players must not know.

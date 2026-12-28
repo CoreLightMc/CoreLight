@@ -4,10 +4,10 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // useBlock is a right click on a block that does something by itself: a door opens, a chest shows what is in it.

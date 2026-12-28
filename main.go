@@ -10,8 +10,8 @@ import (
 	"strings"
 	"syscall"
 
-	_ "pocketgo/plugins"
-	"pocketgo/server"
+	_ "corelight/plugins"
+	"corelight/server"
 )
 
 func main() {

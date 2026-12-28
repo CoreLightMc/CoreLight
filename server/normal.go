@@ -4,8 +4,8 @@ import (
 	"math"
 	"sync"
 
-	"pocketgo/block"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/world"
 )
 
 // This file makes the same land as PocketMine does from the same seed, so that worlds that were begun there go on without a break.

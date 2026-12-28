@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"pocketgo/block"
-	"pocketgo/nbt"
+	"corelight/block"
+	"corelight/nbt"
 )
 
 // Custom describes an item that the game doesn't have itself. Only Name and Texture are needed.

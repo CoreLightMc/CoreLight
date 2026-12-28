@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"pocketgo/nbt"
+	"corelight/nbt"
 )
 
 // Custom describes a block that the game doesn't have itself. Only Name and a texture are needed.
@@ -104,8 +104,8 @@ type Drop struct {
 
 // The properties of custom blocks. The client must get them in this order; the first one changes fastest in its palette.
 const (
-	facingProperty = "pocketgo:facing"
-	lookProperty   = "pocketgo:look"
+	facingProperty = "corelight:facing"
+	lookProperty   = "corelight:look"
 )
 
 var customs struct {
@@ -123,7 +123,7 @@ func CheckName(name string) error {
 	switch {
 	case !nameRule.MatchString(name):
 		return fmt.Errorf("the name %q must look like myserver:ruby, in small letters", name)
-	case strings.HasPrefix(name, "minecraft:"), strings.HasPrefix(name, "pocketgo:"):
+	case strings.HasPrefix(name, "minecraft:"), strings.HasPrefix(name, "corelight:"):
 		return fmt.Errorf("the name %q needs a prefix of your own instead of %s", name, name[:strings.Index(name, ":")])
 	}
 	return nil

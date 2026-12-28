@@ -3,9 +3,9 @@ package server
 import (
 	"slices"
 
-	"pocketgo/item"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/item"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // inventoryView keeps the inventories on the player's screen equal to those of the server.

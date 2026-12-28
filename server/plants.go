@@ -4,10 +4,10 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 func chance(one, of int) bool { return rand.IntN(of) < one }

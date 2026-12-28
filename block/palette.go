@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"pocketgo/gamedata"
-	"pocketgo/nbt"
+	"corelight/gamedata"
+	"corelight/nbt"
 )
 
 // Palette translates block IDs to the ones a version of the client uses.

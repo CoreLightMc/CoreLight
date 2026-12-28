@@ -3,7 +3,7 @@ package block
 import (
 	"strings"
 
-	"pocketgo/nbt"
+	"corelight/nbt"
 )
 
 // Face is a side of a block, or a direction.

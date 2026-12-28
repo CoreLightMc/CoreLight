@@ -3,9 +3,9 @@
 package protocol
 
 import (
+	"corelight/nbt"
 	"fmt"
 	"github.com/google/uuid"
-	"pocketgo/nbt"
 )
 
 // ---- CameraAimAssistActorPriorityPacket.php

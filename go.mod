@@ -1,4 +1,4 @@
-module pocketgo
+module corelight
 
 go 1.26.0
 

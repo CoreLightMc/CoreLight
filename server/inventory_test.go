@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/network"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/network"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // ghost is a player in the game without a connection. sent gets every packet.

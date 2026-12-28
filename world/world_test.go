@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"pocketgo/block"
-	"pocketgo/nbt"
+	"corelight/block"
+	"corelight/nbt"
 )
 
 func TestPaletted(t *testing.T) {

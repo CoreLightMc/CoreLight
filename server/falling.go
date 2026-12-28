@@ -4,11 +4,11 @@ import (
 	"math"
 	"math/rand/v2"
 
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // FallingBlock is sand, gravel, an anvil, ... on its way down.

@@ -3,8 +3,8 @@ package protocol
 import (
 	"fmt"
 
+	"corelight/nbt"
 	"github.com/google/uuid"
-	"pocketgo/nbt"
 )
 
 // This file holds methods the translator leaves out.

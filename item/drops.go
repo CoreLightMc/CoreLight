@@ -4,7 +4,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"pocketgo/block"
+	"corelight/block"
 )
 
 // pickedAs names the items of blocks that aren't called the same.

@@ -7,12 +7,12 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"pocketgo/block"
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/network"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/network"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // Priority orders the handlers of an event. Lowest runs first; the last to run has the final word.

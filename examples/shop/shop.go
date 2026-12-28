@@ -4,8 +4,8 @@ package shop
 import (
 	"fmt"
 
-	"pocketgo/item"
-	"pocketgo/server"
+	"corelight/item"
+	"corelight/server"
 )
 
 type offer struct {

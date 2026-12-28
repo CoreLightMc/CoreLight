@@ -14,12 +14,12 @@ import (
 	"strings"
 	"testing"
 
-	"pocketgo/block"
-	"pocketgo/effect"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/effect"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 func picture(c color.Color) []byte {
@@ -152,8 +152,8 @@ func TestCustomPack(t *testing.T) {
 		names = append(names, f.Name)
 	}
 	for _, want := range []string{"manifest.json", "blocks.json", "texts/en_US.lang", "textures/terrain_texture.json", "textures/item_texture.json",
-		"textures/blocks/pocketgo_test_ruby_ore.png", "textures/blocks/pocketgo_test_lamp_north.png", "textures/items/pocketgo_test_ruby.png",
-		"textures/models/armor/pocketgo_test_crown.png", "attachables/pocketgo_test_crown.json"} {
+		"textures/blocks/corelight_test_ruby_ore.png", "textures/blocks/corelight_test_lamp_north.png", "textures/items/corelight_test_ruby.png",
+		"textures/models/armor/corelight_test_crown.png", "attachables/corelight_test_crown.json"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("%s isn't in the pack: %v", want, names)
 		}

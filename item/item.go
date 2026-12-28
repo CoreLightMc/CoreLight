@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"pocketgo/block"
-	"pocketgo/gamedata"
-	"pocketgo/nbt"
+	"corelight/block"
+	"corelight/gamedata"
+	"corelight/nbt"
 )
 
 // Stack is a number of the same item. The zero value is an empty slot.

@@ -1,6 +1,6 @@
 # Notice
 
-PocketGo is licensed under the GNU Lesser General Public License, version 3 (see [LICENSE](LICENSE)).
+CoreLight is licensed under the GNU Lesser General Public License, version 3 (see [LICENSE](LICENSE)).
 
 Parts of it are derived from other projects:
 

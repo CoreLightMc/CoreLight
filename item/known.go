@@ -1,6 +1,6 @@
 package item
 
-import "pocketgo/nbt"
+import "corelight/nbt"
 
 // What each version of the game knows beyond the names of its items. An old client crashes when it has to show,
 // for example, a potion of a newer version, so these numbers must never reach it.

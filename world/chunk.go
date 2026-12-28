@@ -1,8 +1,8 @@
 package world
 
 import (
-	"pocketgo/block"
-	"pocketgo/nbt"
+	"corelight/block"
+	"corelight/nbt"
 )
 
 const (

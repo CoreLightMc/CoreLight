@@ -232,28 +232,28 @@ func PacketShapeData_Read(in *Reader, protocolId int64) *PacketShapeData {
 			case shapeType == nil:
 				return nil
 			case ptrIs(shapeType, PrimitiveShapeType_LINE):
-				return func() *PrimitiveShapeLinePayload {
+				return func() PrimitiveShapePayload {
 					if lineEndLocation != nil {
 						return NewPrimitiveShapeLinePayload((*lineEndLocation))
 					}
 					return nil
 				}()
 			case ptrIs(shapeType, PrimitiveShapeType_BOX):
-				return func() *PrimitiveShapeBoxPayload {
+				return func() PrimitiveShapePayload {
 					if boxBound != nil {
 						return NewPrimitiveShapeBoxPayload((*boxBound))
 					}
 					return nil
 				}()
 			case ptrIs(shapeType, PrimitiveShapeType_SPHERE), ptrIs(shapeType, PrimitiveShapeType_CIRCLE):
-				return func() *PrimitiveShapeCircleOrSpherePayload {
+				return func() PrimitiveShapePayload {
 					if segments != nil {
 						return NewPrimitiveShapeCircleOrSpherePayload((*segments))
 					}
 					return nil
 				}()
 			case ptrIs(shapeType, PrimitiveShapeType_TEXT):
-				return func() *PrimitiveShapeTextPayload {
+				return func() PrimitiveShapePayload {
 					if text != nil {
 						return NewPrimitiveShapeTextPayload((*text), false, nil, 0.0, true, true, true)
 					}

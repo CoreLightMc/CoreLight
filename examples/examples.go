@@ -4,8 +4,8 @@
 package examples
 
 import (
-	_ "pocketgo/examples/hello"
-	_ "pocketgo/examples/homes"
-	_ "pocketgo/examples/ruby"
-	_ "pocketgo/examples/shop"
+	_ "corelight/examples/hello"
+	_ "corelight/examples/homes"
+	_ "corelight/examples/ruby"
+	_ "corelight/examples/shop"
 )

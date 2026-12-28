@@ -3,7 +3,7 @@ package item
 import (
 	"math/rand/v2"
 
-	"pocketgo/effect"
+	"corelight/effect"
 )
 
 // Food is something to eat or drink.

@@ -4,7 +4,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"pocketgo/block"
+	"corelight/block"
 )
 
 // Numbers of the enchantments that matter to blocks.

@@ -69,17 +69,17 @@ func TestMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{"DROP DATABASE IF EXISTS pocketgo_test", "CREATE DATABASE pocketgo_test", "DROP USER IF EXISTS pocketgo_test",
-		"CREATE USER pocketgo_test IDENTIFIED WITH caching_sha2_password BY 'p@ss:/?#word'", "GRANT ALL ON pocketgo_test.* TO pocketgo_test"} {
+	for _, q := range []string{"DROP DATABASE IF EXISTS corelight_test", "CREATE DATABASE corelight_test", "DROP USER IF EXISTS corelight_test",
+		"CREATE USER corelight_test IDENTIFIED WITH caching_sha2_password BY 'p@ss:/?#word'", "GRANT ALL ON corelight_test.* TO corelight_test"} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(q, err)
 		}
 	}
-	defer db.Exec("DROP DATABASE pocketgo_test")
+	defer db.Exec("DROP DATABASE corelight_test")
 
 	// Signing in with a password, the way new MySQL servers do it.
 	other := conf
-	other.User, other.Password, other.Database = "pocketgo_test", "p@ss:/?#word", "pocketgo_test"
+	other.User, other.Password, other.Database = "corelight_test", "p@ss:/?#word", "corelight_test"
 	db, err = ctx.MySQL(other)
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestMySQL(t *testing.T) {
 	// The database ends all connections, as after a restart.
 	admin, err := ctx.MySQL()
 	check(t, err)
-	ids, err := Rows[int64](admin, "SELECT id FROM information_schema.processlist WHERE user = 'pocketgo_test'")
+	ids, err := Rows[int64](admin, "SELECT id FROM information_schema.processlist WHERE user = 'corelight_test'")
 	check(t, err)
 	if len(ids) == 0 {
 		t.Error("no connections")

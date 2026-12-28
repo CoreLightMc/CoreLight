@@ -1,11 +1,11 @@
 package server
 
 import (
-	"pocketgo/block"
-	"pocketgo/item"
-	"pocketgo/nbt"
-	"pocketgo/protocol"
-	"pocketgo/world"
+	"corelight/block"
+	"corelight/item"
+	"corelight/nbt"
+	"corelight/protocol"
+	"corelight/world"
 )
 
 // machine is a block that works by itself while someone is near: a furnace or a brewing stand.

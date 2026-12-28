@@ -1,4 +1,4 @@
-module pocketgobot
+module corelightbot
 
 go 1.26.0
 

@@ -16,7 +16,7 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 
-	"pocketgo/redis"
+	"corelight/redis"
 )
 
 func init() { mysql.SetLogger(&mysql.NopLogger{}) } // it also returns what it would write
@@ -199,8 +199,8 @@ func (s *Server) waitsFor(what string) {
 	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs[:])])
 	for {
 		f, more := frames.Next()
-		own := strings.HasPrefix(f.Function, "pocketgo/server.") && !strings.HasSuffix(f.File, "_test.go")
-		if !own && !strings.HasPrefix(f.Function, "pocketgo/redis.") && !strings.HasPrefix(f.Function, "database/sql.") {
+		own := strings.HasPrefix(f.Function, "corelight/server.") && !strings.HasSuffix(f.File, "_test.go")
+		if !own && !strings.HasPrefix(f.Function, "corelight/redis.") && !strings.HasPrefix(f.Function, "database/sql.") {
 			at := fmt.Sprintf("%s:%d", f.File, f.Line)
 			if _, told := s.complained.LoadOrStore(at, true); !told {
 				s.Log.Warn("a plugin lets the game wait for "+what+", which makes players lag; it must do this within server.Async", "at", at)

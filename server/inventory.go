@@ -3,7 +3,7 @@ package server
 import (
 	"slices"
 
-	"pocketgo/item"
+	"corelight/item"
 )
 
 // Inventory is a row of slots with items: a player's pockets, their armour, a chest, ...
