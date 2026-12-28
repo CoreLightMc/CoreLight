@@ -229,9 +229,13 @@ func (p *Player) makeInventories() {
 	p.offHand.OnChange(func(int, item.Stack) { p.broadcastOffHand() })
 }
 
-// emptyHands puts what is on the cursor and in the crafting grid back into the inventory.
+// emptyHands puts what is on the cursor, in the crafting grid and on a table back into the inventory.
 func (p *Player) emptyHands() {
-	for _, inv := range []*Inventory{p.cursor, p.grid} {
+	own := []*Inventory{p.cursor, p.grid}
+	if t := p.view.table; t != nil {
+		own = append(own, t.Inventory)
+	}
+	for _, inv := range own {
 		for i, s := range inv.Items() {
 			if !s.Empty() {
 				inv.SetItem(i, item.Stack{}) // first, or a crash in a plugin would double it

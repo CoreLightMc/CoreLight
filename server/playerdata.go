@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -209,6 +210,9 @@ func (d *playerData) loadLife(p *Player) {
 	p.food, p.foodTicks = int(number("foodLevel", 20, 0, 20)), int(number("foodTickTimer", 0, 0, 79))
 	p.saturation, p.exhaustion = number("foodSaturationLevel", 20, 0, 20), number("foodExhaustionLevel", 0, 0, 4)
 	p.level, p.progress = int(number("XpLevel", 0, 0, maxLevel)), number("XpP", 0, 0, 1)
+	if p.enchantSeed = int32(t.GetInt("XpSeed")); p.enchantSeed == 0 {
+		p.enchantSeed = int32(rand.Uint32())
+	}
 	p.air, p.fire = int(number("Air", fullAir, -20, fullAir)), int(number("Fire", 0, 0, 32767))
 	p.absorption = number("AbsorptionAmount", 0, 0, math.MaxFloat32)
 	health := "Health"
@@ -235,7 +239,7 @@ func (d *playerData) setLife(p *Player) {
 	t.SetShort("Air", int64(p.air)).SetShort("Fire", int64(min(p.fire, 32767)))
 	t.SetInt("foodLevel", int64(p.food)).SetInt("foodTickTimer", int64(p.foodTicks))
 	t.SetFloat("foodSaturationLevel", p.saturation).SetFloat("foodExhaustionLevel", p.exhaustion)
-	t.SetInt("XpLevel", int64(p.level)).SetFloat("XpP", p.progress)
+	t.SetInt("XpLevel", int64(p.level)).SetFloat("XpP", p.progress).SetInt("XpSeed", int64(p.enchantSeed))
 	if l := p.respawnAt; l != nil && l.World != nil {
 		b := l.Block()
 		t.SetString("SpawnLevel", l.World.Name()).SetInt("SpawnX", int64(b.X)).SetInt("SpawnY", int64(b.Y)).SetInt("SpawnZ", int64(b.Z))

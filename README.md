@@ -92,6 +92,9 @@ func init() {
 | `$world->dropExperience()` | `w.DropXP(pos, 30)` |
 | تیر و پرتابی | `w.Launch(server.ArrowProjectile, p, pos, motion, stack)`، `server.PlayerShootBowEvent`، `server.ProjectileHitEvent` |
 | `PlayerEntityInteractEvent`، ضربه به موجودات | `server.PlayerClickEntityEvent`، `server.MobDamageEvent`، `server.MobDeathEvent` |
+| `getCraftingManager()->registerShapedRecipe()` | `s.AddRecipe(&item.Recipe{Station: item.CraftingTable, Width: 2, Input: …, Output: …})`، `s.RemoveRecipes(…)`؛ بازیکن‌های داخل بازی هم همان لحظه می‌بینند |
+| `CraftItemEvent`، `FurnaceSmeltEvent`، `FurnaceBurnEvent`، `BrewItemEvent` | با همان نام‌ها در `server` |
+| `PlayerUseAnvilEvent`، `PlayerEnchantingOptionsRequestEvent` | `server.PlayerUseAnvilEvent`، `server.PlayerEnchantOptionsEvent` |
 | مپی که تغییرش ذخیره نشود | `w.SetReadOnly(true)` یا `read-only-worlds` در `server.yml` |
 
 ### چند هسته‌ای: کد کجا اجرا می‌شود
@@ -114,6 +117,7 @@ func init() {
 - `tools/bot` با `-items` اینونتوری را هم امتحان می‌کند؛ بات‌ها باید در `ops.txt` باشند.
 - `tools/bot` با `-blocks -stay 22s` در یک دنیای flat بلاک می‌گذارد، می‌شکند و صندوق و در را امتحان می‌کند.
 - `tools/bot` با `-fight -stay 26s` در یک دنیای flat دو بات از هر نسخه را به جان هم می‌اندازد: ضربه، مرگ، برگشت، افتادن، افکت و غذا.
+- `tools/bot` با `-craft -stay 26s` در یک دنیای flat کرفت می‌کند، آهن ذوب می‌کند و سندان، میز انچنت و میز آهنگری را امتحان می‌کند.
 - `tools/bot` با `-tour home,a,b -copies 10` بات‌ها را هر دو ثانیه به دنیای دیگری می‌فرستد. از پشت پراکسی، `-fight` به `-foe 1.21.50` نیاز دارد.
 - تست‌های `server` هر استفاده‌ی اشتباه از بازیکن یا دنیا در حلقه‌ی دیگر را پیدا می‌کنند.
 - `tools/bot` با ۲۵ نسخه‌ی بازی وارد سرور می‌شود و نقشه، حرکت، چت، دستور و فرم را بررسی می‌کند. نسخه‌ی ۱.۲۰.۶۰ در آن خطا می‌دهد، چون کتابخانه‌ی خودِ بات شماره‌ی نوع‌های دستور را برای این نسخه اشتباه دارد.

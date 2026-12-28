@@ -152,6 +152,9 @@ func (b *bot) actFight(tick uint64) packet.Packet {
 		b.attack(0, ids[len(ids)-1])
 	case 75:
 		theirs(func() {
+			if f.attributes["minecraft:health"] == 20 {
+				wrong("the hit did nothing: the foe is at %v, seen as %v, slot 0 is %v", t.foe.at, t.added[t.foe.name], b.itemOf(b.items.slots[0].Stack))
+			}
 			is(f, "health", 12)
 			if f.pushed == 0 {
 				wrong("the hit doesn't push")
@@ -193,7 +196,9 @@ func (b *bot) actFight(tick uint64) packet.Packet {
 		is(t, "movement", 0.1)
 		b.command(fmt.Sprintf("/tp %d.5 14 %d.5", t.x, t.z))
 	case falls + 40:
-		is(t, "health", 13)
+		if got := t.attributes["minecraft:health"]; got != 14 { // who isn't hungry heals by 1 every 80 ticks, which may be now
+			is(t, "health", 13)
+		}
 		b.command("/effect " + b.name + " hunger 1 63")
 	case eats + 20:
 		if t.food = t.attributes["minecraft:player.hunger"]; t.food >= 15 || t.food <= 0 {

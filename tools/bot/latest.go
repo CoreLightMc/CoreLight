@@ -46,3 +46,17 @@ func (b *bot) input(pos mgl32.Vec3, yaw float32, tick uint64, acts ...protocol.P
 	}
 	return pk
 }
+
+func (b *bot) recipesOf(pk *packet.CraftingData) (out []recipe) {
+	name := func(s protocol.ItemStack) string { return b.itemOf(s) }
+	for _, r := range pk.ShapedRecipes {
+		out = append(out, recipe{r.RecipeNetworkID, r.Block, name(r.Output[0]), len(r.Input), tagOf(r.Input)})
+	}
+	for _, r := range pk.ShapelessRecipes {
+		out = append(out, recipe{r.RecipeNetworkID, r.Block, name(r.Output[0]), len(r.Input), tagOf(r.Input)})
+	}
+	for _, r := range pk.SmithingTransformRecipes {
+		out = append(out, recipe{r.RecipeNetworkID, r.Block, name(r.Result), 3, ""})
+	}
+	return out
+}

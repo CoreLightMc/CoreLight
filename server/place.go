@@ -189,8 +189,7 @@ func (w *World) occupied(pos world.BlockPos, id block.ID) bool {
 }
 
 var tileNames = map[string]string{
-	"standing_banner": "Banner", "wall_banner": "Banner", "bed": "Bed", "furnace": "Furnace", "blast_furnace": "BlastFurnace", "smoker": "Smoker",
-	"brewing_stand": "BrewingStand", "campfire": "Campfire", "soul_campfire": "Campfire", "flower_pot": "FlowerPot", "frame": "ItemFrame",
+	"standing_banner": "Banner", "wall_banner": "Banner", "bed": "Bed", "campfire": "Campfire", "soul_campfire": "Campfire", "flower_pot": "FlowerPot", "frame": "ItemFrame",
 	"glow_frame": "GlowItemFrame", "jukebox": "Jukebox", "lectern": "Lectern", "bell": "Bell", "enchanting_table": "EnchantTable", "beacon": "Beacon",
 	"daylight_detector": "DaylightDetector", "noteblock": "Music", "cauldron": "Cauldron", "unpowered_comparator": "Comparator",
 	"chiseled_bookshelf": "ChiseledBookshelf", "spore_blossom": "SporeBlossom", "decorated_pot": "DecoratedPot", "conduit": "Conduit",
