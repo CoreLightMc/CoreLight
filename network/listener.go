@@ -27,16 +27,20 @@ type Config struct {
 	Compression Compression
 	// Pong returns the text shown in the server list.
 	Pong func() string
+	// RakNet and NetherNet are the ways to connect. At least one is needed; NetherNet is off if it's nil.
+	RakNet    bool
+	NetherNet *NetherNetConfig
 	// Accept is called for every player who logged in, each time in a new goroutine. The connection ends when it returns.
 	Accept func(*Conn)
 	Log    *slog.Logger
 }
 
-// Listener takes players in over RakNet.
+// Listener takes players in over RakNet, NetherNet or both.
 type Listener struct {
-	conf Config
-	l    *raknet.Listener
-	key  *ecdsa.PrivateKey
+	conf   Config
+	raknet *raknet.Listener // or nil
+	nether *netherNet       // or nil
+	key    *ecdsa.PrivateKey
 }
 
 // Listen starts to take players in.
@@ -45,32 +49,85 @@ func Listen(conf Config) (*Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	l, err := raknet.ListenConfig{}.Listen(conf.Addr)
-	if err != nil {
-		return nil, fmt.Errorf("listen on %s: %w", conf.Addr, err)
+	l := &Listener{conf: conf, key: key}
+	if !conf.RakNet && conf.NetherNet == nil {
+		return nil, errors.New("there is no way to connect: neither RakNet nor NetherNet is on")
 	}
-	ln := &Listener{conf: conf, l: l, key: key}
-	l.PongDataFunc(func(net.Addr) []byte { return []byte(conf.Pong()) })
-	go ln.accept()
-	return ln, nil
+	if conf.RakNet {
+		if l.raknet, err = (raknet.ListenConfig{}).Listen(conf.Addr); err != nil {
+			return nil, fmt.Errorf("listen on %s: %w", conf.Addr, err)
+		}
+		l.raknet.PongDataFunc(func(net.Addr) []byte { return []byte(conf.Pong()) })
+	}
+	if conf.NetherNet != nil {
+		if l.nether, err = listenNetherNet(*conf.NetherNet, conf.Auth, conf.Log); err != nil {
+			l.Close()
+			return nil, fmt.Errorf("NetherNet on %s: %w", conf.NetherNet.Addr, err)
+		}
+		go l.accept(l.nether.accept)
+	}
+	if conf.RakNet {
+		go l.accept(func() (Transport, error) {
+			c, err := l.raknet.Accept()
+			if err != nil {
+				return nil, err
+			}
+			return c.(*raknet.Conn), nil
+		})
+	}
+	return l, nil
 }
 
 // ID is the server's number in the list of LAN games.
-func (l *Listener) ID() int64 { return l.l.ID() }
+func (l *Listener) ID() int64 {
+	if l.raknet == nil {
+		return 1
+	}
+	return l.raknet.ID()
+}
 
 // Addr is the address the server listens on.
-func (l *Listener) Addr() net.Addr { return l.l.Addr() }
+func (l *Listener) Addr() net.Addr {
+	if l.raknet == nil {
+		return l.nether.tcp
+	}
+	return l.raknet.Addr()
+}
+
+// NetherNetAddr is the TCP address on which the game asks for NetherNet, or nil if it's off.
+func (l *Listener) NetherNetAddr() net.Addr {
+	if l.nether == nil {
+		return nil
+	}
+	return l.nether.tcp
+}
+
+// Status changes what players who come over NetherNet see in the server list. For RakNet that's Config.Pong.
+func (l *Listener) Status(s Status) {
+	if l.nether != nil {
+		l.nether.status(s)
+	}
+}
 
 // Close stops taking players in. Connected players must be closed before.
-func (l *Listener) Close() error { return l.l.Close() }
+func (l *Listener) Close() error {
+	var errs []error
+	if l.raknet != nil {
+		errs = append(errs, l.raknet.Close())
+	}
+	if l.nether != nil {
+		errs = append(errs, l.nether.close())
+	}
+	return errors.Join(errs...)
+}
 
-func (l *Listener) accept() {
+func (l *Listener) accept(next func() (Transport, error)) {
 	for {
-		c, err := l.l.Accept()
+		t, err := next()
 		if err != nil {
 			return // closed
 		}
-		go l.handle(newConn(c.(*raknet.Conn), l.conf.Compression))
+		go l.handle(newConn(t, l.conf.Compression))
 	}
 }
 
@@ -155,16 +212,31 @@ func (l *Listener) login(c *Conn) error {
 	}
 	host, _, _ := net.SplitHostPort(c.Addr().String())
 	c.Login.IP = host
+	fromProxy := false
 	if l.trusted(host) {
 		if d := &c.Login.Client; d.WaterdogIP != "" {
 			c.Login.IP = d.WaterdogIP
 			if d.WaterdogXUID != "" {
 				c.Login.XUID, c.Login.Authenticated = d.WaterdogXUID, true
+				fromProxy = true
 			}
 		}
 	}
 	if l.conf.Auth && !c.Login.Authenticated {
 		return &LoginError{notSignedIn, fmt.Errorf("the game sent %q without an Xbox sign-in; version %s, protocol %d", c.Login.Name, c.Login.Client.GameVersion, v)}
+	}
+	if c.sealed != nil {
+		// Someone could have recorded this login elsewhere. The connection knows whose key the player really has.
+		if c.Login.Authenticated && !fromProxy {
+			switch key := c.sealed.secure(); {
+			case key != nil && c.Login.key.Equal(key):
+			case key == nil && !l.conf.Auth: // may play, but nobody vouches for the Xbox number
+				c.Login.Authenticated, c.Login.XUID = false, ""
+			default:
+				return badLogin(errors.New("the login belongs to another connection"))
+			}
+		}
+		return nil // it's encrypted already
 	}
 	if l.conf.Encryption {
 		if err := c.startEncryption(l.key); err != nil {

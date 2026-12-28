@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -42,6 +43,7 @@ type Config struct {
 	Worlds               []string `yaml:"worlds"`
 	ReadOnlyWorlds       []string `yaml:"read-only-worlds"`
 	Proxies              []string `yaml:"proxies"`
+	Transports           []string `yaml:"transports"`
 	Encryption           bool     `yaml:"encryption"`
 	CompressionLevel     int      `yaml:"compression-level"`
 	CompressionThreshold int      `yaml:"compression-threshold"`
@@ -57,6 +59,16 @@ type Config struct {
 		Blocks int      `yaml:"blocks-per-subchunk"`
 		Not    []string `yaml:"disabled-blocks"`
 	} `yaml:"chunk-ticking"`
+
+	NetherNet struct {
+		Port        int      `yaml:"port"`
+		UDPPorts    string   `yaml:"udp-ports"`
+		Addresses   []string `yaml:"addresses"`
+		Certificate string   `yaml:"certificate"`
+		Key         string   `yaml:"key"`
+
+		minPort, maxPort uint16
+	} `yaml:"nethernet"`
 }
 
 const defaultProperties = `# Settings of the server. They have the same names as in PocketMine.
@@ -87,6 +99,20 @@ read-only-worlds: []
 # Addresses of WaterdogPE proxies in front of this server, for example [127.0.0.1].
 # Their word on a player's real IP and Xbox number is taken, so put nothing else here.
 proxies: []
+# The ways to connect. raknet works for all versions. nethernet is the newer way, which the newest games try first.
+# [raknet, nethernet] allows both. Behind WaterdogPE raknet is enough; a new WaterdogPE takes nethernet by itself if it's on.
+transports: [raknet]
+nethernet:
+  # The TCP port where the game asks how to connect. 0 is the same number as server-port; players' games ask on the port they typed in.
+  port: 0
+  # The UDP port to play over, or several such as 20000-20999. Empty is the number after server-port.
+  # Both this and the TCP port must be open at the hosting provider.
+  udp-ports: ""
+  # The public IP, if the server is behind a router and doesn't know it itself.
+  addresses: []
+  # PEM files for HTTPS. Without them the game may ask players whether they trust the server.
+  certificate: ""
+  key: ""
 # Encrypts the connection. It isn't needed behind a proxy on the same machine or network.
 encryption: true
 # 1 is fast, 9 is small. Batches smaller than the threshold (in bytes) aren't compressed.
@@ -125,7 +151,7 @@ func fileOr(path, def string) ([]byte, error) {
 }
 
 func loadConfig(path string) (Config, error) {
-	c := Config{Encryption: true, CompressionLevel: 1, CompressionThreshold: 256, ChunksPerTick: 4, AutosaveMinutes: 5, SavePlayerData: true}
+	c := Config{Encryption: true, CompressionLevel: 1, CompressionThreshold: 256, ChunksPerTick: 4, AutosaveMinutes: 5, SavePlayerData: true, Transports: []string{"raknet"}}
 	c.Ticking.Radius, c.Ticking.Blocks = 3, 3
 	b, err := fileOr(filepath.Join(path, "server.properties"), defaultProperties)
 	if err != nil {
@@ -183,9 +209,54 @@ func loadConfig(path string) (Config, error) {
 	if err := yaml.Unmarshal(b, &c); err != nil {
 		bad = errors.Join(bad, fmt.Errorf("server.yml: %w", err))
 	}
+	for _, t := range c.Transports {
+		if t != "raknet" && t != "nethernet" {
+			bad = errors.Join(bad, fmt.Errorf("server.yml: transports can be raknet and nethernet, not %q", t))
+		}
+	}
+	if len(c.Transports) == 0 {
+		bad = errors.Join(bad, errors.New("server.yml: transports needs at least one of raknet and nethernet"))
+	}
+	n := &c.NetherNet
+	if n.Port < 0 || n.Port > 65535 {
+		bad = errors.Join(bad, fmt.Errorf("server.yml: nethernet port must be from 0 to 65535, not %d", n.Port))
+	} else if n.Port == 0 {
+		n.Port = c.Port
+	}
+	if n.minPort, n.maxPort, err = udpPorts(n.UDPPorts, c.Port); err != nil {
+		bad = errors.Join(bad, fmt.Errorf("server.yml: nethernet udp-ports: %w", err))
+	}
+	if (n.Certificate == "") != (n.Key == "") {
+		bad = errors.Join(bad, errors.New("server.yml: nethernet needs both certificate and key, or neither"))
+	}
+	for _, a := range n.Addresses {
+		if net.ParseIP(a) == nil {
+			bad = errors.Join(bad, fmt.Errorf("server.yml: nethernet addresses must be IPs, not %q", a))
+		}
+	}
 	c.ChunksPerTick, c.CompressionLevel = max(1, c.ChunksPerTick), max(1, min(9, c.CompressionLevel))
 	c.Ticking.Radius, c.Ticking.Blocks = max(0, min(16, c.Ticking.Radius)), max(0, min(4096, c.Ticking.Blocks))
 	return c, bad
+}
+
+// udpPorts reads "19133" or "20000-20999". Empty is the port after the server's.
+func udpPorts(s string, server int) (lo, hi uint16, err error) {
+	if s = strings.TrimSpace(s); s == "" {
+		if server == 0 || server == 65535 {
+			return 0, 0, nil // any
+		}
+		return uint16(server + 1), uint16(server + 1), nil
+	}
+	first, last, more := strings.Cut(s, "-")
+	if !more {
+		last = first
+	}
+	a, err1 := strconv.ParseUint(strings.TrimSpace(first), 10, 16)
+	b, err2 := strconv.ParseUint(strings.TrimSpace(last), 10, 16)
+	if err1 != nil || err2 != nil || a > b || a == 0 && b != 0 {
+		return 0, 0, fmt.Errorf("%q isn't a port or a range such as 20000-20999", s)
+	}
+	return uint16(a), uint16(b), nil
 }
 
 // ---- ops, white list and bans

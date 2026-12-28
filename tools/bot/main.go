@@ -32,6 +32,7 @@ import (
 
 var (
 	addr    = flag.String("addr", "127.0.0.1:19150", "server address")
+	nether  = flag.Bool("nethernet", false, "join over NetherNet instead of RakNet; the server needs xbox-auth=off")
 	only    = flag.String("versions", "", "comma separated game versions, empty for all")
 	stay    = flag.Duration("stay", 10*time.Second, "how long each bot stays")
 	expect  = flag.String("expect", "", "comma separated blocks that must be on the map")
@@ -171,7 +172,7 @@ func (b *bot) summary() string {
 func (b *bot) run(others int) error {
 	p := b.proto
 	dialing.Lock()
-	conn, err := minecraft.Dialer{
+	dialer := minecraft.Dialer{
 		Protocol: p,
 		// A proxy tells players apart by their XUID.
 		IdentityData: login.IdentityData{DisplayName: b.name, XUID: fmt.Sprintf("25354%011d", uuid.NewMD5(uuid.Nil, []byte(b.name)).ID()), Identity: uuid.NewMD5(uuid.Nil, []byte(b.name)).String()},
@@ -187,7 +188,8 @@ func (b *bot) run(others int) error {
 			}
 		},
 		EnableLegacyAuth: p.ID() < 818,
-	}.DialTimeout("raknet", *addr, 12*time.Second)
+	}
+	conn, err := b.dial(dialer)
 	dialing.Unlock()
 	if err != nil {
 		return fmt.Errorf("dial: %w", err)
