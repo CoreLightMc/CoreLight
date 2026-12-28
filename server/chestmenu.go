@@ -120,7 +120,7 @@ type openMenu struct {
 // still loading, or somebody in another world looks into the menu.
 func (p *Player) OpenMenu(m *ChestMenu) bool {
 	p.mine()
-	if !p.joined.Load() || p.dead || p.left || p.menuPlace(m.Size() == 54) == nil {
+	if !p.joined.Load() || p.dead || p.left || p.arriving != nil || p.menuPlace(m.Size() == 54) == nil {
 		return false
 	}
 	p.view.close() // it may be the same menu

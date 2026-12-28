@@ -42,6 +42,10 @@ func (p *Player) handle(pk protocol.Packet) {
 	if !p.joined.Load() {
 		return
 	}
+	if a, ok := pk.(*protocol.PlayerActionPacket); ok && a.Action == protocol.PlayerAction_DIMENSION_CHANGE_ACK {
+		p.dimensionAnswer()
+		return
+	}
 	if p.dead {
 		p.handleDead(pk)
 		return

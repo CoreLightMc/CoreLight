@@ -359,14 +359,12 @@ func (b *bot) act(stop chan struct{}) {
 }
 
 func (b *bot) handle(pk packet.Packet) error {
+	b.handleTravel(pk)
 	if *addons {
 		b.handlePlugins(pk)
 	}
 	if *builds {
 		b.handleBlocks(pk)
-	}
-	if *tour != "" {
-		b.handleTour(pk)
 	}
 	if *fights {
 		b.handleFight(pk)
@@ -450,7 +448,11 @@ func (b *bot) chunk(pk *packet.LevelChunk) error {
 			}
 		}
 	}
-	for i := range 24 {
+	height := 24
+	if pk.Dimension == packet.DimensionNether {
+		height = 8
+	}
+	for i := range height {
 		if _, err := layer(buf); err != nil {
 			return fmt.Errorf("biomes %d: %w", i, err)
 		}
