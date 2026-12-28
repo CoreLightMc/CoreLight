@@ -146,7 +146,7 @@ w.Do(func() { w.SetBlock(at, block.Of("stone")) })
 5. Don't start goroutines with `go`: a panic there ends the server. `server.Async` catches it.
 6. Allowed from everywhere: `Name`, `Online`, `Do`, `SendMessage`, `Messagef`, `SendTip`, `SendTitle`, `SendActionBar`, `SendForm`, `SetSidebar`, `SendBossBar`;
    `s.Players()`, `s.Player(name)`, `s.World(name)`, `s.Broadcast(text)`.
-7. `p.Teleport` to another world happens after the current event or command. To go on there: `p.TeleportThen(to, func() { … })`.
+7. `p.Teleport` to another world happens after the current event or command. To go on there: `p.TeleportThen(to, func() { … })`. The client then shows a loading screen for a moment. Forms, titles and toasts sent meanwhile wait until it's gone; `OpenMenu` returns false until then, and the player can't be hurt.
 
 Two players in one action: read what you need from the first, then go to the second.
 

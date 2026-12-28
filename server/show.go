@@ -55,6 +55,18 @@ func (p *Player) SendBossBar(b BossBar) {
 	}
 }
 
+// renewBossBar shows the bar again to a client that has forgotten it.
+func (p *Player) renewBossBar() {
+	p.ui.Lock()
+	b := p.bossBar
+	p.bossBar = nil
+	p.ui.Unlock()
+	if b != nil {
+		p.Send(protocol.BossEventPacket_Hide(p.id))
+		p.SendBossBar(*b)
+	}
+}
+
 // RemoveBossBar takes the bar away.
 func (p *Player) RemoveBossBar() {
 	p.ui.Lock()

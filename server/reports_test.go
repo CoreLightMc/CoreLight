@@ -268,18 +268,41 @@ func TestCopyTakesOriginal(t *testing.T) {
 	})
 }
 
-// A player who comes from another world mustn't see anything of it, nor fall because the ground isn't there yet.
+// The client goes on drawing the chunks of the last world unless its dimension changes, and it falls if the ground isn't there yet.
 func TestCleanArrival(t *testing.T) {
 	s := start(t, t.TempDir())
 	defer stop(t, s)
 	w := worlds(t, s, 2)[1]
 	var p *Player
-	early, there := 0, 0 // how often the client was told to go to its place
+	var dims, drawn []int64 // the dimensions the client was sent to
+	there, forms, answers := 0, 0, true
+	dim := int64(0)
 	s.defaultWorld.Wait(func() {
 		p = ghost(s, 766, func(pk protocol.Packet) {
-			if m, ok := pk.(*protocol.MovePlayerPacket); ok && m.Mode == protocol.MovePlayerPacket_MODE_TELEPORT {
-				if there++; p.arriving != nil || len(p.stale) > 0 || len(p.known) < 9 {
-					early++
+			switch pk := pk.(type) {
+			case *protocol.ChangeDimensionPacket:
+				if pk.Dimension == dim {
+					t.Error("sent to the dimension where it is; the client hangs then")
+				}
+				dim = pk.Dimension
+				dims = append(dims, dim)
+			case *protocol.LevelChunkPacket:
+				if drawn = append(drawn, pk.DimensionId); pk.DimensionId != dim {
+					t.Error("a chunk of another dimension")
+				}
+			case *protocol.PlayerActionPacket:
+				if pk.Action == protocol.PlayerAction_DIMENSION_CHANGE_ACK && answers {
+					p.Do(func() { p.handle(protocol.PlayerActionPacket_Create(p.id, pk.Action, nil, nil, 0)) })
+				}
+			case *protocol.ModalFormRequestPacket:
+				if forms++; p.arriving != nil {
+					t.Error("a form behind the loading screen")
+				}
+			case *protocol.MovePlayerPacket:
+				if pk.Mode == protocol.MovePlayerPacket_MODE_TELEPORT {
+					if there++; p.arriving != nil || len(p.known) < 9 || dim != 0 {
+						t.Error("too early at its place, with", len(p.known), "chunks in dimension", dim)
+					}
 				}
 			}
 		})
@@ -298,7 +321,9 @@ func TestCleanArrival(t *testing.T) {
 	}
 	all := len(chunkOffsets(4))
 	wait(s.defaultWorld, "no chunks", func() bool { return len(p.known) == all })
-	s.defaultWorld.Wait(func() { p.Teleport(w.SpawnLocation()) })
+	s.defaultWorld.Wait(func() {
+		p.TeleportThen(w.SpawnLocation(), func() { p.SendForm(&CustomForm{Title: "Hello"}) })
+	})
 	wait(w, "never arrived", func() bool {
 		if p.arriving != nil {
 			at := p.loc
@@ -306,33 +331,65 @@ func TestCleanArrival(t *testing.T) {
 			if _, ok := p.reach(netPos(at.Block())); ok || p.loc != at {
 				t.Error("the client did something in a world that it doesn't show yet")
 			}
+			if p.arriving.stage == leaving && len(p.known) > 0 {
+				t.Error("chunks of the new world in the empty nether")
+			}
+			return false
+		}
+		return there == 1 && forms == 1 && slices.Equal(dims, []int64{1, 0}) && len(drawn) == 49
+	})
+	wait(w, "chunks are missing", func() bool { return len(p.known) == all && !p.hurry })
+
+	// On to other worlds at every step of the way. In the end all must be there, and the client in the overworld.
+	for _, stage := range []arrivalStage{leaving, coming, entering} {
+		w.Wait(func() {
+			answers, dims, there = false, nil, 0
+			p.Teleport(s.defaultWorld.SpawnLocation())
+		})
+		wait(s.defaultWorld, "stuck before", func() bool {
+			if p.arriving.stage != stage {
+				p.arriving.need = nil
+				p.dimensionAnswer()
+				return false
+			}
+			answers = true
+			p.Teleport(w.SpawnLocation())
+			return true
+		})
+		w.Wait(func() {
+			p.Teleport(Location{Pos: Vec3{X: 1000, Y: 10, Z: 1000}})
+			if a := p.arriving; a == nil || a.again != (stage != leaving) {
+				t.Errorf("stage %d: %+v", stage, a)
+			} else if stage != coming {
+				p.dimensionAnswer() // to what came while the client was silent
+			}
+		})
+		wait(w, "never came back", func() bool { return p.arriving == nil && len(p.known) == all })
+		w.Wait(func() {
+			want := []int64{1, 0, 1, 0}
+			if stage == leaving {
+				want = want[2:]
+			}
+			if there != 1 || p.loc.Pos.X != 1000 || !slices.Equal(dims, want) {
+				t.Error("stage", stage, there, "arrivals at", p.loc.Pos, "through", dims)
+			}
+			p.Teleport(w.SpawnLocation())
+		})
+		wait(w, "no chunks at the spawn", func() bool { return len(p.known) == all })
+	}
+
+	// A client that never answers, and a disk that hangs.
+	w.Wait(func() {
+		answers, there = false, 0
+		p.Teleport(s.defaultWorld.SpawnLocation())
+	})
+	wait(s.defaultWorld, "waits forever", func() bool {
+		if a := p.arriving; a != nil {
+			a.until = min(a.until, p.now+1)
+			a.need = map[world.ChunkPos]struct{}{{X: 9999}: {}}
 			return false
 		}
 		return there == 1
 	})
-	wait(w, "chunks are missing", func() bool { return len(p.known) == all && !p.hurry })
-	// Back and forth, before the chunks have come. In the end all must be there and nothing old.
-	w.Wait(func() {
-		p.TeleportThen(s.defaultWorld.SpawnLocation(), func() {
-			if len(p.stale) != all || p.arriving == nil {
-				t.Error(len(p.stale), "chunks of the last world")
-			}
-			p.TeleportThen(w.SpawnLocation(), func() {
-				p.Teleport(Location{Pos: Vec3{X: 1000, Y: 10, Z: 1000}})
-				if len(p.arriving.need) != 9 {
-					t.Error("waits for", len(p.arriving.need))
-				}
-			})
-		})
-	})
-	wait(w, "never came back", func() bool { return p.arriving == nil && len(p.known) == all && len(p.stale) == 0 })
-	w.Wait(func() {
-		if early > 0 || there != 2 || p.loc.Pos.X != 1000 {
-			t.Error(early, "of", there, "times too early, now at", p.loc.Pos)
-		}
-		// Even if the disk hangs, the player arrives at some time.
-		p.arriving = &arrival{need: map[world.ChunkPos]struct{}{{X: 9999}: {}}, until: p.now + 3}
-	})
-	wait(w, "waits forever", func() bool { return p.arriving == nil })
-	w.Wait(func() { forget(p) })
+	s.defaultWorld.Wait(func() { forget(p) })
 }

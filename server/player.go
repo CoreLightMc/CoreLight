@@ -95,9 +95,10 @@ type Player struct {
 	wanted       []world.ChunkPos // chunks to send, nearest first
 	loading      map[world.ChunkPos]struct{}
 	center       world.ChunkPos
-	stale        map[world.ChunkPos]struct{} // chunks of the last world that the client still shows
-	arriving     *arrival                    // nil if the player is at their place
-	hurry        bool                        // the chunks are to come faster, until all are there
+	arriving     *arrival    // nil if the player is at their place
+	travelling   atomic.Bool // whether there is an arrival, for other goroutines
+	whenThere    []func()    // what waits for the end of the loading screen
+	hurry        bool        // the chunks are to come faster, until all are there
 	sentChunks   int
 
 	seen   map[*Player]struct{}
@@ -442,17 +443,12 @@ func (p *Player) disappear() {
 	p.stopBreaking()
 	p.stopUsing()
 	p.signEdit = nil
-	if p.view.box != nil || p.view.menu != nil || p.view.waiting != nil {
+	if p.view.windowOpen || p.view.box != nil || p.view.menu != nil || p.view.waiting != nil {
 		p.view.close()
 	}
-	if p.stale == nil {
-		p.stale = map[world.ChunkPos]struct{}{}
-	}
 	for pos := range p.known {
-		p.stale[pos] = struct{}{}
 		p.forget(pos)
 	}
-	p.arriving = nil
 	clear(p.loading)
 	p.wanted = nil
 	for o := range p.seen {
@@ -541,8 +537,9 @@ func (p *Player) orderChunks() {
 			p.forget(pos)
 		}
 	}
-	b := p.loc.Block()
-	p.Send(protocol.NetworkChunkPublisherUpdatePacket_Create(netPos(b), int64(p.viewDistance)*16, nil))
+	if p.arriving.open() {
+		p.Send(protocol.NetworkChunkPublisherUpdatePacket_Create(netPos(p.loc.Block()), int64(p.viewDistance)*16, nil))
+	}
 }
 
 func (p *Player) forget(pos world.ChunkPos) {
@@ -556,6 +553,9 @@ func (p *Player) forget(pos world.ChunkPos) {
 }
 
 func (p *Player) sendChunks() {
+	if !p.arriving.open() {
+		return
+	}
 	limit := p.s.Conf.ChunksPerTick
 	p.hurry = p.hurry && len(p.wanted) > 0
 	if !p.joined.Load() || p.hurry {
@@ -618,7 +618,6 @@ func (p *Player) sendChunk(w *World, pos world.ChunkPos, c *column, b []byte) {
 	}
 	p.conn.SendBatch(b, nil)
 	p.known[pos] = struct{}{}
-	delete(p.stale, pos)
 	if p.arriving != nil {
 		delete(p.arriving.need, pos)
 	}
@@ -803,9 +802,10 @@ func (p *Player) teleport(to Location, force bool) bool {
 	if p.stage == stagePacks || p.viewDistance == 0 {
 		return true
 	}
-	if p.arriving != nil { // the client hasn't been told about the first place yet
-		p.startArriving()
-		p.orderChunks()
+	if p.arriving != nil { // the client gets its place at the end
+		if p.orderChunks(); p.arriving.open() {
+			p.needNearest()
+		}
 		return true
 	}
 	p.sendPosition(protocol.MovePlayerPacket_MODE_TELEPORT)
@@ -832,7 +832,7 @@ func round4(v float64) float64 { return math.Round(v*1e4) / 1e4 }
 
 func (p *Player) move(pos Vec3, yaw, pitch, headYaw float64) {
 	if p.arriving != nil {
-		return // the client is still at its old place
+		return // the client is still behind the loading screen
 	}
 	if p.asleep != nil {
 		return // the client counts the position in a bed differently, and who sleeps doesn't walk
@@ -1112,6 +1112,10 @@ func (p *Player) SendActionBar(m string) { p.Send(protocol.SetTitlePacket_Action
 
 // SendTitle shows a big text. Times are in ticks; with all three 0 the usual times are used.
 func (p *Player) SendTitle(title, subtitle string, fadeIn, stay, fadeOut int) {
+	p.onceThere(func() { p.sendTitle(title, subtitle, fadeIn, stay, fadeOut) })
+}
+
+func (p *Player) sendTitle(title, subtitle string, fadeIn, stay, fadeOut int) {
 	if fadeIn+stay+fadeOut > 0 {
 		p.Send(protocol.SetTitlePacket_SetAnimationTimes(int64(fadeIn), int64(stay), int64(fadeOut)))
 	} else {
@@ -1125,7 +1129,7 @@ func (p *Player) SendTitle(title, subtitle string, fadeIn, stay, fadeOut int) {
 
 // SendToast shows a notification at the top of the screen.
 func (p *Player) SendToast(title, body string) {
-	p.Send(protocol.ToastRequestPacket_Create(title, body))
+	p.onceThere(func() { p.Send(protocol.ToastRequestPacket_Create(title, body)) })
 }
 
 // PlaySound plays a sound of the game or a resource pack for the player, where they stand.

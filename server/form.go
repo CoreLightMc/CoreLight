@@ -237,7 +237,8 @@ func (p *Player) sendForm(f Form) {
 	id := p.formID
 	p.forms[id] = f
 	p.ui.Unlock()
-	p.Send(protocol.ModalFormRequestPacket_Create(id, toJSON(f.json())))
+	data := toJSON(f.json())
+	p.onceThere(func() { p.Send(protocol.ModalFormRequestPacket_Create(id, data)) })
 }
 
 func (p *Player) formResponse(pk *protocol.ModalFormResponsePacket) {
