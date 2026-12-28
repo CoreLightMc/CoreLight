@@ -88,14 +88,17 @@ func signIn(t *testing.T, c *Conn, info, data string) string {
 	const v = protocol.PROTOCOL_1_26_20
 	c.protocol = v
 	if err := c.sendNow(protocol.RequestNetworkSettingsPacket_Create(v)); err != nil {
-		t.Fatal(err)
+		t.Error(err)
+		return ""
 	}
 	if _, err := answer[*protocol.NetworkSettingsPacket](c); err != nil {
-		t.Fatal(err)
+		t.Error(err)
+		return ""
 	}
 	c.compressed = true
 	if err := c.sendNow(protocol.LoginPacket_Create(v, info, data)); err != nil {
-		t.Fatal(err)
+		t.Error(err)
+		return ""
 	}
 	pk, err := answer[*protocol.DisconnectPacket](c)
 	if err != nil {
