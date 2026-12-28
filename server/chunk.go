@@ -40,8 +40,12 @@ func appendLayer(b []byte, p *world.Paletted, id func(uint32) int64) []byte {
 // tileTags are the tags of saved tiles that the client doesn't need. Showing what is in a chest would help cheaters.
 var hiddenTileTags = []string{"Items", "Lock", "LootTable", "LootTableSeed", "Command", "LastOutput", "PMMPDataVersion"}
 
-// encodeChunk makes the packet of a chunk for one version. c must not be in use by others.
+// encodeChunk makes a chunk ready for one version. c must not be in use by others.
 func encodeChunk(pos world.ChunkPos, c *world.Chunk, proto int64, comp network.Compression) ([]byte, error) {
+	return network.Batch(proto, comp, chunkPacket(pos, c, proto))
+}
+
+func chunkPacket(pos world.ChunkPos, c *world.Chunk, proto int64) protocol.Packet {
 	palette := block.ForProtocol(int32(proto))
 	count := 0
 	for i, s := range c.Subs {
@@ -69,8 +73,8 @@ func encodeChunk(pos world.ChunkPos, c *world.Chunk, proto int64, comp network.C
 	for _, t := range c.Tiles {
 		b = nbt.Append(b, publicTile(t, proto), nbt.Network)
 	}
-	return network.Batch(proto, comp, protocol.LevelChunkPacket_Create(
-		protocol.NewChunkPosition(int64(pos.X), int64(pos.Z)), protocol.DimensionIds_OVERWORLD, int64(count), nil, false, nil, string(b), false))
+	return protocol.LevelChunkPacket_Create(
+		protocol.NewChunkPosition(int64(pos.X), int64(pos.Z)), protocol.DimensionIds_OVERWORLD, int64(count), nil, false, nil, string(b), false)
 }
 
 // chunkOffsets returns the chunks around a player within a radius, nearest first.
