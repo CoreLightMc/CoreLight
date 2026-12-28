@@ -23,7 +23,7 @@ type breaking struct {
 
 // reach returns the position if the player can touch the block there.
 func (p *Player) reach(b *protocol.BlockPosition) (pos world.BlockPos, ok bool) {
-	if b == nil || b.Y < world.MinY || b.Y >= world.MaxY || p.mode == Spectator {
+	if b == nil || p.arriving != nil || b.Y < world.MinY || b.Y >= world.MaxY || p.mode == Spectator {
 		return pos, false
 	}
 	pos = world.BlockPos{X: int32(b.X), Y: int32(b.Y), Z: int32(b.Z)}

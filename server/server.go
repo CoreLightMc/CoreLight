@@ -28,7 +28,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.5.2"
+	Version = "0.5.3"
 )
 
 // Server is a running server.

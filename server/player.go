@@ -95,6 +95,9 @@ type Player struct {
 	wanted       []world.ChunkPos // chunks to send, nearest first
 	loading      map[world.ChunkPos]struct{}
 	center       world.ChunkPos
+	stale        map[world.ChunkPos]struct{} // chunks of the last world that the client still shows
+	arriving     *arrival                    // nil if the player is at their place
+	hurry        bool                        // the chunks are to come faster, until all are there
 	sentChunks   int
 
 	seen   map[*Player]struct{}
@@ -442,9 +445,14 @@ func (p *Player) disappear() {
 	if p.view.box != nil || p.view.menu != nil || p.view.waiting != nil {
 		p.view.close()
 	}
+	if p.stale == nil {
+		p.stale = map[world.ChunkPos]struct{}{}
+	}
 	for pos := range p.known {
+		p.stale[pos] = struct{}{}
 		p.forget(pos)
 	}
+	p.arriving = nil
 	clear(p.loading)
 	p.wanted = nil
 	for o := range p.seen {
@@ -452,21 +460,6 @@ func (p *Player) disappear() {
 	}
 	clear(p.seen)
 	p.vanish()
-}
-
-// appear shows the new world to a player who comes from another one.
-func (p *Player) appear() {
-	if p.viewDistance == 0 {
-		return
-	}
-	p.sendPosition(protocol.MovePlayerPacket_MODE_TELEPORT)
-	p.orderChunks()
-	if p.joined.Load() {
-		w := p.loc.World
-		p.updateSeen()
-		p.sendTime()
-		p.Send(protocol.SetDifficultyPacket_Create(int64(w.Difficulty())), protocol.SetSpawnPositionPacket_WorldSpawn(netPos(w.Spawn()), protocol.DimensionIds_OVERWORLD))
-	}
 }
 
 // Kick throws the player out with a message, unless a plugin prevents it.
@@ -507,6 +500,7 @@ func (p *Player) tick() {
 		return
 	}
 	p.sendChunks()
+	p.checkArrival()
 	if p.joined.Load() {
 		if p.live(); p.closed.Load() {
 			return
@@ -563,7 +557,8 @@ func (p *Player) forget(pos world.ChunkPos) {
 
 func (p *Player) sendChunks() {
 	limit := p.s.Conf.ChunksPerTick
-	if !p.joined.Load() {
+	p.hurry = p.hurry && len(p.wanted) > 0
+	if !p.joined.Load() || p.hurry {
 		limit *= 4 // nobody likes loading screens
 	}
 	for n := 0; n < limit && len(p.wanted) > 0 && len(p.loading) < 4*p.s.Conf.ChunksPerTick; n++ {
@@ -623,6 +618,10 @@ func (p *Player) sendChunk(w *World, pos world.ChunkPos, c *column, b []byte) {
 	}
 	p.conn.SendBatch(b, nil)
 	p.known[pos] = struct{}{}
+	delete(p.stale, pos)
+	if p.arriving != nil {
+		delete(p.arriving.need, pos)
+	}
 	c.viewers[p] = struct{}{}
 	p.sentChunks++
 	if !p.joined.Load() {
@@ -804,6 +803,11 @@ func (p *Player) teleport(to Location, force bool) bool {
 	if p.stage == stagePacks || p.viewDistance == 0 {
 		return true
 	}
+	if p.arriving != nil { // the client hasn't been told about the first place yet
+		p.startArriving()
+		p.orderChunks()
+		return true
+	}
 	p.sendPosition(protocol.MovePlayerPacket_MODE_TELEPORT)
 	p.orderChunks()
 	if p.joined.Load() {
@@ -827,6 +831,9 @@ func finite(vs ...float64) bool {
 func round4(v float64) float64 { return math.Round(v*1e4) / 1e4 }
 
 func (p *Player) move(pos Vec3, yaw, pitch, headYaw float64) {
+	if p.arriving != nil {
+		return // the client is still at its old place
+	}
 	if p.asleep != nil {
 		return // the client counts the position in a bed differently, and who sleeps doesn't walk
 	}

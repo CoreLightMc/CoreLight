@@ -3,6 +3,7 @@ package server
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"corelight/block"
 	"corelight/item"
@@ -265,4 +266,73 @@ func TestCopyTakesOriginal(t *testing.T) {
 			t.Error("the copy was taken twice")
 		}
 	})
+}
+
+// A player who comes from another world mustn't see anything of it, nor fall because the ground isn't there yet.
+func TestCleanArrival(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	w := worlds(t, s, 2)[1]
+	var p *Player
+	early, there := 0, 0 // how often the client was told to go to its place
+	s.defaultWorld.Wait(func() {
+		p = ghost(s, 766, func(pk protocol.Packet) {
+			if m, ok := pk.(*protocol.MovePlayerPacket); ok && m.Mode == protocol.MovePlayerPacket_MODE_TELEPORT {
+				if there++; p.arriving != nil || len(p.stale) > 0 || len(p.known) < 9 {
+					early++
+				}
+			}
+		})
+		p.orderChunks()
+	})
+	wait := func(w *World, what string, f func() bool) {
+		t.Helper()
+		for range 200 {
+			ok := false
+			if w.Wait(func() { ok = p.in(w) && f() }); ok {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatal(what)
+	}
+	all := len(chunkOffsets(4))
+	wait(s.defaultWorld, "no chunks", func() bool { return len(p.known) == all })
+	s.defaultWorld.Wait(func() { p.Teleport(w.SpawnLocation()) })
+	wait(w, "never arrived", func() bool {
+		if p.arriving != nil {
+			at := p.loc
+			p.move(Vec3{X: at.Pos.X + 1, Y: at.Pos.Y + eyeHeight, Z: at.Pos.Z}, 0, 0, 0)
+			if _, ok := p.reach(netPos(at.Block())); ok || p.loc != at {
+				t.Error("the client did something in a world that it doesn't show yet")
+			}
+			return false
+		}
+		return there == 1
+	})
+	wait(w, "chunks are missing", func() bool { return len(p.known) == all && !p.hurry })
+	// Back and forth, before the chunks have come. In the end all must be there and nothing old.
+	w.Wait(func() {
+		p.TeleportThen(s.defaultWorld.SpawnLocation(), func() {
+			if len(p.stale) != all || p.arriving == nil {
+				t.Error(len(p.stale), "chunks of the last world")
+			}
+			p.TeleportThen(w.SpawnLocation(), func() {
+				p.Teleport(Location{Pos: Vec3{X: 1000, Y: 10, Z: 1000}})
+				if len(p.arriving.need) != 9 {
+					t.Error("waits for", len(p.arriving.need))
+				}
+			})
+		})
+	})
+	wait(w, "never came back", func() bool { return p.arriving == nil && len(p.known) == all && len(p.stale) == 0 })
+	w.Wait(func() {
+		if early > 0 || there != 2 || p.loc.Pos.X != 1000 {
+			t.Error(early, "of", there, "times too early, now at", p.loc.Pos)
+		}
+		// Even if the disk hangs, the player arrives at some time.
+		p.arriving = &arrival{need: map[world.ChunkPos]struct{}{{X: 9999}: {}}, until: p.now + 3}
+	})
+	wait(w, "waits forever", func() bool { return p.arriving == nil })
+	w.Wait(func() { forget(p) })
 }
