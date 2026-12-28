@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"apex/block"
 	"apex/network"
 	"apex/protocol"
 )
@@ -48,10 +49,12 @@ type Server struct {
 	stopping     atomic.Bool
 	whitelist    atomic.Bool
 	pong         atomic.Pointer[string]
-	encoding     chan struct{}  // limits the goroutines that encode chunks
-	loading      sync.Mutex     // held while a world is opened
-	open         sync.WaitGroup // the worlds whose loop hasn't ended
-	roster       sync.Mutex     // held while the clients' lists of players are changed
+	encoding     chan struct{}              // limits the goroutines that encode chunks
+	loading      sync.Mutex                 // held while a world is opened
+	open         sync.WaitGroup             // the worlds whose loop hasn't ended
+	roster       sync.Mutex                 // held while the clients' lists of players are changed
+	book         atomic.Pointer[recipeBook] // nil for the game's own recipes
+	bookChange   sync.Mutex
 
 	mu          sync.RWMutex // for what follows
 	worlds      map[string]*World
@@ -115,6 +118,7 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 		s.run(s, s.doTick, s.stopping.Load)
 		s.shutdown()
 	}()
+	go s.protect("reading the recipes", func() { s.recipeBook() }) // so that the first player doesn't wait for it
 	log.Info("server is ready", "address", s.listener.Addr(), "took", time.Since(begin).Round(time.Millisecond))
 	return s, nil
 }
@@ -334,8 +338,30 @@ func (s *Server) send(to []*Player, packets ...protocol.Packet) {
 	}
 }
 
+// prepare makes the big lists that clients of a version get when they join. The first time this can take a second, which
+// no loop may wait for: everybody in that world would lag.
+func (s *Server) prepare(proto int64) {
+	block.ForProtocol(int32(proto))
+	itemTable(proto)
+	blockProperties(proto)
+	creativeFor(proto)
+	s.recipeBook().forProtocol(proto)
+	actorIdentifiers()
+	switch {
+	case proto >= protocol.PROTOCOL_1_26_50:
+		jigsawStructures()
+		voxelShapes()
+		biomes()
+	case proto >= protocol.PROTOCOL_1_21_80:
+		biomes()
+	default:
+		legacyBiomes()
+	}
+}
+
 // accept lets a player who has signed in into the server and handles their packets. It runs in its own goroutine.
 func (s *Server) accept(c *network.Conn) {
+	s.protect("preparing a version", func() { s.prepare(c.Protocol()) })
 	var p, old *Player
 	for {
 		if !s.Wait(func() { p, old = s.login(c) }) || p == nil && old == nil {

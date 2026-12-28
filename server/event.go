@@ -326,6 +326,61 @@ type (
 		Pos       world.BlockPos
 		Inventory *Inventory
 	}
+	// CraftItemEvent is called before a player makes something: in the crafting grid, or at any of the tables.
+	CraftItemEvent struct {
+		Cancellable
+		Player  *Player
+		Station string       // where, such as "crafting_table", "anvil", "enchanting_table" or "smithing_table"
+		Recipe  *item.Recipe // nil at an anvil, an enchanting table, a grindstone and a loom
+		Times   int
+		Input   []item.Stack // what is used up; don't change it
+		Output  []item.Stack // what is made; don't change it
+	}
+	// PlayerUseAnvilEvent is called when a player wants to take something out of an anvil. The CraftItemEvent follows
+	// if they have enough levels.
+	PlayerUseAnvilEvent struct {
+		Cancellable
+		Player   *Player
+		World    *World
+		Pos      world.BlockPos
+		Item     item.Stack
+		Material item.Stack // may be empty
+		Result   item.Stack // can be changed
+		Cost     int        // levels; can be changed
+	}
+	// PlayerEnchantOptionsEvent is called when an enchanting table makes its offers for an item.
+	PlayerEnchantOptionsEvent struct {
+		Player  *Player
+		World   *World
+		Pos     world.BlockPos
+		Item    item.Stack
+		Options []item.EnchantOption // up to three; can be changed
+	}
+	// FurnaceBurnEvent is called when a furnace is about to burn a piece of fuel.
+	FurnaceBurnEvent struct {
+		Cancellable
+		World *World
+		Pos   world.BlockPos
+		Fuel  item.Stack
+		Time  int // ticks; can be changed
+	}
+	// FurnaceSmeltEvent is called when a furnace has smelted something.
+	FurnaceSmeltEvent struct {
+		Cancellable
+		World  *World
+		Pos    world.BlockPos
+		Source item.Stack
+		Result item.Stack // can be changed
+	}
+	// BrewItemEvent is called when a brewing stand has made a potion.
+	BrewItemEvent struct {
+		Cancellable
+		World      *World
+		Pos        world.BlockPos
+		Ingredient item.Stack
+		Source     item.Stack
+		Result     item.Stack // can be changed
+	}
 	// PlayerInteractEvent is called when a player clicks on a block.
 	PlayerInteractEvent struct {
 		Cancellable

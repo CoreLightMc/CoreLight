@@ -30,6 +30,14 @@ func boxOf(id block.ID) (k boxKind, ok bool) {
 		return boxKind{"Barrel", 27, protocol.WindowTypes_CONTAINER}, true
 	case strings.HasSuffix(n, "shulker_box"):
 		return boxKind{"ShulkerBox", 27, protocol.WindowTypes_CONTAINER}, true
+	case n == "furnace", n == "lit_furnace":
+		return boxKind{"Furnace", 3, protocol.WindowTypes_FURNACE}, true
+	case n == "blast_furnace", n == "lit_blast_furnace":
+		return boxKind{"BlastFurnace", 3, protocol.WindowTypes_BLAST_FURNACE}, true
+	case n == "smoker", n == "lit_smoker":
+		return boxKind{"Smoker", 3, protocol.WindowTypes_SMOKER}, true
+	case n == "brewing_stand":
+		return boxKind{"BrewingStand", 5, protocol.WindowTypes_BREWING_STAND}, true
 	case n == "hopper":
 		return boxKind{"Hopper", 5, protocol.WindowTypes_HOPPER}, true
 	case n == "dispenser":
@@ -50,6 +58,7 @@ type blockInventory struct {
 	col     *column
 	viewers map[*Player]struct{}
 	unknown map[int]*nbt.Compound // items this server doesn't know, to be saved as they were
+	machine machine               // what a furnace or a brewing stand does with it, or nil
 	dirty   bool
 	closed  bool
 }
@@ -90,11 +99,17 @@ func (w *World) box(p world.BlockPos) *blockInventory {
 		b.accepts = func(_ int, s item.Stack) bool { return !isShulker(s.Name) }
 	}
 	b.OnChange(func(int, item.Stack) { b.dirty, c.OtherChanged = true, true })
+	if b.machine = newMachine(k.tile, t); b.machine != nil {
+		b.accepts = b.machine.accepts
+		b.OnChange(func(int, item.Stack) { w.machines[p] = struct{}{} })
+	}
 	c.boxes[p] = b
 	return b
 }
 
 // Container is what is in a chest, barrel, shulker box, hopper, dispenser or dropper; of a big chest only this half.
+// A furnace has the slots 0 (what is smelted), 1 (fuel) and 2 (the result); a brewing stand 0 (the ingredient),
+// 1 to 3 (the bottles) and 4 (blaze powder).
 // It's nil for other blocks.
 func (w *World) Container(p world.BlockPos) *Inventory {
 	if b := w.box(p); b != nil {
@@ -123,6 +138,9 @@ func (b *blockInventory) store() {
 			t.Remove("Items")
 		} else {
 			t.SetTag("Items", l)
+		}
+		if b.machine != nil {
+			b.machine.save(t)
 		}
 		b.col.Tiles[b.pos] = t
 	}

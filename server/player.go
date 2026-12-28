@@ -121,6 +121,7 @@ type Player struct {
 	food, foodTicks                 int
 	saturation, exhaustion          float64
 	level                           int
+	enchantSeed                     int32   // decides what enchanting tables offer
 	progress                        float64 // to the next level, from 0 to 1
 	effects                         map[effect.Type]effect.Effect
 	dead                            bool
@@ -319,7 +320,8 @@ func (p *Player) begin() {
 	p.view.sync()
 	p.view.sendHeld()
 	p.sendCreative()
-	p.Send(protocol.CraftingDataPacket_Create(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, true, nil))
+	p.Send(trims(proto))
+	p.sendRecipes()
 	list := []*protocol.PlayerListEntry{p.listEntry()}
 	p.listed = map[*Player]bool{}
 	for _, o := range s.onlineNow() {

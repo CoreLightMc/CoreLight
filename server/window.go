@@ -30,6 +30,8 @@ type inventoryView struct {
 	closing    bool   // the server closed the window and the client hasn't confirmed it yet
 	openLater  func() // the next window, which waits for that
 	box        *openBox
+	table      *openTable
+	nextOffer  int64 // the last number given to an offer of an enchanting table
 }
 
 // openBox is a chest or the like that the player looks into.
@@ -113,9 +115,16 @@ func (v *inventoryView) locateUI(container, slot int64) (*trackedInventory, int,
 		return v.locate(protocol.ContainerIds_INVENTORY, slot)
 	case protocol.ContainerUIIds_OFFHAND:
 		return v.locate(protocol.ContainerIds_OFFHAND, 0) // the client sends a wrong slot
-	case protocol.ContainerUIIds_CURSOR, protocol.ContainerUIIds_CRAFTING_INPUT:
+	case protocol.ContainerUIIds_CURSOR, protocol.ContainerUIIds_CRAFTING_INPUT, protocol.ContainerUIIds_ANVIL_INPUT, protocol.ContainerUIIds_ANVIL_MATERIAL,
+		protocol.ContainerUIIds_CARTOGRAPHY_INPUT, protocol.ContainerUIIds_CARTOGRAPHY_ADDITIONAL, protocol.ContainerUIIds_ENCHANTING_INPUT,
+		protocol.ContainerUIIds_ENCHANTING_MATERIAL, protocol.ContainerUIIds_GRINDSTONE_INPUT, protocol.ContainerUIIds_GRINDSTONE_ADDITIONAL,
+		protocol.ContainerUIIds_LOOM_INPUT, protocol.ContainerUIIds_LOOM_DYE, protocol.ContainerUIIds_LOOM_MATERIAL, protocol.ContainerUIIds_SMITHING_TABLE_INPUT,
+		protocol.ContainerUIIds_SMITHING_TABLE_MATERIAL, protocol.ContainerUIIds_SMITHING_TABLE_TEMPLATE, protocol.ContainerUIIds_STONECUTTER_INPUT:
 		return v.locate(protocol.ContainerIds_UI, slot)
-	case protocol.ContainerUIIds_LEVEL_ENTITY, protocol.ContainerUIIds_BARREL, protocol.ContainerUIIds_SHULKER_BOX:
+	case protocol.ContainerUIIds_LEVEL_ENTITY, protocol.ContainerUIIds_BARREL, protocol.ContainerUIIds_SHULKER_BOX, protocol.ContainerUIIds_FURNACE_INGREDIENT,
+		protocol.ContainerUIIds_FURNACE_FUEL, protocol.ContainerUIIds_FURNACE_RESULT, protocol.ContainerUIIds_BLAST_FURNACE_INGREDIENT,
+		protocol.ContainerUIIds_SMOKER_INGREDIENT, protocol.ContainerUIIds_BREWING_STAND_INPUT, protocol.ContainerUIIds_BREWING_STAND_RESULT,
+		protocol.ContainerUIIds_BREWING_STAND_FUEL:
 		if v.box != nil && v.windowOpen {
 			return v.locate(v.window, slot)
 		}
@@ -303,12 +312,16 @@ func (v *inventoryView) openBlock(kind int64, at world.BlockPos, parts []*blockI
 		v.syncThese(v.box.views)
 		for _, b := range parts {
 			b.look(v.p, true)
+			if b.machine != nil {
+				b.show(v.p, [3]int64{-1, -1, -1})
+			}
 		}
 	})
 }
 
-// forgetBox ends looking into a chest.
+// forgetBox ends looking into a chest or working at a table.
 func (v *inventoryView) forgetBox() {
+	v.forgetTable()
 	b := v.box
 	if b == nil {
 		return
@@ -358,8 +371,15 @@ func (v *inventoryView) clientClosed(id int64) {
 	}
 }
 
-// watchBox closes a chest that the player has gone away from.
+// watchBox closes a chest or a table that the player has gone away from. Tables are also closed when they're gone.
 func (v *inventoryView) watchBox() {
+	if t := v.table; t != nil {
+		if v.p.loc.World != t.w || Distance(v.p.loc.Pos, middle(t.pos)) > 16 {
+			v.close()
+		} else if k, _ := tableOf(t.w.Block(t.pos)); k.station != t.station {
+			v.close()
+		}
+	}
 	if v.box == nil {
 		return
 	}

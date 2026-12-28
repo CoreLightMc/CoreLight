@@ -69,7 +69,7 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 		w.change(pos, id.WithBit("open_bit", !id.Open()))
 		sound(!id.Open(), protocol.LevelSoundEvent_POWER_ON, protocol.LevelSoundEvent_POWER_OFF)
 	default:
-		return p.openBlock(pos, id)
+		return p.openTable(pos, id) || p.openBlock(pos, id)
 	}
 	return true
 }

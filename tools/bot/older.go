@@ -22,8 +22,20 @@ func (b *bot) blockName(id uint32) (string, bool) {
 	return s.Name, ok
 }
 
+// names844 are the items of the tests that legacy-version calls something else in 1.21.111: its list lacks the debug stick,
+// so many numbers are off by one. The game itself takes the list that the server sends.
+var names844 = map[string]string{
+	"minecraft:netherite_helmet":                    "minecraft:netherite_ingot",
+	"minecraft:netherite_shovel":                    "minecraft:netherite_sword",
+	"minecraft:sentry_armor_trim_smithing_template": "minecraft:netherite_upgrade_smithing_template",
+}
+
 func (b *bot) itemName(id int32) (string, bool) {
-	return legacyver.LatestItemMapping().ItemRuntimeIDToName(id)
+	name, ok := legacyver.LatestItemMapping().ItemRuntimeIDToName(id)
+	if right, wrong := names844[name]; wrong && b.proto.ID() == 844 {
+		name = right
+	}
+	return name, ok
 }
 
 func sourceAction(source uint32, window *int8, slot uint32, before, after protocol.ItemInstance) protocol.InventoryAction {
@@ -46,4 +58,18 @@ func (b *bot) input(pos mgl32.Vec3, yaw float32, tick uint64, acts ...protocol.P
 		pk.BlockActions = acts
 	}
 	return pk
+}
+
+func (b *bot) recipesOf(pk *packet.CraftingData) (out []recipe) {
+	for _, r := range pk.Recipes {
+		switch r := r.(type) {
+		case *protocol.ShapedRecipe:
+			out = append(out, recipe{r.RecipeNetworkID, r.Block, b.itemOf(r.Output[0]), len(r.Input), tagOf(r.Input)})
+		case *protocol.ShapelessRecipe:
+			out = append(out, recipe{r.RecipeNetworkID, r.Block, b.itemOf(r.Output[0]), len(r.Input), tagOf(r.Input)})
+		case *protocol.SmithingTransformRecipe:
+			out = append(out, recipe{r.RecipeNetworkID, r.Block, b.itemOf(r.Result), 3, ""})
+		}
+	}
+	return out
 }

@@ -92,3 +92,6 @@ func (v *Version) KnownEnchantments(t *nbt.Compound) *nbt.Compound {
 	}
 	return t.Clone().SetTag("ench", keep)
 }
+
+// LastEnchantment is the highest number of an enchantment that the version knows.
+func (v *Version) LastEnchantment() int { return lastKnown(enchantments, v.protocol) }
