@@ -6,11 +6,11 @@ import (
 	"strconv"
 	"strings"
 
-	"apex/block"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // publicTile is the data of a block as one version of the client understands it, without what players must not know.

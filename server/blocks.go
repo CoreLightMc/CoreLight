@@ -3,11 +3,11 @@ package server
 import (
 	"slices"
 
-	"apex/block"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 func side(p world.BlockPos, f block.Face) world.BlockPos {

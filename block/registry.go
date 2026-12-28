@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"apex/gamedata"
-	"apex/nbt"
+	"pocketgo/gamedata"
+	"pocketgo/nbt"
 )
 
 // ID is a block state of the server.

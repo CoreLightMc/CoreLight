@@ -4,11 +4,11 @@ import (
 	"math"
 	"math/rand/v2"
 
-	"apex/block"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // FallingBlock is sand, gravel, an anvil, ... on its way down.

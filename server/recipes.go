@@ -10,9 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"apex/item"
-	"apex/network"
-	"apex/protocol"
+	"pocketgo/item"
+	"pocketgo/network"
+	"pocketgo/protocol"
 )
 
 // recipeBook is all that can be made on the server. It's never changed: a new recipe makes a new book.

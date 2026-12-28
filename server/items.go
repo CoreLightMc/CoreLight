@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"sync"
 
-	"apex/item"
-	"apex/nbt"
-	"apex/network"
-	"apex/protocol"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/network"
+	"pocketgo/protocol"
 )
 
 // How items look to the clients.

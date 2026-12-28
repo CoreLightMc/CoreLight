@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"apex/block"
-	"apex/effect"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // ticks lets time go by for a world and its players.

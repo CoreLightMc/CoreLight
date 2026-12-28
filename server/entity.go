@@ -4,10 +4,10 @@ import (
 	"math"
 	"slices"
 
-	"apex/block"
-	"apex/nbt"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // Entity is anything in a world that is neither a block nor a player: a DroppedItem, an Orb, a Projectile, a Mob, an NPC, a FloatingText

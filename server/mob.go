@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"apex/effect"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
 )
 
 type mobDrop struct {

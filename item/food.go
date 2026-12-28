@@ -4,7 +4,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"apex/effect"
+	"pocketgo/effect"
 )
 
 // Food is something to eat or drink.

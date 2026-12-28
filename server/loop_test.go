@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"apex/block"
-	"apex/item"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/world"
 )
 
 // wanderer is a player without a connection, with a name of their own.

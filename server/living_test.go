@@ -4,12 +4,12 @@ import (
 	"math"
 	"testing"
 
-	"apex/block"
-	"apex/effect"
-	"apex/item"
-	"apex/nbt"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // duel makes two players next to each other. sent gets the packets of both.

@@ -3,7 +3,7 @@ package item
 import (
 	"testing"
 
-	"apex/effect"
+	"pocketgo/effect"
 )
 
 func TestFood(t *testing.T) {

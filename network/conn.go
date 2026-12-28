@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"apex/protocol"
+	"pocketgo/protocol"
 
 	"github.com/klauspost/compress/flate"
 )

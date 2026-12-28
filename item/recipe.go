@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"apex/gamedata"
+	"pocketgo/gamedata"
 )
 
 // Where recipes are made.

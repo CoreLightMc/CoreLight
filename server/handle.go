@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"apex/item"
-	"apex/protocol"
+	"pocketgo/item"
+	"pocketgo/protocol"
 )
 
 // handle deals with a packet from the player.

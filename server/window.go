@@ -3,9 +3,9 @@ package server
 import (
 	"slices"
 
-	"apex/item"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/item"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // inventoryView keeps the inventories on the player's screen equal to those of the server.

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"apex/nbt"
+	"pocketgo/nbt"
 )
 
 // EnchantmentLevel is an enchantment on an item.

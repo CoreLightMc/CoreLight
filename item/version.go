@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"sync"
 
-	"apex/block"
-	"apex/gamedata"
-	"apex/nbt"
+	"pocketgo/block"
+	"pocketgo/gamedata"
+	"pocketgo/nbt"
 )
 
 type upgradeSchema struct {

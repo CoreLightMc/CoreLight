@@ -7,12 +7,12 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"apex/block"
-	"apex/effect"
-	"apex/item"
-	"apex/network"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/network"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // Priority orders the handlers of an event. Lowest runs first; the last to run has the final word.

@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"apex/block"
-	"apex/network"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/network"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // The tests also find out whether something is used in the wrong loop.

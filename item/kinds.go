@@ -8,9 +8,9 @@ import (
 	"strings"
 	"sync"
 
-	"apex/block"
-	"apex/gamedata"
-	"apex/nbt"
+	"pocketgo/block"
+	"pocketgo/gamedata"
+	"pocketgo/nbt"
 )
 
 // kinds says how many of an item fit in one slot, as in NetherGames. All others: 64.

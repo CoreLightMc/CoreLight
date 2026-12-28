@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"apex/block"
-	"apex/item"
-	"apex/nbt"
-	"apex/network"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/nbt"
+	"pocketgo/network"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // ghost is a player in the game without a connection. sent gets every packet.

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"apex/item"
-	"apex/protocol"
+	"pocketgo/item"
+	"pocketgo/protocol"
 )
 
 // SlotChange is one slot that is about to change.

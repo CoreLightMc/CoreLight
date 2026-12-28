@@ -3,3 +3,6 @@
 *.exe
 __pycache__/
 nethernet.key
+# your own plugins, see GUIDE.md
+/plugins/local/
+/plugins/local.go

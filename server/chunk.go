@@ -4,12 +4,12 @@ import (
 	"encoding/binary"
 	"sync"
 
-	"apex/block"
-	"apex/gamedata"
-	"apex/nbt"
-	"apex/network"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/gamedata"
+	"pocketgo/nbt"
+	"pocketgo/network"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 var knownBiomes = sync.OnceValue(func() map[uint32]bool {

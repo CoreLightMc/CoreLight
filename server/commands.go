@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"apex/effect"
-	"apex/item"
-	"apex/world"
+	"pocketgo/effect"
+	"pocketgo/item"
+	"pocketgo/world"
 )
 
 // registerCommands adds the commands of the server itself. The permissions have PocketMine's names.

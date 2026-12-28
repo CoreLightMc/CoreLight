@@ -11,9 +11,9 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"apex/block"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 // Vec3 is a point or direction.

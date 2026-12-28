@@ -8,7 +8,7 @@ import (
 	"sync"
 	"unicode"
 
-	"apex/protocol"
+	"pocketgo/protocol"
 )
 
 // CommandSender is who runs a command: a Player or the Console.

@@ -3,10 +3,10 @@ package server
 import (
 	"math"
 
-	"apex/block"
-	"apex/item"
-	"apex/protocol"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/item"
+	"pocketgo/protocol"
+	"pocketgo/world"
 )
 
 const farthest = 7 // blocks that water flows from its source on flat land

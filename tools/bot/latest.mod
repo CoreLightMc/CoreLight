@@ -1,4 +1,4 @@
-module apexbot
+module pocketgobot
 
 go 1.26.0
 

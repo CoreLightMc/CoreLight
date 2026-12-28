@@ -1,8 +1,8 @@
 package server
 
 import (
-	"apex/block"
-	"apex/world"
+	"pocketgo/block"
+	"pocketgo/world"
 )
 
 // tree collects the blocks of a tree. It's used in worlds, and when land is made.
