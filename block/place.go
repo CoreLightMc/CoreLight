@@ -436,6 +436,9 @@ func (id ID) Is(other ID) bool { return id.Type() == other.Type() }
 
 // Box is the part of the block that can't be walked through, from 0 to 1. ok is false if there is none.
 func (id ID) Box() (low, high [3]float64, ok bool) {
+	if id.Type().custom != nil {
+		return id.customBox()
+	}
 	h := id.Height()
 	t := id.traits()
 	low, high = [3]float64{0, 0, 0}, [3]float64{1, h, 1}

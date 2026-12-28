@@ -17,7 +17,7 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 		return false
 	}
 	w := p.loc.World
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	sound := func(open bool, on, off string) {
 		if !open {
 			on = off
@@ -94,7 +94,7 @@ var paths = map[string]bool{"dirt": true, "grass_block": true, "coarse_dirt": tr
 func (p *Player) useOn(pos world.BlockPos, id block.ID, face block.Face) (done bool) {
 	w, held := p.loc.World, p.HeldItem()
 	kind, _ := held.Tool()
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	open := face != block.Down && w.Block(side(pos, block.Up)) == block.Air()
 	to := ""
 	switch {

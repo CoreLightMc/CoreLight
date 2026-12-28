@@ -20,6 +20,7 @@ import (
 	"pocketgo/nbt"
 	"pocketgo/network"
 	"pocketgo/protocol"
+	"pocketgo/redis"
 )
 
 // Config holds the settings. The first part is in server.properties with PocketMine's names, the second in server.yml.
@@ -69,6 +70,9 @@ type Config struct {
 
 		minPort, maxPort uint16
 	} `yaml:"nethernet"`
+
+	MySQL MySQLConfig   `yaml:"mysql"`
+	Redis redis.Options `yaml:"redis"`
 }
 
 const defaultProperties = `# Settings of the server. They have the same names as in PocketMine.
@@ -124,6 +128,24 @@ chunks-per-tick: 4
 autosave-minutes: 5
 save-player-data: true
 disabled-plugins: []
+# Databases for plugins that need one. Leave user or host empty if you have none.
+mysql:
+  host: 127.0.0.1
+  port: 3306
+  user: ""
+  password: ""
+  database: ""
+  # true if the database is reached over the internet
+  tls: false
+  max-connections: 8
+redis:
+  host: ""
+  port: 6379
+  user: ""
+  password: ""
+  database: 0
+  tls: false
+  max-connections: 8
 # What happens to blocks by itself: plants grow, grass spreads, leaves fall, ice melts, farmland dries out.
 chunk-ticking:
   # The worlds in which this happens, for example [survival, farm], or ["*"] for all. Finished maps are better left out:

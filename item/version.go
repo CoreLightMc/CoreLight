@@ -151,6 +151,7 @@ func newVersion(items, blocks string, schema int, protocol int32) *Version {
 		v.Entries = append(v.Entries, en)
 		v.ids[name], v.names[e.ID] = e.ID, name
 	}
+	v.addCustoms()
 	v.Shield = v.ids["minecraft:shield"]
 	v.blockItems = blockItems()
 	if blocks != "" {

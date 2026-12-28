@@ -60,12 +60,20 @@ type traits struct {
 var allTraits = sync.OnceValue(func() map[*Type]traits {
 	out := map[*Type]traits{}
 	for _, t := range blocks().types {
-		out[t] = findTraits(t)
+		if t.custom == nil {
+			out[t] = findTraits(t)
+		}
 	}
 	return out
 })
 
-func (id ID) traits() traits { return allTraits()[id.Type()] }
+func (id ID) traits() traits {
+	t := id.Type()
+	if t.custom != nil {
+		return t.traits
+	}
+	return allTraits()[t]
+}
 
 var (
 	crops      = words("wheat beetroot carrots potatoes torchflower_crop pitcher_crop melon_stem pumpkin_stem")
@@ -197,6 +205,9 @@ func (id ID) Transparent() bool { return id.traits().transparent }
 
 // Solid tells whether players bump into the block.
 func (id ID) Solid() bool {
+	if c := id.Type().custom; c != nil {
+		return !c.WalkThrough
+	}
 	t := id.traits()
 	return !t.flowable && !t.replaceable && t.kind != floorSign && t.kind != wallSign && t.kind != hangingSign && t.kind != coral && t.kind != coralFan && t.kind != coralWallFan
 }

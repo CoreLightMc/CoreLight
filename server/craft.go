@@ -45,7 +45,7 @@ var tableKinds = map[string]tableKind{
 }
 
 func tableOf(id block.ID) (tableKind, bool) {
-	k, ok := tableKinds[strings.TrimPrefix(id.Name(), "minecraft:")]
+	k, ok := tableKinds[id.Vanilla()]
 	return k, ok
 }
 
@@ -477,7 +477,7 @@ func (t *transaction) weave(pattern string, times int64) error {
 		return errors.New("not at a loom")
 	}
 	banner, dye, drawing := t.at(0), t.at(1), t.at(2)
-	color := slices.Index(dyes, strings.TrimSuffix(strings.TrimPrefix(dye.Name, "minecraft:"), "_dye"))
+	color := slices.Index(dyes, strings.TrimSuffix(dye.Vanilla(), "_dye"))
 	need, ok := bannerPatterns[pattern]
 	layers := banner.NBT.GetListTag("Patterns")
 	switch {

@@ -300,6 +300,9 @@ func (p *Player) useHeld() {
 	if Call(p.s, &PlayerItemUseEvent{Player: p, Item: s}).Cancelled() {
 		return
 	}
+	if c := s.Custom(); c != nil && c.Cooldown > 0 && c.Food == nil {
+		p.SetCooldown(s.Name, c.Cooldown)
+	}
 	s = p.HeldItem() // a plugin may have changed it
 	if s.Wearable() {
 		slot, _ := s.ArmorSlot()

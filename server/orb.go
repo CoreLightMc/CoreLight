@@ -148,7 +148,7 @@ func blockXP(id block.ID, tool item.Stack) int {
 		return 0
 	}
 	between := func(a, b int) int { return a + rand.IntN(b-a+1) }
-	switch n := strings.TrimPrefix(id.Name(), "minecraft:"); strings.TrimPrefix(strings.TrimPrefix(n, "lit_"), "deepslate_") {
+	switch n := id.Vanilla(); strings.TrimPrefix(strings.TrimPrefix(n, "lit_"), "deepslate_") {
 	case "coal_ore":
 		return between(0, 2)
 	case "diamond_ore", "emerald_ore":

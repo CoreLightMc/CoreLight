@@ -20,7 +20,7 @@ type boxKind struct {
 
 // boxOf tells how much fits in a block. ok is false for blocks that can't be opened.
 func boxOf(id block.ID) (k boxKind, ok bool) {
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	switch {
 	case n == "ender_chest":
 		return boxKind{"EnderChest", 27, protocol.WindowTypes_CONTAINER}, true
@@ -48,7 +48,9 @@ func boxOf(id block.ID) (k boxKind, ok bool) {
 	return k, false
 }
 
-func isShulker(name string) bool { return strings.HasSuffix(name, "shulker_box") }
+func isShulker(name string) bool {
+	return strings.HasSuffix(name, "shulker_box") && (strings.HasPrefix(name, "minecraft:") || !strings.Contains(name, ":"))
+}
 
 // blockInventory is what is in a block of a loaded chunk.
 type blockInventory struct {
@@ -277,7 +279,7 @@ func (p *Player) openBlock(at world.BlockPos, id block.ID) (done bool) {
 		above := w.Block(side(at, block.Up))
 		return !above.Transparent()
 	}
-	chest := strings.HasSuffix(id.Name(), "chest")
+	chest := strings.HasSuffix(id.Vanilla(), "chest")
 	if chest && covered(at) {
 		return true
 	}
@@ -385,7 +387,7 @@ func (w *World) drops(p world.BlockPos, id block.ID, tool item.Stack) []item.Sta
 
 // keepTile gives an item what its block had: the colour of a bed, the pattern of a banner, the contents of a shulker box.
 func keepTile(s item.Stack, t *nbt.Compound) item.Stack {
-	n := strings.TrimPrefix(s.Name, "minecraft:")
+	n := s.Vanilla()
 	switch {
 	case n == "bed":
 		s.Meta = int(t.GetByte("color"))

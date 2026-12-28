@@ -75,11 +75,15 @@ var (
 	coralFanFaces = numbers(-1, -1, 2, 3, 0, 1)
 )
 
+var customFaces = faceValues{North: nbt.Int(2), South: nbt.Int(3), West: nbt.Int(4), East: nbt.Int(5)}
+
 // facing tells which property holds the direction of a block, and its values.
 func (id ID) facing() (property string, values faceValues) {
 	st, n := id.info().data.States, id.short()
 	has := func(p string) bool { _, ok := st[p]; return ok }
 	switch {
+	case has(facingProperty):
+		return facingProperty, customFaces
 	case has("minecraft:cardinal_direction"):
 		if strings.HasSuffix(n, "_door") {
 			return "minecraft:cardinal_direction", doorNames
@@ -137,8 +141,14 @@ func (id ID) WithFacing(f Face) ID {
 	return id
 }
 
-// short is the name without "minecraft:".
-func (id ID) short() string { return strings.TrimPrefix(id.info().data.Name, "minecraft:") }
+// short is the name without "minecraft:", or nothing for custom blocks: no rule that goes by the name is for them.
+func (id ID) short() string {
+	n, ok := strings.CutPrefix(id.info().data.Name, "minecraft:")
+	if !ok {
+		return ""
+	}
+	return n
+}
 
 // Bit is a property that is on or off.
 func (id ID) Bit(name string) bool { v, _ := nbt.Number(id.Property(name)); return v != 0 }

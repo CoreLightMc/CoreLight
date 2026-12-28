@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"gopkg.in/yaml.v3"
@@ -20,7 +21,8 @@ type Plugin struct {
 	Depend []string
 	// Enable starts the plugin, in the server's loop. If it returns an error, the plugin stays off.
 	Enable func(*Context) error
-	// Disable is called when the server stops. It may be nil.
+	// Disable is called when the server stops, after all players have left. It may be nil. Async work that is still going on
+	// or is started here gets 15 seconds to finish, so this is the place to save the last things.
 	Disable func(*Context)
 }
 
@@ -36,6 +38,16 @@ type Context struct {
 	Log    *slog.Logger
 
 	enabled atomic.Bool
+	working atomic.Int64 // pieces of Async work
+	mu      sync.Mutex
+	ends    []func()
+}
+
+// atEnd calls f when the plugin ends.
+func (c *Context) atEnd(f func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ends = append(c.ends, f)
 }
 
 func (c *Context) protect(what string, f func()) {
@@ -144,6 +156,13 @@ func (c *Context) remove() {
 	c.enabled.Store(false)
 	c.Server.events.removePlugin(c)
 	c.Server.commands.removePlugin(c)
+	c.mu.Lock()
+	ends := c.ends
+	c.ends = nil
+	c.mu.Unlock()
+	for _, f := range ends {
+		c.protect("end", f)
+	}
 	c.Server.mu.Lock()
 	defer c.Server.mu.Unlock()
 	for _, t := range c.Server.tasks {

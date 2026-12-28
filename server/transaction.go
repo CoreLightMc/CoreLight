@@ -90,6 +90,9 @@ func (t *transaction) run(request int64) error {
 		return err
 	}
 	p := t.p
+	if !p.view.clicks(t.changes) {
+		return errCancelled
+	}
 	if Call(p.s, &InventoryTransactionEvent{Player: p, Changes: t.changes, Dropped: t.dropped, Destroyed: t.destroyed}).Cancelled() {
 		return errCancelled
 	}

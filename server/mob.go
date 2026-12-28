@@ -257,7 +257,7 @@ func (m *Mob) surroundings(before float64) {
 	if !m.Alive() {
 		return
 	}
-	switch id := w.loaded(at); strings.TrimPrefix(id.Name(), "minecraft:") {
+	switch id := w.loaded(at); id.Vanilla() {
 	case "lava", "flowing_lava":
 		m.Damage(4, ByLava)
 		m.SetOnFire(8)

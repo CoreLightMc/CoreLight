@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 
+	"pocketgo/block"
 	"pocketgo/gamedata"
 	"pocketgo/item"
 	"pocketgo/nbt"
@@ -112,9 +113,26 @@ func itemTable(proto int64) []*protocol.ItemTypeEntry {
 	return t.([]*protocol.ItemTypeEntry)
 }
 
+var allBlockProperties sync.Map // protocol -> []*protocol.BlockPaletteEntry
+
+// blockProperties describes the blocks that the client doesn't know by itself.
+func blockProperties(proto int64) []*protocol.BlockPaletteEntry {
+	if t, ok := allBlockProperties.Load(proto); ok {
+		return t.([]*protocol.BlockPaletteEntry)
+	}
+	out := slices.Clone(gameBlockProperties(proto))
+	for _, d := range block.Describe(int32(proto)) {
+		n := protocol.NewCacheableNbt(d.Properties)
+		n.GetEncodedNbt()
+		out = append(out, protocol.NewBlockPaletteEntry(d.Name, n))
+	}
+	t, _ := allBlockProperties.LoadOrStore(proto, out)
+	return t.([]*protocol.BlockPaletteEntry)
+}
+
 var dataDrivenBlocks sync.Map // file -> []*protocol.BlockPaletteEntry
 
-func blockProperties(proto int64) []*protocol.BlockPaletteEntry {
+func gameBlockProperties(proto int64) []*protocol.BlockPaletteEntry {
 	file := ""
 	switch {
 	case proto >= protocol.PROTOCOL_1_26_70:

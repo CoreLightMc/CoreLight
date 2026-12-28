@@ -154,7 +154,7 @@ func (p *Player) place(clicked world.BlockPos, face block.Face, hit Vec3) bool {
 	if p.mode != Creative {
 		p.SetHeldItem(held.WithCount(held.Count - 1))
 	}
-	if strings.HasSuffix(changes[0].Block.Name(), "sign") && w.Block(at).Is(changes[0].Block) {
+	if strings.HasSuffix(changes[0].Block.Vanilla(), "sign") && w.Block(at).Is(changes[0].Block) {
 		p.signEdit = &at
 		p.Send(protocol.OpenSignPacket_Create(netPos(at), true))
 	}
@@ -199,7 +199,7 @@ var skulls = map[string]int64{"skeleton_skull": 0, "wither_skeleton_skull": 1, "
 
 // newTile makes the data of a block that is placed from an item, or nil if it needs none.
 func (p *Player) newTile(id block.ID, s item.Stack, c block.Click) *nbt.Compound {
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	t := nbt.NewCompound()
 	k, box := boxOf(id)
 	skull, isSkull := skulls[n]
@@ -265,7 +265,7 @@ func (p *Player) signText(pk *protocol.BlockActorDataPacket) {
 	w := p.loc.World
 	id, t := w.Block(pos), w.Tile(pos)
 	sent, _ := pk.Nbt.GetRoot().(*nbt.Compound)
-	if t == nil || sent == nil || !strings.HasSuffix(id.Name(), "sign") {
+	if t == nil || sent == nil || !strings.HasSuffix(id.Vanilla(), "sign") {
 		p.signEdit = nil
 		return
 	}

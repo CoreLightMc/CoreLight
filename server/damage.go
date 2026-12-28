@@ -685,7 +685,7 @@ func (p *Player) softly() bool {
 	if id.Liquid() || p.loc.World.water(at) {
 		return true
 	}
-	switch strings.TrimPrefix(id.Name(), "minecraft:") {
+	switch id.Vanilla() {
 	case "ladder", "vine", "twisting_vines", "weeping_vines", "cave_vines", "cave_vines_body_with_berries", "cave_vines_head_with_berries", "scaffolding", "web",
 		"powder_snow", "sweet_berry_bush":
 		return true
@@ -806,7 +806,7 @@ func (p *Player) touchBlocks() {
 }
 
 func (p *Player) touch(at world.BlockPos, id block.ID) {
-	switch strings.TrimPrefix(id.Name(), "minecraft:") {
+	switch id.Vanilla() {
 	case "lava", "flowing_lava":
 		p.Damage(4, ByLava)
 		p.SetOnFire(8)

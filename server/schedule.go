@@ -1,8 +1,10 @@
 package server
 
 import (
+	"errors"
 	"slices"
 	"sync/atomic"
+	"time"
 )
 
 // Task is something a plugin has planned. It runs in the server's loop; use Player.Do and World.Do in it to work with those.
@@ -76,7 +78,9 @@ func (c *Context) add(t *Task, delay int64) {
 // Async runs work outside all loops, for slow things such as databases and the web, and then passes its
 // result to done in the server's loop. work must not touch players or worlds; done may be nil.
 func Async[T any](c *Context, work func() T, done func(T)) {
+	c.working.Add(1)
 	go func() {
+		defer c.working.Add(-1)
 		var v T
 		ok := false
 		c.protect("async task", func() { v = work(); ok = true })
@@ -88,6 +92,39 @@ func Async[T any](c *Context, work func() T, done func(T)) {
 			})
 		}
 	}()
+}
+
+// AsyncFor is Async for work with a player or world: done runs in the right loop, wherever the player is by then. If the player
+// has left or the world is closed, it doesn't run. Without done, an error is written to the log.
+func AsyncFor[T any](c *Context, at Place, work func() (T, error), done func(T, error)) {
+	c.working.Add(1)
+	go func() {
+		defer c.working.Add(-1)
+		var v T
+		err := errors.New("the plugin crashed")
+		c.protect("async task", func() { v, err = work() })
+		if done == nil {
+			if err != nil {
+				c.Log.Error("async task failed", "err", err)
+			}
+			return
+		}
+		at.Do(c.guarded(func() { done(v, err) }))
+	}()
+}
+
+// finishWork waits for the Async work of all plugins.
+func (s *Server) finishWork(plugins []*Context) {
+	late := time.Now().Add(15 * time.Second)
+	for _, c := range plugins {
+		for c.working.Load() > 0 {
+			if time.Now().After(late) {
+				c.Log.Error("the plugin's async work didn't end in time")
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
 }
 
 func (s *Server) runTasks() {

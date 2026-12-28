@@ -71,7 +71,7 @@ func (w *World) tileOf(p world.BlockPos, id block.ID) *nbt.Compound {
 	if t := w.Tile(p); t != nil {
 		return t
 	}
-	return nbt.NewCompound().SetString("id", tileNames[strings.TrimPrefix(id.Name(), "minecraft:")])
+	return nbt.NewCompound().SetString("id", tileNames[id.Vanilla()])
 }
 
 func (w *World) levelEvent(p world.BlockPos, event, data int64) {
@@ -82,7 +82,7 @@ func (w *World) levelEvent(p world.BlockPos, event, data int64) {
 // useDecoration is a click on a block that holds something: a frame, a pot, a jukebox, a cake, a campfire or a cauldron.
 func (p *Player) useDecoration(pos world.BlockPos, id block.ID) (done bool) {
 	w, held := p.loc.World, p.HeldItem()
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	switch {
 	case n == "frame" || n == "glow_frame":
 		t := w.tileOf(pos, id)
@@ -134,7 +134,7 @@ func (p *Player) useDecoration(pos world.BlockPos, id block.ID) (done bool) {
 			p.Send(protocol.TextPacket_JukeboxPopup("record.nowPlaying", []string{"%" + name}))
 		}
 	case n == "cake":
-		if t, ok := block.Lookup(strings.TrimPrefix(held.Name, "minecraft:") + "_cake"); ok && strings.HasSuffix(held.Name, "candle") && id.Int("bite_counter") == 0 {
+		if t, ok := block.Lookup(held.Vanilla() + "_cake"); ok && strings.HasSuffix(held.Name, "candle") && id.Int("bite_counter") == 0 {
 			if p.useUp(held) {
 				w.change(pos, t.States[0].WithBit("lit", false))
 				w.Sound(pos, protocol.LevelSoundEvent_CAKE_ADD_CANDLE)
@@ -221,7 +221,7 @@ func pottable(s item.Stack) (block.ID, bool) {
 	if !ok || s.Empty() {
 		return 0, false
 	}
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
+	n := id.Vanilla()
 	if n == "bamboo_sapling" {
 		id, n = block.Of("bamboo"), "bamboo"
 	}
@@ -310,7 +310,7 @@ func (w *World) lightCampfire(p world.BlockPos, id block.ID, on bool) bool {
 }
 
 func (w *World) campfireRecipe(id block.ID, s item.Stack) *item.Recipe {
-	for _, r := range w.s.recipeBook().at[strings.TrimPrefix(id.Name(), "minecraft:")] {
+	for _, r := range w.s.recipeBook().at[id.Vanilla()] {
 		if len(r.Input) > 0 && len(r.Output) > 0 && r.Input[0].Matches(s) {
 			return r
 		}
@@ -440,7 +440,7 @@ func (p *Player) useCauldron(pos world.BlockPos, id block.ID) bool {
 
 func (w *World) daylight(p world.BlockPos, id block.ID) {
 	light := w.SkyLight(p)
-	if strings.HasSuffix(id.Name(), "_inverted") {
+	if strings.HasSuffix(id.Vanilla(), "_inverted") {
 		light = 15 - light
 	} else {
 		a, noon := w.sun(), 1.0

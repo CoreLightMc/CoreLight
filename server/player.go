@@ -116,6 +116,8 @@ type Player struct {
 	cursor, grid                    *Inventory // what the mouse holds, and the small crafting grid
 	held                            int
 	view                            *inventoryView
+	closing                         atomic.Bool // the client hasn't confirmed yet that a window is closed
+	waits                           []seenWait
 
 	health, maxHealth, absorption   float64
 	food, foodTicks                 int
@@ -297,7 +299,7 @@ func (p *Player) begin() {
 		"naturalregeneration": protocol.NewBoolGameRule(false, false), // the server does this
 		"locatorbar":          protocol.NewBoolGameRule(false, false),
 	}
-	ls.Experiments = protocol.NewExperiments(map[string]bool{}, false)
+	ls.Experiments = experiments()
 	items := itemTable(proto)
 	p.Send(protocol.StartGamePacket_Create(p.id, p.id, p.mode.network(), offset(p.loc.Pos), p.loc.Pitch, p.loc.Yaw, emptyNBT(), ls, "", s.Conf.Motd, "", false,
 		protocol.NewPlayerMovementSettings(protocol.ServerAuthMovementMode_SERVER_AUTHORITATIVE_V3, 0, true), 0, 0, "", true, Name+" "+Version, uuid.Nil,
@@ -435,7 +437,7 @@ func (p *Player) disappear() {
 	p.stopBreaking()
 	p.stopUsing()
 	p.signEdit = nil
-	if p.view.box != nil {
+	if p.view.box != nil || p.view.menu != nil || p.view.waiting != nil {
 		p.view.close()
 	}
 	for pos := range p.known {
@@ -513,6 +515,7 @@ func (p *Player) tick() {
 		p.broadcastMove(false)
 	}
 	p.view.watchBox()
+	p.checkWaits()
 	p.view.flush()
 	p.tickBreaking()
 }

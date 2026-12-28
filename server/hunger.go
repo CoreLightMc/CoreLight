@@ -169,6 +169,9 @@ func (p *Player) finishUsing() {
 		return
 	}
 	p.stopUsing()
+	if c := s.Custom(); c != nil && c.Cooldown > 0 {
+		p.SetCooldown(s.Name, c.Cooldown)
+	}
 	left := item.Stack{}
 	if f.Leaves != "" {
 		left = item.Must(f.Leaves, 1)
