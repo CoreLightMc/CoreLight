@@ -16,6 +16,7 @@ type Palette struct {
 	idMeta    map[string]map[int]uint32
 	fallback  uint32
 	missing   int
+	changed   map[uint32]StateData // those that this version calls something else
 }
 
 // LatestProtocol is the newest version of the game the data files are for.
@@ -54,7 +55,7 @@ var skulls = []string{"wither_skeleton_skull", "zombie_head", "player_head", "cr
 func newPalette(suffix string) *Palette {
 	r := blocks()
 	old := readPalette(suffix)
-	p := &Palette{toNetwork: make([]uint32, len(r.states)), toServer: make([]ID, len(old)), idMeta: map[string]map[int]uint32{}}
+	p := &Palette{toNetwork: make([]uint32, len(r.states)), toServer: make([]ID, len(old)), idMeta: map[string]map[int]uint32{}, changed: map[uint32]StateData{}}
 	gamedata.JSON("block_state_meta_map"+suffix+".json", &p.metas)
 	if len(p.metas) != len(old) {
 		panic(fmt.Sprintf("palette %q has %d states but %d meta values", suffix, len(old), len(p.metas)))
@@ -70,6 +71,9 @@ func newPalette(suffix string) *Palette {
 		}
 		net := uint32(i)
 		p.toServer[i], _ = FromData(s)
+		if !s.same(o) {
+			p.changed[net] = o
+		}
 		byKey[s.key()] = net
 		byName[s.Name] = append(byName[s.Name], net)
 		if p.idMeta[s.Name] == nil {
@@ -140,6 +144,18 @@ func (p *Palette) Network(id ID) uint32 {
 		return p.fallback
 	}
 	return p.toNetwork[id]
+}
+
+// State returns the name and properties that this version knows a block by. ok is false if it doesn't have the block.
+func (p *Palette) State(id ID) (s StateData, ok bool) {
+	n := p.Network(id)
+	if n == p.fallback && id != Unknown() {
+		return s, false
+	}
+	if s, ok = p.changed[n]; ok {
+		return s, true
+	}
+	return p.toServer[n].Data(), true
 }
 
 // Server returns the block a client's ID stands for.

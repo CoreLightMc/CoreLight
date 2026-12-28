@@ -355,7 +355,7 @@ func (w *World) contents(p world.BlockPos, id block.ID) (out []item.Stack) {
 			}
 		}
 	}
-	for _, name := range []string{"Item", "RecordItem", "book"} {
+	for _, name := range []string{"Item", "Item1", "Item2", "Item3", "Item4", "RecordItem", "book"} {
 		load(t.GetCompoundTag(name))
 	}
 	if plant := t.GetCompoundTag("PlantBlock"); plant.Len() > 0 {

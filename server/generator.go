@@ -15,8 +15,15 @@ type generator interface {
 	spawn() world.BlockPos
 }
 
-func newGenerator(kind, options string) (generator, error) {
+// WorldTypes are the kinds of land that can be made.
+func WorldTypes() []string { return []string{"normal", "flat", "void", "nether"} }
+
+func newGenerator(kind, options string, seed int64) (generator, error) {
 	switch strings.ToLower(kind) {
+	case "normal", "default":
+		return newNormal(seed), nil
+	case "nether", "hell":
+		return newNether(seed), nil
 	case "flat":
 		return newFlat(options)
 	case "void":

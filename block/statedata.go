@@ -89,3 +89,15 @@ func (s StateData) String() string {
 	}
 	return b.String() + "]"
 }
+
+func (s StateData) same(o StateData) bool {
+	if s.Name != o.Name || len(s.States) != len(o.States) {
+		return false
+	}
+	for k, v := range s.States {
+		if w, ok := o.States[k]; !ok || !nbt.Equal(v, w) {
+			return false
+		}
+	}
+	return true
+}

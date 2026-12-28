@@ -1,6 +1,7 @@
 package server
 
 import (
+	"math/rand/v2"
 	"strings"
 
 	"apex/block"
@@ -22,6 +23,9 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 			on = off
 		}
 		w.Sound(pos, on)
+	}
+	if n == "redstone_ore" || n == "deepslate_redstone_ore" {
+		w.change(pos, block.Of("lit_"+n))
 	}
 	switch {
 	case strings.HasSuffix(n, "trapdoor"):
@@ -68,8 +72,17 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 	case n == "lever":
 		w.change(pos, id.WithBit("open_bit", !id.Open()))
 		sound(!id.Open(), protocol.LevelSoundEvent_POWER_ON, protocol.LevelSoundEvent_POWER_OFF)
+	case id.Name() == "minecraft:sweet_berry_bush" && id.Age() >= 2 && (id.Age() >= 3 || p.HeldItem().Name != "minecraft:bone_meal"):
+		count := id.Age() - 1 + rand.IntN(2)
+		w.change(pos, id.Grown(1))
+		w.spill(pos, []item.Stack{item.Must("sweet_berries", count)})
+		w.Sound(pos, protocol.LevelSoundEvent_BLOCK_SWEET_BERRY_BUSH_PICK)
+	case strings.HasPrefix(n, "cave_vines_"):
+		w.SetBlock(pos, block.Of("cave_vines").Grown(id.Age()))
+		w.spill(pos, []item.Stack{item.Must("glow_berries", 1)})
+		w.Sound(pos, protocol.LevelSoundEvent_PICK_BERRIES_CAVE_VINES)
 	default:
-		return p.openTable(pos, id) || p.openBlock(pos, id)
+		return p.useDecoration(pos, id) || p.openTable(pos, id) || p.openBlock(pos, id)
 	}
 	return true
 }

@@ -461,7 +461,18 @@ func (id ID) Stays(near Near) bool {
 	case "cactus_flower":
 		return near.holds(Down).center() || isAny(below, "cactus")
 	case "reeds":
-		return isAny(below, "reeds") || growsPlants(below) || sands[below.short()]
+		if isAny(below, "reeds") {
+			return true
+		}
+		if !growsPlants(below) && !sands[below.short()] {
+			return false
+		}
+		for _, f := range Horizontal {
+			if s := near.From(Down).To(f); s == Missing || s.Water() || isAny(s, "frosted_ice") {
+				return true
+			}
+		}
+		return false
 	case "bamboo", "bamboo_sapling":
 		return isAny(below, "bamboo", "bamboo_sapling", "gravel") || growsPlants(below) || sands[below.short()]
 	case "deadbush", "short_dry_grass", "tall_dry_grass":

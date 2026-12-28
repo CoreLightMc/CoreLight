@@ -1,7 +1,10 @@
 // Package world holds the blocks of a world in memory and reads and writes Bedrock LevelDB worlds.
 package world
 
-import "math/bits"
+import (
+	"math/bits"
+	"slices"
+)
 
 // Paletted stores 4096 values of a 16x16x16 cube as indexes into a list of the values that occur.
 type Paletted struct {
@@ -12,6 +15,30 @@ type Paletted struct {
 
 // NewPaletted makes a cube filled with one value.
 func NewPaletted(v uint32) *Paletted { return &Paletted{palette: []uint32{v}} }
+
+// PalettedOf makes a cube of all its values at once, which is faster than setting them one by one.
+func PalettedOf(value func(x, y, z uint8) uint32) *Paletted {
+	p := &Paletted{}
+	var slots [4096]uint16
+	last := -1
+	for i := range slots {
+		v := value(uint8(i>>8), uint8(i&15), uint8(i>>4&15))
+		if last < 0 || p.palette[last] != v {
+			if last = slices.Index(p.palette, v); last < 0 {
+				last = len(p.palette)
+				p.palette = append(p.palette, v)
+			}
+		}
+		slots[i] = uint16(last)
+	}
+	if p.bits = bitsFor(len(p.palette)); p.bits != 0 {
+		p.words = make([]uint32, wordCount(p.bits))
+		for i, s := range slots {
+			p.setSlot(i, int(s))
+		}
+	}
+	return p
+}
 
 func wordCount(b uint8) int {
 	if b == 0 {

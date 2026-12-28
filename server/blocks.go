@@ -2,7 +2,6 @@ package server
 
 import (
 	"slices"
-	"strings"
 
 	"apex/block"
 	"apex/item"
@@ -70,47 +69,37 @@ func (w *World) Update(changed ...world.BlockPos) {
 				p = side(at, f)
 			}
 			id := w.loaded(p)
-			if id == block.Missing || id == block.Air() || id.Liquid() {
+			if id == block.Missing || id == block.Air() {
+				continue
+			}
+			if id.Liquid() {
+				w.liquidChanged(p, id)
 				continue
 			}
 			if !id.Stays(w.near(p)) {
-				drops := append(w.drops(p, id, item.Stack{}), w.contents(p, id)...)
-				w.particles(p, id)
-				w.SetBlock(p, w.left(p))
-				w.spill(p, drops)
+				w.fallApart(p, id)
 				queue = append(queue, p)
 				continue
 			}
-			if falls(id) {
-				if to, ok := w.landing(p); ok {
-					w.SetBlock(p, w.left(p))
-					if below := w.loaded(side(to, block.Down)); below.Height() < 1 && below.Height() > 0 {
-						w.spill(to, item.Drops(id, item.Stack{}))
-					} else {
-						w.SetBlock(to, id)
-					}
-					queue = append(queue, p, to)
-					continue
-				}
+			if w.react(p, id) {
+				queue = append(queue, p)
+				continue
+			}
+			if id = w.loaded(p); id.Falls() && w.drop(p, id) {
+				queue = append(queue, p)
+				continue
 			}
 			w.join(p)
 		}
 	}
 }
 
-func falls(id block.ID) bool {
-	n := strings.TrimPrefix(id.Name(), "minecraft:")
-	return n == "sand" || n == "red_sand" || n == "gravel" || n == "dragon_egg" || strings.HasSuffix(n, "anvil") || strings.HasSuffix(n, "concrete_powder")
-}
-
-// landing is where a falling block comes to rest.
-func (w *World) landing(p world.BlockPos) (to world.BlockPos, ok bool) {
-	for to = p; to.Y > world.MinY; to.Y-- {
-		if id := w.loaded(side(to, block.Down)); id == block.Missing || !id.Replaceable() {
-			return to, to != p
-		}
-	}
-	return to, to != p
+// fallApart removes a block and lets fall out what it's made of and what was in it.
+func (w *World) fallApart(p world.BlockPos, id block.ID) {
+	drops := append(w.drops(p, id, item.Stack{}), w.contents(p, id)...)
+	w.particles(p, id)
+	w.SetBlock(p, w.left(p))
+	w.spill(p, drops)
 }
 
 // left is what stays when a block is removed: the water it stood in, or air.
@@ -203,11 +192,9 @@ func (w *World) putTile(p world.BlockPos, t *nbt.Compound) {
 	c.Tiles[p] = t
 	c.OtherChanged = true
 	c.Version++
-	public := t.Clone()
-	public.Remove(hiddenTileTags...)
-	for v := range c.viewers {
-		v.Send(protocol.BlockActorDataPacket_Create(netPos(p), protocol.NewCacheableNbt(public)))
-	}
+	w.s.sendFor(c.watching(), func(proto int64) []protocol.Packet {
+		return []protocol.Packet{protocol.BlockActorDataPacket_Create(netPos(p), protocol.NewCacheableNbt(publicTile(t, proto)))}
+	})
 }
 
 // ---- things that happen later

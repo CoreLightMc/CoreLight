@@ -3,7 +3,9 @@ package server
 import (
 	"math"
 	"math/rand/v2"
+	"strings"
 
+	"apex/block"
 	"apex/item"
 	"apex/nbt"
 	"apex/protocol"
@@ -24,6 +26,7 @@ type DroppedItem struct {
 	stack item.Stack
 	life  int // ticks until it's gone, -1 for never
 	delay int // ticks until it can be picked up, -1 for never
+	harm  float64
 }
 
 // DropItem puts an item in the world. It's nil if there's nothing to drop. With motion nil it hops a little, as from a broken block.
@@ -97,6 +100,9 @@ func (d *DroppedItem) tick() {
 		return
 	}
 	d.broadcast()
+	if d.burn(); d.removed {
+		return
+	}
 	if d.delay > 0 {
 		d.delay--
 	}
@@ -123,6 +129,27 @@ func (d *DroppedItem) tick() {
 				return
 			}
 		}
+	}
+}
+
+// hurt destroys the item after a while.
+func (d *DroppedItem) hurt(n float64) {
+	if d.harm += n; d.harm >= 5 {
+		d.Remove()
+	}
+}
+
+// burn is what lava and fire do to it.
+func (d *DroppedItem) burn() {
+	at := blockAt(Vec3{X: d.pos.X, Y: d.pos.Y + 0.05, Z: d.pos.Z})
+	switch id := d.w.loaded(at); {
+	case id == block.Missing || id == block.Air() || strings.HasPrefix(d.stack.Name, "minecraft:netherite_") || d.stack.Name == "minecraft:ancient_debris":
+	case id.Lava():
+		d.hurt(4)
+	case id.Fire() || id.Name() == "minecraft:cactus":
+		d.hurt(1)
+	default:
+		return
 	}
 }
 

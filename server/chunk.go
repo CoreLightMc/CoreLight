@@ -67,8 +67,7 @@ func encodeChunk(pos world.ChunkPos, c *world.Chunk, proto int64, comp network.C
 	}
 	b = append(b, 0) // border blocks
 	for _, t := range c.Tiles {
-		t.Remove(hiddenTileTags...) // the chunk is a copy
-		b = nbt.Append(b, t, nbt.Network)
+		b = nbt.Append(b, publicTile(t, proto), nbt.Network)
 	}
 	return network.Batch(proto, comp, protocol.LevelChunkPacket_Create(
 		protocol.NewChunkPosition(int64(pos.X), int64(pos.Z)), protocol.DimensionIds_OVERWORLD, int64(count), nil, false, nil, string(b), false))

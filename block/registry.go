@@ -21,9 +21,12 @@ type Type struct {
 	Hardness        float64 `json:"hardness"` // -1 can't be broken
 	BlastResistance float64 `json:"blastResistance"`
 	Friction        float64 `json:"friction"`
-	Brightness      float64 `json:"brightness"` // light it gives, 0 to 1
+	Brightness      float64 `json:"brightness"` // light it gives, 0 to 15
 	Opacity         float64 `json:"opacity"`    // light it stops, 0 to 1
-	States          []ID
+	// How fast fire comes over to the block, and how fast it burns away. 0 for blocks that don't burn.
+	FlameEncouragement int `json:"flameEncouragement"`
+	Flammability       int `json:"flammability"`
+	States             []ID
 }
 
 type stateInfo struct {

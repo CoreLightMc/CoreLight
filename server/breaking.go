@@ -98,7 +98,12 @@ func (p *Player) startBreaking(pos world.BlockPos, face int64) {
 		p.resend(pos, id)
 		return
 	}
-	if at := side(pos, block.Face(face)); w.loaded(at).Name() == "minecraft:fire" || w.loaded(at).Name() == "minecraft:soul_fire" {
+	if p.takeFromFrame(pos, id) {
+		p.broke, p.brokeAt = pos, p.now
+		p.resend(pos, w.Block(pos))
+		return
+	}
+	if at := side(pos, block.Face(face)); w.loaded(at) != block.Missing && w.loaded(at).Name() == "minecraft:fire" || w.loaded(at).Name() == "minecraft:soul_fire" {
 		w.SetBlock(at, block.Air())
 		w.Update(at)
 	}
@@ -204,8 +209,7 @@ func (p *Player) resend(pos world.BlockPos, id block.ID) {
 		}
 	}
 	if t := p.loc.World.Tile(pos); t != nil {
-		t.Remove(hiddenTileTags...)
-		p.Send(protocol.BlockActorDataPacket_Create(netPos(pos), protocol.NewCacheableNbt(t)))
+		p.Send(protocol.BlockActorDataPacket_Create(netPos(pos), protocol.NewCacheableNbt(publicTile(t, p.Protocol()))))
 	}
 }
 

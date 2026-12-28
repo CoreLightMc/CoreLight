@@ -302,6 +302,75 @@ type (
 		Item    item.Stack     // what the player holds
 		Against world.BlockPos // the block that was clicked
 	}
+	// PlayerBucketFillEvent is called before a player takes water, lava or snow with a bucket.
+	PlayerBucketFillEvent struct {
+		Cancellable
+		Player *Player
+		World  *World
+		Pos    world.BlockPos
+		Block  block.ID   // what goes into the bucket
+		Bucket item.Stack // the empty one
+		Result item.Stack // what the player gets for it; plugins may change it
+	}
+	// PlayerBucketEmptyEvent is called before a player pours out a bucket.
+	PlayerBucketEmptyEvent struct {
+		Cancellable
+		Player *Player
+		World  *World
+		Pos    world.BlockPos
+		Block  block.ID // what will be there; plugins may change it
+		Bucket item.Stack
+		Result item.Stack
+	}
+	// BlockGrowEvent is called before a plant grows, except for those that grow in several blocks; see StructureGrowEvent.
+	BlockGrowEvent struct {
+		BlockChange
+		Player *Player // who has used bone meal, or nil
+	}
+	// StructureGrowEvent is called before a tree or another plant of several blocks grows. Plugins may change the blocks.
+	StructureGrowEvent struct {
+		Cancellable
+		World  *World
+		Pos    world.BlockPos
+		Blocks map[world.BlockPos]block.ID
+		Player *Player // who has used bone meal, or nil
+	}
+	// BlockSpreadEvent is called before water, lava, fire, grass, ... comes to a block from another one.
+	BlockSpreadEvent struct {
+		BlockChange
+		Source world.BlockPos
+	}
+	// BlockFormEvent is called before blocks turn into another one because they touch: lava and water make stone, concrete gets hard.
+	BlockFormEvent struct {
+		BlockChange
+		Source world.BlockPos // the block that causes it
+	}
+	// BlockMeltEvent is called before ice or snow melts.
+	BlockMeltEvent struct{ BlockChange }
+	// BlockDeathEvent is called before a coral dies.
+	BlockDeathEvent struct{ BlockChange }
+	// BlockBurnEvent is called before fire destroys a block.
+	BlockBurnEvent struct {
+		Cancellable
+		World *World
+		Pos   world.BlockPos
+		Block block.ID
+		Fire  world.BlockPos
+	}
+	// LeavesDecayEvent is called before leaves without a tree fall apart.
+	LeavesDecayEvent struct {
+		Cancellable
+		World *World
+		Pos   world.BlockPos
+		Block block.ID
+	}
+	// FarmlandHydrationEvent is called before farmland gets wetter or drier, from 0 to 7.
+	FarmlandHydrationEvent struct {
+		Cancellable
+		World    *World
+		Pos      world.BlockPos
+		Old, New int
+	}
 	// SignChangeEvent is called before the text of a sign changes. Plugins may change the lines.
 	SignChangeEvent struct {
 		Cancellable

@@ -232,6 +232,24 @@ func (v *Version) ToNetwork(s Stack) (n NetworkItem, ok bool) {
 	return n, true
 }
 
+// Save is the NBT of a stack as this version of the client knows it, or nil if it doesn't have the item.
+func (v *Version) Save(s Stack) *nbt.Compound {
+	n, ok := v.ToNetwork(s)
+	if !ok || s.Empty() {
+		return nil
+	}
+	c := nbt.NewCompound().SetString("Name", v.names[n.ID]).SetShort("Damage", int64(n.Meta)).SetByte("Count", int64(int8(s.Count))).SetByte("WasPickedUp", 0)
+	if s.IsBlock {
+		if b, ok := v.blocks.State(s.Block); ok {
+			c.SetTag("Block", b.NBT())
+		}
+	}
+	if s.NBT.Len() > 0 {
+		c.SetTag("tag", s.NBT.Clone())
+	}
+	return c
+}
+
 // FromNetwork reads a stack type sent by the client. The count and NBT are left for the caller.
 func (v *Version) FromNetwork(n NetworkItem) (Stack, error) {
 	name, ok := v.names[n.ID]

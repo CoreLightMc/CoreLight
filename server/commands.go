@@ -362,9 +362,10 @@ func (s *Server) registerCommands() {
 				return ErrUsage
 			}
 		}, "teleport")
-	add("world", "<list | tp <world> | load <world> | unload <world> | create <world> [flat|void]>", "Controls the worlds",
+	add("world", "<list | tp <world> | load <world> | unload <world> | create <world> [normal|flat|void|nether] | grow <world> <on|off>>", "Controls the worlds",
 		[][]Param{{{Name: "list", Options: []string{"list"}}}, {{Name: "action", Options: []string{"tp", "load", "unload"}}, {Name: "world", Type: Word}},
-			{{Name: "create", Options: []string{"create"}}, {Name: "world", Type: Word}, {Name: "type", Options: []string{"flat", "void"}, Optional: true}}},
+			{{Name: "create", Options: []string{"create"}}, {Name: "world", Type: Word}, {Name: "type", Options: WorldTypes(), Optional: true}},
+			{{Name: "grow", Options: []string{"grow"}}, {Name: "world", Type: Word}, {Name: "state", Options: []string{"on", "off"}}}},
 		func(by CommandSender, args []string) error {
 			if len(args) == 0 || args[0] == "list" {
 				var names []string
@@ -419,6 +420,16 @@ func (s *Server) registerCommands() {
 					return err
 				}
 				by.SendMessage("World " + name + " is ready")
+			case "grow":
+				w := s.World(name)
+				if w == nil {
+					return errors.New("that world isn't loaded")
+				}
+				if len(args) < 3 || args[2] != "on" && args[2] != "off" {
+					return ErrUsage
+				}
+				w.Do(func() { w.NothingGrows = args[2] == "off" })
+				by.SendMessage("Growth in world " + name + " is " + args[2] + " until the server stops")
 			default:
 				return ErrUsage
 			}

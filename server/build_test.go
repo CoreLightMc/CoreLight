@@ -159,6 +159,10 @@ func testPlaceAndBreak(t *testing.T, proto int64) {
 		w.SetBlock(pos(5, 67, 10), block.Of("sand"))
 		w.SetBlock(pos(5, 66, 10), block.Air())
 		w.Update(pos(5, 66, 10))
+		if len(each[*FallingBlock](w)) != 1 {
+			t.Error("the sand doesn't fall")
+		}
+		w.ticks(20)
 		is(pos(5, 64, 10), "sand")
 
 		// Plugins can say no, and change what drops.
@@ -494,6 +498,7 @@ func TestCreativeBreaksOnce(t *testing.T) {
 		}
 		c.act(protocol.PlayerAction_START_BREAK, pos(8, 64, 10))
 		c.act(protocol.PlayerAction_PREDICT_DESTROY_BLOCK, pos(8, 64, 10))
+		w.ticks(20)
 		if w.Block(pos(8, 65, 10)).Name() != "minecraft:sand" || w.Block(pos(8, 66, 10)) != block.Air() || len(w.items()) != 0 {
 			t.Error("not one block was broken", w.Block(pos(8, 65, 10)), w.Block(pos(8, 66, 10)))
 		}

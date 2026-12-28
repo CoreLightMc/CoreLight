@@ -769,6 +769,9 @@ func (p *Player) height() float64 {
 
 // touchBlocks hurts the player by the blocks they are in.
 func (p *Player) touchBlocks() {
+	if p.mode != Spectator {
+		p.loc.World.press(p.box())
+	}
 	if p.mode == Creative || p.mode == Spectator {
 		return
 	}
@@ -787,7 +790,7 @@ func (p *Player) touchBlocks() {
 				if w.water(at) {
 					wet = true
 				}
-				p.touch(id)
+				p.touch(at, id)
 				if p.dead || p.closed.Load() || p.loc.World != w {
 					return
 				}
@@ -802,7 +805,7 @@ func (p *Player) touchBlocks() {
 	}
 }
 
-func (p *Player) touch(id block.ID) {
+func (p *Player) touch(at world.BlockPos, id block.ID) {
 	switch strings.TrimPrefix(id.Name(), "minecraft:") {
 	case "lava", "flowing_lava":
 		p.Damage(4, ByLava)
@@ -814,6 +817,14 @@ func (p *Player) touch(id block.ID) {
 	case "soul_fire":
 		p.Damage(2, ByFire)
 		p.SetOnFire(8)
+	case "cauldron":
+		if level := id.Int("fill_level"); level > 0 && id.Text("cauldron_liquid") == "lava" {
+			p.Damage(4, ByLava)
+			p.SetOnFire(8)
+		} else if level > 0 && p.fire > 0 {
+			p.Extinguish()
+			p.loc.World.fillCauldron(at, id, id.Text("cauldron_liquid"), level-1)
+		}
 	case "campfire", "soul_campfire":
 		if !id.Bit("extinguished") {
 			n := 1.0

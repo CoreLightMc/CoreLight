@@ -137,12 +137,3 @@ func findMining(n string, hardness float64) mining {
 
 // Breakable tells whether players can break the block in survival.
 func (id ID) Breakable() bool { return id.Type().Hardness >= 0 && !id.Liquid() && id != Air() }
-
-// Liquid tells whether it's water or lava.
-func (id ID) Liquid() bool { return id.Water() || id.Lava() }
-
-// Water tells whether it's water.
-func (id ID) Water() bool { n := id.short(); return n == "water" || n == "flowing_water" }
-
-// Lava tells whether it's lava.
-func (id ID) Lava() bool { n := id.short(); return n == "lava" || n == "flowing_lava" }
