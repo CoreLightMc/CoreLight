@@ -111,7 +111,7 @@ server.On(ctx, server.Normal, func(e *server.PlayerChatEvent) {
 |---|---|---|
 | `BlockBreakEvent` | ✔ | `Player`، `World`، `Pos`، `Block`، `Item`، `Drops`، `XP` (قابل تغییر) |
 | `BlockPlaceEvent` | ✔ | `Player`، `World`، `Pos`، `Block` (قابل تغییر)، `Item`، `Against` |
-| `SignChangeEvent` | ✔ | `Player`، `World`، `Pos`، `Lines` (قابل تغییر)، `Back` |
+| `SignChangeEvent` | ✔ | `Player`، `World`، `Pos`، `Back`، `Lines`، `Color`، `Glowing` (سه‌تای آخر قابل تغییر)؛ نوشتن، رنگ زدن یا درخشان کردن تابلو |
 | `BlockGrowEvent`، `BlockSpreadEvent`، `BlockFormEvent`، `BlockMeltEvent`، `BlockDeathEvent` | ✔ | `World`، `Pos`، `Old`، `New` (قابل تغییر) |
 | `StructureGrowEvent` | ✔ | `World`، `Pos`، `Blocks`، `Player`؛ درخت |
 | `LeavesDecayEvent` | ✔ | `World`، `Pos`، `Block` |

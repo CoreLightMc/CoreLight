@@ -117,7 +117,7 @@ func (t *transaction) run(request int64) error {
 	v.request = request
 	defer func() { v.request = 0 }()
 	for _, c := range t.changes {
-		if m != nil && (m.recipe == nil || len(m.recipe.Output) == 0 || m.station == item.SmithingTable) && c.After.SameType(m.output[0]) {
+		if m != nil && (m.recipe == nil || len(m.recipe.Output) == 0 || m.station == item.SmithingTable) && slices.ContainsFunc(m.output, c.After.SameType) {
 			continue // the client can only guess what comes out, so it's told
 		}
 		v.of(c.Inventory).predicted[c.Slot] = v.network(c.After)
@@ -367,7 +367,7 @@ func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) erro
 		}
 		t.making.used = append(t.making.used, s)
 	case *protocol.CraftingCreateSpecificResultStackRequestAction:
-		if t.making != nil && len(t.making.output) == 1 && a.ResultIndex == 0 {
+		if m := t.making; m != nil && a.ResultIndex == 0 && t.created == &m.output[0] {
 			return nil // it was picked already
 		}
 		return t.pick(a.ResultIndex)

@@ -371,15 +371,6 @@ type (
 		Pos      world.BlockPos
 		Old, New int
 	}
-	// SignChangeEvent is called before the text of a sign changes. Plugins may change the lines.
-	SignChangeEvent struct {
-		Cancellable
-		Player *Player
-		World  *World
-		Pos    world.BlockPos
-		Lines  []string
-		Back   bool
-	}
 	// InventoryOpenEvent is called before a player looks into a chest or the like.
 	InventoryOpenEvent struct {
 		Cancellable

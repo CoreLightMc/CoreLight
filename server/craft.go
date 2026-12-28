@@ -133,6 +133,7 @@ type making struct {
 	times   int
 	output  []item.Stack
 	given   []bool       // which of the output the player has placed already
+	first   bool         // the client may take the first of several things without asking for it
 	used    []item.Stack // what the request took for it
 	right   func(used []item.Stack) error
 	paid    func() // takes levels, makes a sound, ... when it's done
@@ -144,7 +145,7 @@ func (t *transaction) make(m *making) error {
 	}
 	m.given = make([]bool, len(m.output))
 	t.making = m
-	if len(m.output) == 1 {
+	if len(m.output) == 1 || m.first {
 		return t.pick(0)
 	}
 	return nil

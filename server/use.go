@@ -69,6 +69,8 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 				w.Sound(pos, protocol.LevelSoundEvent_POWER_OFF)
 			}
 		})
+	case isSign(id):
+		return p.useSign(pos, id)
 	case n == "bed":
 		p.useBed(pos, id)
 	case n == "respawn_anchor":
