@@ -504,3 +504,23 @@ func TestCreativeBreaksOnce(t *testing.T) {
 		}
 	})
 }
+
+func TestFallingStackLandsBottomFirst(t *testing.T) {
+	s, c := setup(t, 748)
+	defer stop(t, s)
+	s.defaultWorld.Wait(func() {
+		w := field(c.p)
+		// Both blocks cross their landing height this tick. Supply the upper one first.
+		top := w.SpawnFallingBlock(Vec3{X: 8.5, Y: 65.01, Z: 10.5}, block.Of("gravel"))
+		bottom := w.SpawnFallingBlock(Vec3{X: 8.5, Y: 64.01, Z: 10.5}, block.Of("sand"))
+		if top == nil || bottom == nil {
+			t.Error("could not spawn falling stack")
+			return
+		}
+		w.tickFallingBlocks([]*FallingBlock{top, bottom})
+		low, high := w.Block(pos(8, 64, 10)), w.Block(pos(8, 65, 10))
+		if low != block.Of("sand") || high != block.Of("gravel") || !top.Removed() || !bottom.Removed() || len(w.items()) != 0 {
+			t.Errorf("expected sand below gravel with no drops, got %v below %v", low, high)
+		}
+	})
+}

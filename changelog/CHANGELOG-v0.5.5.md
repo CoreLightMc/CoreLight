@@ -4,6 +4,7 @@ Date: 2026-12-29
 
 ## Fixed
 
+- Fixed stacked falling blocks sometimes dropping as items when the upper block moved before its support landed in the same tick.
 - Corrected legacy camera preset aim-assist encoding for Bedrock protocol 766 (1.21.50).
 
 ## Changed

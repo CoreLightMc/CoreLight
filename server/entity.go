@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"math"
 	"slices"
 
@@ -363,9 +364,27 @@ func (b *body) broadcast() {
 }
 
 func (w *World) tickEntities() {
+	falling := make([]*FallingBlock, 0, 8)
 	for id, e := range w.entities {
+		if f, ok := e.(*FallingBlock); ok {
+			falling = append(falling, f)
+			continue
+		}
 		if w.entities[id] == e && !e.Removed() {
 			w.s.protect("tick of "+e.Kind(), e.tick)
+		}
+	}
+	w.tickFallingBlocks(falling)
+}
+
+func (w *World) tickFallingBlocks(blocks []*FallingBlock) {
+	// Land the lower block first so it supports the next one in the same tick.
+	slices.SortFunc(blocks, func(a, b *FallingBlock) int {
+		return cmp.Compare(a.pos.Y, b.pos.Y)
+	})
+	for _, f := range blocks {
+		if w.entities[f.ID()] == f && !f.Removed() {
+			w.s.protect("tick of "+f.Kind(), f.tick)
 		}
 	}
 }
