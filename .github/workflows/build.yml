@@ -1,0 +1,66 @@
+name: Build
+
+# Development binaries are produced only by an explicitly dispatched run.
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.goos }} AMD64
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            extension: ''
+          - goos: windows
+            extension: '.exe'
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Generate local plugin imports
+        run: go run ./tools/plugins
+
+      - name: Read software version
+        id: version
+        shell: bash
+        run: |
+          version="$(sed -nE 's/^[[:space:]]*Version[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]\.[0-9])"[[:space:]]*$/\1/p' server/server.go)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]\.[0-9]$ ]]; then
+            echo "::error::Could not read a valid CoreLight version from server/server.go"
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build CoreLight
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+          BINARY: corelight-v${{ steps.version.outputs.value }}-${{ matrix.goos }}-amd64${{ matrix.extension }}
+        run: |
+          mkdir -p dist
+          go build -trimpath -o "dist/$BINARY" .
+
+      - name: Upload development artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoreLight-v${{ steps.version.outputs.value }}-${{ matrix.goos }}-amd64
+          path: dist/corelight-v${{ steps.version.outputs.value }}-${{ matrix.goos }}-amd64${{ matrix.extension }}
+          if-no-files-found: error
+          retention-days: 1
