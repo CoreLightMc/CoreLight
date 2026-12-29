@@ -2,7 +2,7 @@
 
 # ۱۶. بلاک سفارشی
 
-[فهرست راهنما](../GUIDE.md)
+[فهرست راهنما](GUIDE.md)
 
 قانون‌های ثبت و عکس مثل [آیتم سفارشی](15-custom-items.md) است. نمونه‌ی کامل: [examples/ruby](../examples/ruby/ruby.go).
 

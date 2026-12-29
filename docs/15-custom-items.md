@@ -2,7 +2,7 @@
 
 # ۱۵. آیتم سفارشی
 
-[فهرست راهنما](../GUIDE.md)
+[فهرست راهنما](GUIDE.md)
 
 نمونه‌ی کامل با عکس: [examples/ruby](../examples/ruby/ruby.go).
 
