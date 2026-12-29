@@ -35,7 +35,7 @@ func TestSnippets(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, _ := filepath.Glob("*.md")
-	files = append(files, filepath.Join(root, "AI.md"), filepath.Join(root, "README.md"), filepath.Join(root, "GUIDE.md"))
+	files = append(files, filepath.Join(root, "AI.md"), filepath.Join(root, "README.md"))
 	tmp, overlay := t.TempDir(), map[string]string{}
 	var packages []string
 	for _, f := range files {
@@ -92,7 +92,9 @@ func TestNothingMissing(t *testing.T) {
 		}
 	}
 	files, _ := filepath.Glob("*.md")
-	for _, f := range append(files, "../AI.md", "../GUIDE.md", "../README.md", "../ROADMAP.md", "../TEST.md") {
+	changelogs, _ := filepath.Glob("../changelog/*.md")
+	files = append(files, changelogs...)
+	for _, f := range append(files, "../AGENTS.md", "../AI.md", "../README.md", "../NOTICE.md") {
 		b, _ := os.ReadFile(f)
 		for _, m := range regexp.MustCompile(`\]\(([^)#:" ]+)\)`).FindAllStringSubmatch(string(b), -1) {
 			if _, err := os.Stat(filepath.Join(filepath.Dir(f), m[1])); err != nil {
