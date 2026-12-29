@@ -501,4 +501,4 @@ Ask the user for the lines of the log around the error, but never for `server.ym
 | [examples/shop](examples/shop/shop.go) | a shop in a chest menu |
 | [examples/homes](examples/homes/homes.go) | homes in MySQL |
 | [examples/ruby](examples/ruby/ruby.go) | custom items, armour, food, blocks |
-| [ROADMAP.md](ROADMAP.md) | what works, what is missing, what hasn't been tried in the real game |
+| [ROADMAP.md](docs/ROADMAP.md) | what works, what is missing, what hasn't been tried in the real game |
