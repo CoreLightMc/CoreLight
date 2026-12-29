@@ -20,13 +20,16 @@ These rules apply throughout this repository, including code, tests, documentati
 
 ## Versioning and releases
 
-CoreLight uses three numeric components: `MAJOR.MINOR.PATCH`, with MINOR and PATCH each limited to 0–9. Increment PATCH for the next ordinary release; carry to MINOR after 9 and reset PATCH to 0. After MINOR 9 and PATCH 9, carry to MAJOR and reset both.
+CoreLight uses three numeric components: `MAJOR.MINOR.PATCH`, with MINOR and PATCH each limited to 0–9. Increment PATCH for the next ordinary versioned code change; carry to MINOR after 9 and reset PATCH to 0. After MINOR 9 and PATCH 9, carry to MAJOR and reset both.
 
-Examples: `0.0.8 -> 0.0.9 -> 0.1.0`; `0.5.9 -> 0.6.0`; `0.9.9 -> 1.0.0`. Never create `0.0.10` or `0.10.0`. An intentionally planned major/minor release may advance that component early and reset the lower components.
+Examples: `0.0.8 -> 0.0.9 -> 0.1.0`; `0.5.9 -> 0.6.0`; `0.9.9 -> 1.0.0`. Never create `0.0.10` or `0.10.0`. An intentionally planned major/minor version may advance that component early and reset the lower components.
 
-- For every authorized release, update `server/server.go` (the `Version` constant), release/tag metadata, and build artifact names consistently.
-- Maintain exactly one English changelog file per released version: `changelog/CHANGELOG-vX.Y.Z.md`. Include the release date, Added/Changed/Fixed/Performance sections as applicable, and meaningful validation notes. Record actual changes only; do not leave empty sections or claim tests that were not performed.
-- Documentation-only maintenance does not automatically create a new release. Do not modify historical tags, binaries or release notes without explicit authorization.
+- For each versioned code change, update the `Version` constant in `server/server.go` and maintain the corresponding changelog. Build artifact names must reflect that exact software version.
+- Maintain exactly one English changelog file for each distinct software version (including development versions): `changelog/CHANGELOG-vX.Y.Z.md`. Include the version date, Added/Changed/Fixed/Performance sections as applicable, and meaningful validation notes. Record actual changes only; do not leave empty sections or claim tests that were not performed.
+- Documentation-only maintenance does not automatically bump the software version or create a new release.
+- Until the repository owner explicitly declares CoreLight ready for release, do not create any new GitHub Release (including drafts or prereleases) or Git tag. Preserve historical releases, tags, binaries and release notes untouched.
+- Development binaries are distributed only through the manually dispatched GitHub Actions Build workflow (`workflow_dispatch`). Do not add automatic build triggers or release/tag publication steps. Linux and Windows AMD64 artifacts must have a one-day retention (`retention-days: 1`).
+- The Test workflow must run automatically on every branch push and pull request; do not gate it on a manual build or release. Workflows use read-only repository permissions unless the owner explicitly authorizes a different policy.
 
 ## Logging and commits
 
