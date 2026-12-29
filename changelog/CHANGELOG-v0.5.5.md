@@ -14,8 +14,11 @@ Date: 2026-12-29
 - Removed unreachable fallback statements emitted by the protocol generator so Go vet can check the entire module.
 - Reorganized project guides and translated all documentation into English.
 
+- Make NetherNet loopback login and RakNet malformed-client tests deterministic; preserve production networking and per-IP blocking, with a healthy-client handshake after all 40 bad clients.
+
 ## Verification
 
 - Verified all 63 guide code blocks: no unintended snippet changes.
 - The complete Go test suite passed locally after the protocol fix. The added deterministic cactus regression passed five repetitions, protocol tests passed again, and full Go vet passed.
+- The complete suite and vet passed locally after the cactus/generator fixes. The NetherNet login and malformed-client regressions each passed five repetitions, with full vet passing again.
 - The final full local and GitHub Actions test runs are the merge gate for this development version.

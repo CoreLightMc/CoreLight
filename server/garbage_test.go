@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/binary"
+	"fmt"
 	"math/rand/v2"
+	"net"
 	"testing"
 	"time"
 
@@ -33,14 +35,23 @@ func TestGarbage(t *testing.T) {
 		w.Close()
 		return append([]byte{0xfe, 0}, buf.Bytes()...)
 	}
+	// Every abusive client has its own loopback IP. RakNet intentionally
+	// blocks malformed transport packets by source IP for ten seconds;
+	// a block on one client must not stop other clients from connecting.
+	rng := rand.New(rand.NewPCG(1, 2))
+	bomb := batch(make([]byte, 40<<20), true)
 	for i := range 40 {
-		c, err := raknet.DialTimeout(addr, 5*time.Second)
+		ip := net.IPv4(127, 0, 0, byte(i+2))
+		dialer := raknet.Dialer{UpstreamDialer: &net.Dialer{
+			LocalAddr: &net.UDPAddr{IP: ip},
+		}}
+		c, err := dialer.DialTimeout(addr, 5*time.Second)
 		if err != nil {
-			t.Fatalf("connection %d: the server doesn't answer any more: %v", i, err)
+			t.Fatalf("connection %d from %s: the server doesn't answer: %v", i, ip, err)
 		}
-		junk := make([]byte, rand.IntN(3000))
+		junk := make([]byte, rng.IntN(3000))
 		for j := range junk {
-			junk[j] = byte(rand.Uint32())
+			junk[j] = byte(rng.Uint32())
 		}
 		switch i % 5 {
 		case 0:
@@ -55,11 +66,50 @@ func TestGarbage(t *testing.T) {
 			c.Write(batch(append([]byte{1, 0, 0, 2, 254}, junk...), true))
 		case 4: // a small message that becomes huge
 			c.Write(batch(hello.Bytes(), false))
-			c.Write(batch(make([]byte, 40<<20), true))
+			c.Write(bomb)
 		}
 		time.Sleep(20 * time.Millisecond)
 		c.Close()
 	}
+	// An innocent client from a different address must still complete the
+	// network-settings handshake after all forty malformed inputs.
+	c, err := raknet.DialTimeout(addr, 5*time.Second)
+	if err != nil {
+		t.Fatalf("clean connection after malformed clients: %v", err)
+	}
+	defer c.Close()
+	if _, err := c.Write(batch(hello.Bytes(), false)); err != nil {
+		t.Fatalf("clean network-settings request: %v", err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		raw, err := c.ReadPacket()
+		if err == nil {
+			if len(raw) < 2 || raw[0] != 0xfe {
+				err = fmt.Errorf("invalid batch header: %x", raw)
+			} else {
+				n, used := binary.Uvarint(raw[1:])
+				if used <= 0 || n != uint64(len(raw)-1-used) {
+					err = fmt.Errorf("invalid network-settings batch size")
+				} else {
+					pk, decodeErr := protocol.Decode(raw[1+used:], 766, false)
+					if _, ok := pk.(*protocol.NetworkSettingsPacket); !ok || decodeErr != nil {
+						err = fmt.Errorf("expected network settings, got %T: %v", pk, decodeErr)
+					}
+				}
+			}
+		}
+		result <- err
+	}()
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("clean client received no network-settings response")
+	}
+	c.Close()
 	before := int64(0)
 	s.Wait(func() { before = s.Tick(); s.Execute(s.Console(), "list") })
 	time.Sleep(200 * time.Millisecond)

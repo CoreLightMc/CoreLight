@@ -44,7 +44,10 @@ func listenTest(t *testing.T, auth bool) (*Listener, chan *Conn) {
 func dialTest(t *testing.T, l *Listener, key *ecdsa.PrivateKey) (*Conn, error) {
 	t.Helper()
 	engine := nethernet.NewSettingEngine()
-	engine.SetIncludeLoopbackCandidate(true) // the test's server is only on this machine
+	// Only advertise the IPv4 loopback interface in this local test. Including
+	// loopback alone still permits ICE to select another host interface on CI.
+	engine.SetIncludeLoopbackCandidate(true)
+	engine.SetIPFilter(func(i webrtc.IPFilterInfo) bool { return i.IP.Equal(net.IPv4(127, 0, 0, 1)) })
 	d := nethernet.Dialer{Log: slog.New(slog.DiscardHandler), API: webrtc.NewAPI(webrtc.WithSettingEngine(engine))}
 	if key != nil {
 		id, err := nethernet.SelfSignedIdentity(key, authService+"/")
@@ -127,7 +130,7 @@ func TestNetherNetLogin(t *testing.T) {
 	select {
 	case s := <-in:
 		if s.Login.Name != "Steve" || s.Login.IP != "127.0.0.1" || s.Login.Authenticated || s.in != nil {
-			t.Fatalf("%+v, encrypted twice: %v", s.Login, s.in != nil)
+			t.Fatalf("login name=%q ip=%q authenticated=%v encrypted twice=%v", s.Login.Name, s.Login.IP, s.Login.Authenticated, s.in != nil)
 		}
 		s.Close("bye")
 	case <-time.After(10 * time.Second):
