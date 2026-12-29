@@ -345,7 +345,6 @@ func CommonTypes_GetSkinImage(in *Reader) *SkinImage {
 	height = in.LEReadUnsignedInt()
 	data = CommonTypes_GetString(in)
 	return NewSkinImage(height, width, data)
-	panic("unreachable")
 }
 
 func CommonTypes_PutSkinImage(out *Writer, image *SkinImage) {

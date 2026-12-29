@@ -557,7 +557,6 @@ func SkinImage_FromLegacy(data string) *SkinImage {
 		return NewSkinImage(128, 128, data)
 	}
 	panic(decodeError("Unknown size"))
-	panic("unreachable")
 }
 
 func (p *SkinImage) GetHeight() int64 {
