@@ -43,6 +43,7 @@ Everything is in the server directory (`run`). Restart the server after modifyin
 | `chunks-per-tick` | Chunks sent per player per tick |
 | `autosave-minutes` | Autosave interval in minutes; 0 means save only at shutdown |
 | `save-player-data` | Save player data |
+| `performance` | CPUs and workers; `auto` suits almost every server. [Performance](20-performance.md) |
 | `disabled-plugins` | Names of plugins not to enable |
 | `mysql`, `redis` | Databases for plugins; [Databases](14-database.md) |
 | `chunk-ticking` | Plant growth and other automatic block behavior, per world |

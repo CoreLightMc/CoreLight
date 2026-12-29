@@ -169,10 +169,11 @@ func TestChunkIsEncodedOnce(t *testing.T) {
 	pos := world.ChunkPos{X: 3, Z: 3}
 	var ps []*Player
 	hold := make(chan struct{})
+	for range s.workers.limit {
+		s.workers.add(soon, func() { <-hold })
+	}
+	eventually(t, "the workers don't start", func() bool { return s.workers.waiting() == 0 })
 	w.Wait(func() {
-		for range s.workers.limit {
-			s.workers.add(soon, func() { <-hold })
-		}
 		w.column(pos)
 		for range 6 {
 			p := ghost(s, 766, nil)

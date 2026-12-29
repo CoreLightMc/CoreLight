@@ -23,5 +23,6 @@
 | 17 | [17-network](17-network.md) | Proxies, NetherNet and resource packs |
 | 18 | [18-from-php](18-from-php.md) | PocketMine equivalents |
 | 19 | [19-develop](19-develop.md) | CoreLight development and tests |
+| 20 | [20-performance](20-performance.md) | CPUs, reading `/status`, finding what is slow, and measurements |
 
 Example plugins are in [examples](../examples). See [README.md](../README.md) for the project overview and [ROADMAP.md](ROADMAP.md) for implemented and missing features. Follow [TEST.md](TEST.md) step by step to test the server with a real game client.

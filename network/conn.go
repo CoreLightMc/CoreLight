@@ -31,7 +31,13 @@ const (
 
 	// maxQueued is how much may wait for a player whose connection doesn't keep up.
 	maxQueued = 64 << 20
+	// maxWaiting is how much may wait for all such players together. Only what a player has beyond calm counts, so that those
+	// whose connection keeps up have nothing to do with it.
+	maxWaiting = 512 << 20
+	calm       = 4 << 20
 )
+
+var waiting atomic.Int64
 
 // Transport is a connection that delivers whole messages in order, such as RakNet.
 type Transport interface {
@@ -67,7 +73,9 @@ type Conn struct {
 
 	mu      sync.Mutex
 	queue   []batch
-	queued  int
+	queued  int // the size of what is in the queue or being written
+	counted int // how much of it is in waiting
+	ended   bool
 	wake    chan struct{}
 	closing bool
 	done    chan struct{}
@@ -315,7 +323,7 @@ func (c *Conn) enqueue(b batch) {
 	first := len(c.queue) == 0
 	c.queue = append(c.queue, b)
 	c.queued += b.size
-	full := c.queued > maxQueued
+	full := c.count()
 	c.mu.Unlock()
 	if full {
 		c.end("the connection is too slow")
@@ -330,12 +338,28 @@ func (c *Conn) enqueue(b batch) {
 	}
 }
 
+// count updates waiting and tells whether there is too much. c.mu must be locked.
+func (c *Conn) count() (full bool) {
+	n := max(0, c.queued-calm)
+	if c.ended {
+		n = 0
+	}
+	if n != c.counted {
+		waiting.Add(int64(n - c.counted))
+		c.counted = n
+	}
+	return n > 0 && (c.queued > maxQueued || waiting.Load() > maxWaiting)
+}
+
 // write sends what is queued until the connection ends. report is called for packets that can't be encoded.
 func (c *Conn) write(report func(error)) {
+	size := 0
 	for {
 		c.mu.Lock()
+		c.queued -= size // that's what was written in the last turn
+		c.count()
 		q, closing := c.queue, c.closing
-		c.queue, c.queued = nil, 0
+		c.queue, size = nil, c.queued
 		c.mu.Unlock()
 		var raw []byte
 		count := 0
@@ -439,6 +463,10 @@ func (c *Conn) end(reason string) {
 func (c *Conn) finish() {
 	c.once.Do(func() {
 		close(c.done)
+		c.mu.Lock()
+		c.ended, c.closing = true, true
+		c.count()
+		c.mu.Unlock()
 		c.t.Close()
 	})
 }

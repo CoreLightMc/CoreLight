@@ -10,7 +10,7 @@ PHP plugins cannot run directly and must be rewritten in Go. The main difference
 | `Listener` and `@priority` | `server.On(ctx, server.High, func(e *server.…Event) {…})` |
 | `$event->cancel()` | `e.Cancel()` |
 | `scheduleRepeatingTask`, `scheduleDelayedTask` | For a player or world: `ctx.EveryFor(p, 20, …)`, `ctx.LaterFor(w, 20, …)`; for the entire server: `ctx.Every`, `ctx.Later`. |
-| `AsyncTask` | `server.AsyncFor(ctx, p, work, result)`, `server.Async(…)` |
+| `AsyncTask` | `server.AsyncFor(ctx, p, work, result)`, `server.Async(…)`; `server.Compute(…)` for long calculations |
 | `Config` | `ctx.Config("config.yml", defaults, &value)` |
 | `$player->getInventory()`, `getArmorInventory()` | `p.Inventory()`, `p.Armor()`, `p.OffHand()`, `p.EnderChest()` |
 | `VanillaItems::DIAMOND()->setCount(5)` | `item.Must("diamond", 5)` |

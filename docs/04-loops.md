@@ -30,7 +30,7 @@ w.Do(func() { w.SetBlock(at, block.Of("stone")) })
 
 2. **`Do` does not wait.** Work runs later. Use the result inside the callback, not on the next line.
 
-3. **Never perform slow work on a loop:** databases, web requests, large files or `time.Sleep`. Use [`server.Async` and `server.AsyncFor`](13-tasks.md).
+3. **Never perform slow work on a loop:** databases, web requests, large files or `time.Sleep`. Use [`server.Async` and `server.AsyncFor`](13-tasks.md), and `server.Compute` for long calculations.
 
 4. **Shared variables need locking.** Events in two worlds really run concurrently. An unlocked shared `map` can crash the server.
 
@@ -51,6 +51,14 @@ func (k *kills) add(name string) int {
 5. **Do not call the server while holding a lock** (`Broadcast`, `Teleport`, etc.). Read the value, release the lock, then do the work.
 
 6. **Do not use `Wait` in an event.** It panics on a world loop. Use `Do`.
+
+7. **Many small pieces are better than one big one.** Ticks and the work given to `Do` take turns, but a single callback is never interrupted: if it takes 200 ms, the world stands still for 200 ms.
+
+## Order of execution
+
+- Work given to one world with `Do` runs in the order in which it was given. There is no order between different worlds.
+- A tick may run between two pieces of work, but never in the middle of one.
+- Work for a player who moves to another world follows the player and keeps its order.
 
 ## Safe to call from anywhere
 

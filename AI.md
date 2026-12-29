@@ -30,7 +30,7 @@ lists all methods of a player). If you can't look, tell the user which file you 
 | `run/` | the server's folder: settings, worlds, players, `plugin_data/<Plugin>/` |
 | `run/server.properties`, `run/server.yml` | settings |
 | `examples/` | five complete plugins to learn from |
-| `docs/` | a guide for every part, in Persian, with code |
+| `docs/` | a guide for every part, with code |
 
 Build and run on Windows: double-click `start.bat`. Or by hand, in the project's folder:
 
@@ -140,7 +140,7 @@ w.Do(func() { w.SetBlock(at, block.Of("stone")) })
 ```
 
 2. `Do` doesn't wait; it returns at once (`false` if the player has left). Use results inside the function. `Wait` panics in a world's loop: don't use it in plugins.
-3. **Nothing slow in a loop**: no database, web, big files or `time.Sleep`. Use `server.AsyncFor` (section 10).
+3. **Nothing slow in a loop**: no database, web, big files or `time.Sleep`. Use `server.AsyncFor` (section 10), or `server.Compute` for long calculations. One callback is never interrupted: 200 ms in it are 200 ms without ticks.
 4. **Variables that several events share need a `sync.Mutex`**: two worlds really run at the same time, and an unprotected `map` crashes the server.
    Don't call the server while you hold the lock.
 5. Don't start goroutines with `go`: a panic there ends the server. `server.Async` catches it.
@@ -403,6 +403,8 @@ server.On(ctx, server.Normal, func(e *server.PlayerJoinEvent) {
   Changes that belong together: `db.Transaction(func(tx *sql.Tx) error { … })`.
 - Things that must be done even if the player leaves belong into the first function.
 - `server.Async(ctx, work, done)` is the same for the server's loop; `done` may be nil. Web requests go the same way, with a timeout.
+- `server.Compute(ctx, at, work, done)` has the form of `AsyncFor` and is for work that calculates instead of waiting (making an arena, finding a path). As many run at the
+  same time as the CPUs allow, and ticks go first. Never wait in it. `at` is a player, a world or the server.
 - `r, err := ctx.Redis()`: `Get, Set(key, value, ttl), SetNew, Delete, Add, Expire, HashGet, HashSet, HashAll, Publish, Do("ZADD", …)`; `ctx.Subscribe(r, func(channel, message string) { … }, "channel")` calls back in the server's loop.
   That's how several servers talk to each other.
 
@@ -471,6 +473,7 @@ When the user has an error:
 | a panic that says that something is used outside its loop | rule 1 of section 4 |
 | `fatal error: concurrent map writes` | rule 4 of section 4 |
 | the log warns of a database used in a game loop | put it into `server.AsyncFor` |
+| `a tick took very long`, `work has to wait for very long` | a plugin does too much in that loop; see [docs/20-performance.md](docs/20-performance.md) |
 | players see "Unknown command" | the command needs a permission that they don't have |
 
 Ask the user for the lines of the log around the error, but never for `server.yml`, `nethernet.key` or passwords.
@@ -497,6 +500,7 @@ Ask the user for the lines of the log around the error, but never for `server.ym
 | [docs/17-network.md](docs/17-network.md) | proxies, NetherNet, resource packs, packets |
 | [docs/18-from-php.md](docs/18-from-php.md) | what the parts of a PHP plugin are called here |
 | [docs/19-develop.md](docs/19-develop.md) | working on CoreLight itself |
+| [docs/20-performance.md](docs/20-performance.md) | CPUs, `w.Stats()`, finding what is slow |
 | [examples/hello](examples/hello/hello.go) | config, events, command, form, task |
 | [examples/shop](examples/shop/shop.go) | a shop in a chest menu |
 | [examples/homes](examples/homes/homes.go) | homes in MySQL |

@@ -40,6 +40,7 @@ Goal: A standalone server software capable of hosting a complete server without 
 - Custom items, tools, armor, food, and blocks, with a resource pack automatically generated from images by the server.
 - Guides for each subsystem in `docs/` and a comprehensive [AI.md](../AI.md) for AI agents; the code in the guides is compiled during tests.
 - **Multi-core:** each world has its own loop, with safe player transfers between worlds.
+- **One CPU budget:** ticks, chunks and calculations share the CPUs, with 1 CPU as well; files are read and written outside the loops, and `/status` shows the real number of ticks.
 - Ideas from Dragonfly: read-only worlds, scheduling that follows players, per-viewer names, boss bars, hiding parts of the HUD, movement locking, item cooldowns, and named particles and sounds.
 
 ## Remaining work, in order
@@ -53,6 +54,7 @@ The following features are intentionally unimplemented: mob AI, redstone dust, p
 
 ## Not yet tested
 
+- CPU quotas in a real container; their detection has only been tested with sample files.
 - NetherNet with a real game client, an Xbox account, and an Internet connection; only bots on the same computer have connected through it.
 - Authentication with a real Xbox account; only version 1.21.40 has connected using the real game client.
 - Custom items, blocks, and chest-style menus with a real game client: bots for 24 versions have tested them, but bots cannot see textures, models, or equipped armor.

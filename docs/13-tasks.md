@@ -52,5 +52,35 @@ server.AsyncFor(ctx, p, func() (string, error) {
 
 - If the player has left, the second callback does not run. Put work that must finish (such as saving) in the first callback.
 - `server.Async(ctx, work, result)` is the server-wide equivalent; the result callback runs in the server loop and may be `nil`.
+- Up to 1024 pieces of work run at the same time, and more wait for their turn. While all CPUs are busy, new work may start later. Always set a timeout for web requests, because work that never ends keeps its place forever.
 - On shutdown, the server waits up to 15 seconds for remaining work.
 - The order of concurrent tasks is not guaranteed. If order matters, start the second task in the first task's result callback.
+
+## Long Calculations
+
+Use `server.Compute` for work that keeps a CPU busy instead of waiting, such as generating an arena or finding a path. It has the same form as `AsyncFor`. Only as many calculations run at once as the CPUs allow, and world ticks go first.
+
+```go
+radius := 40
+server.Compute(ctx, w, func() ([]world.BlockPos, error) {
+	var ring []world.BlockPos // No worlds or players in here
+	for x := -radius; x <= radius; x++ {
+		for z := -radius; z <= radius; z++ {
+			if d := x*x + z*z; d <= radius*radius && d > (radius-1)*(radius-1) {
+				ring = append(ring, world.BlockPos{X: int32(x), Y: 80, Z: int32(z)})
+			}
+		}
+	}
+	return ring, nil
+}, func(ring []world.BlockPos, err error) {
+	for _, at := range ring { // In the world's loop again
+		w.SetBlock(at, block.Of("glowstone"))
+	}
+})
+```
+
+| The work | Use |
+|---|---|
+| Waits: database, web, files | `Async`, `AsyncFor` |
+| Calculates for more than about a millisecond | `Compute` |
+| Is short | Nothing; do it in the loop |
