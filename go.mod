@@ -3,7 +3,7 @@ module corelight
 go 1.26.0
 
 require (
-	github.com/CoreLightMc/BedrockData v0.0.0-20261229162703-9b2340065862
+	github.com/CoreLightMc/BedrockData v0.0.0-20261229183705-118db35b005e
 	github.com/CoreLightMc/BedrockProtocol v0.0.0-20261229162211-d6cfb566e17d
 	github.com/df-mc/goleveldb v1.1.9
 	github.com/google/uuid v1.6.0

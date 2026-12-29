@@ -1,7 +1,7 @@
 filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
-github.com/CoreLightMc/BedrockData v0.0.0-20261229162703-9b2340065862 h1:zm/rPK3xvrYDqcmphfhipuE+Fz9FFqp63CDIOo8Opec=
-github.com/CoreLightMc/BedrockData v0.0.0-20261229162703-9b2340065862/go.mod h1:rbuZEbSYxVK/aNjcIwviTMTy8F3GgyF84s13ipb4OIw=
+github.com/CoreLightMc/BedrockData v0.0.0-20261229183705-118db35b005e h1:BgMEwBTToVgJtObEH4noWBhPcqODzobJYMXN1D1kUuk=
+github.com/CoreLightMc/BedrockData v0.0.0-20261229183705-118db35b005e/go.mod h1:rbuZEbSYxVK/aNjcIwviTMTy8F3GgyF84s13ipb4OIw=
 github.com/CoreLightMc/BedrockProtocol v0.0.0-20261229162211-d6cfb566e17d h1:Spz9ciXj/bd//jS4Wqy254TQNn3/FgP9cLorW16hGw4=
 github.com/CoreLightMc/BedrockProtocol v0.0.0-20261229162211-d6cfb566e17d/go.mod h1:9+00/mGD/6L8UQTYFuiYxnhBqR4SDiUmlG630QHDra8=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

@@ -4,6 +4,7 @@ Date: 2026-12-29
 
 ## Changed
 
+- Updated BedrockData to embed the 208 vanilla files directly. The same data is available without an archive or generation step. The Windows AMD64 executable is about 62 MiB larger.
 - Moved the packets, their types, and NBT to the module `github.com/CoreLightMc/BedrockProtocol`, with one file for each packet and type.
 - Moved block palettes, item lists, recipes, and all other game data to the module `github.com/CoreLightMc/BedrockData`.
 - Replaced three separate tables of game versions (blocks, items, and block properties) with the one in BedrockData.
