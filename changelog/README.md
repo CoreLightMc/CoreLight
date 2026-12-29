@@ -1,0 +1,13 @@
+# Changelog
+
+Each released version has its own English changelog file. See [AGENTS.md](../AGENTS.md) for the versioning and release policy.
+
+- [v0.5.4](CHANGELOG-v0.5.4.md)
+- [v0.5.3](CHANGELOG-v0.5.3.md)
+- [v0.5.2](CHANGELOG-v0.5.2.md)
+- [v0.5.1](CHANGELOG-v0.5.1.md)
+- [v0.5.0](CHANGELOG-v0.5.0.md)
+- [v0.4.0](CHANGELOG-v0.4.0.md)
+- [v0.3.0](CHANGELOG-v0.3.0.md)
+- [v0.2.0](CHANGELOG-v0.2.0.md)
+- [v0.1.0](CHANGELOG-v0.1.0.md)
