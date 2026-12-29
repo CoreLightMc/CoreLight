@@ -14,8 +14,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"corelight/protocol"
-
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 	"github.com/klauspost/compress/flate"
 )
 
@@ -76,7 +77,7 @@ type Conn struct {
 
 // batch is one thing to send: packets, a Shared or a ready batch.
 type batch struct {
-	packets []protocol.Packet
+	packets []packet.Packet
 	shared  *Shared
 	ready   []byte // already compressed, from Batch
 	sent    func()
@@ -85,13 +86,13 @@ type batch struct {
 
 // Shared holds packets for many players. They are encoded only once for each version.
 type Shared struct {
-	packets []protocol.Packet
+	packets []packet.Packet
 	mu      sync.Mutex
 	encoded map[int64][]byte
 }
 
 // Share prepares packets that are sent to several players. They must not be changed after this.
-func Share(packets ...protocol.Packet) *Shared {
+func Share(packets ...packet.Packet) *Shared {
 	return &Shared{packets: packets, encoded: map[int64][]byte{}}
 }
 
@@ -189,12 +190,12 @@ func (c *Conn) decompress(b []byte) ([]byte, error) {
 		if len(b) == 0 {
 			return nil, errors.New("empty batch")
 		}
-		kind := protocol.CompressionAlgorithm(b[0])
+		kind := types.CompressionAlgorithm(b[0])
 		b = b[1:]
-		if kind == protocol.CompressionAlgorithm_NONE {
+		if kind == types.CompressionAlgorithm_NONE {
 			return b, nil
 		}
-		if kind != protocol.CompressionAlgorithm_ZLIB {
+		if kind != types.CompressionAlgorithm_ZLIB {
 			return nil, fmt.Errorf("unexpected compression %d", kind)
 		}
 	}
@@ -216,14 +217,14 @@ func (c *Conn) decompress(b []byte) ([]byte, error) {
 
 // Read passes the player's packets to f until the connection ends, and returns why it did.
 // bad is called for packets that aren't fully understood; an error from it ends the connection.
-func (c *Conn) Read(f func(protocol.Packet), bad func(error) error) error {
+func (c *Conn) Read(f func(packet.Packet), bad func(error) error) error {
 	for {
 		raw, err := c.readBatch()
 		if err != nil {
 			return err
 		}
 		for _, b := range raw {
-			pk, err := protocol.Decode(b, c.protocol, true)
+			pk, err := packet.Decode(b, c.protocol, true)
 			if err != nil {
 				if err = bad(err); err != nil {
 					return err
@@ -253,7 +254,7 @@ func deflate(dst *bytes.Buffer, b []byte, level int) {
 }
 
 // Batch encodes packets for one version, compressed and ready for any player with that version.
-func Batch(proto int64, c Compression, packets ...protocol.Packet) ([]byte, error) {
+func Batch(proto int64, c Compression, packets ...packet.Packet) ([]byte, error) {
 	raw, err := encode(proto, packets)
 	if err != nil {
 		return nil, err
@@ -261,13 +262,13 @@ func Batch(proto int64, c Compression, packets ...protocol.Packet) ([]byte, erro
 	return compress(proto, c, raw), nil
 }
 
-func encode(proto int64, packets []protocol.Packet) ([]byte, error) {
+func encode(proto int64, packets []packet.Packet) ([]byte, error) {
 	var out []byte
 	var failed error
 	w := protocol.NewWriter()
 	for _, pk := range packets {
 		w.Reset()
-		if err := protocol.Encode(w, pk, proto); err != nil {
+		if err := packet.Encode(w, pk, proto); err != nil {
 			failed = errors.Join(failed, err) // leave it out; the other packets are still fine
 			continue
 		}
@@ -282,9 +283,9 @@ func compress(proto int64, c Compression, raw []byte) []byte {
 	level := max(1, min(9, c.Level))
 	if proto >= protocol.PROTOCOL_1_20_60 {
 		if len(raw) < c.Threshold {
-			return append([]byte{byte(int64(protocol.CompressionAlgorithm_NONE))}, raw...)
+			return append([]byte{byte(int64(types.CompressionAlgorithm_NONE))}, raw...)
 		}
-		buf.WriteByte(byte(protocol.CompressionAlgorithm_ZLIB))
+		buf.WriteByte(byte(types.CompressionAlgorithm_ZLIB))
 	} else if len(raw) < c.Threshold {
 		level = 0
 	}
@@ -293,7 +294,7 @@ func compress(proto int64, c Compression, raw []byte) []byte {
 }
 
 // Send queues packets as one batch. They are encoded later, so they must not be changed after this.
-func (c *Conn) Send(packets ...protocol.Packet) {
+func (c *Conn) Send(packets ...packet.Packet) {
 	if len(packets) > 0 {
 		c.enqueue(batch{packets: packets, size: 64 * len(packets)})
 	}
@@ -451,7 +452,7 @@ func (c *Conn) startEncryption(server *ecdsa.PrivateKey) error {
 	if err != nil {
 		return err
 	}
-	if err := c.sendNow(protocol.ServerToClientHandshakePacket_Create(jwt)); err != nil {
+	if err := c.sendNow(packet.ServerToClientHandshakePacket_Create(jwt)); err != nil {
 		return err
 	}
 	if c.in, err = newDirection(key); err != nil {
@@ -462,8 +463,8 @@ func (c *Conn) startEncryption(server *ecdsa.PrivateKey) error {
 }
 
 // sendNow is used during login, before the writer runs.
-func (c *Conn) sendNow(pk protocol.Packet) error {
-	raw, err := encode(c.protocol, []protocol.Packet{pk})
+func (c *Conn) sendNow(pk packet.Packet) error {
+	raw, err := encode(c.protocol, []packet.Packet{pk})
 	if err != nil {
 		return err
 	}

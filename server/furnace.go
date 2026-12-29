@@ -3,9 +3,11 @@ package server
 import (
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // machine is a block that works by itself while someone is near: a furnace or a brewing stand.
@@ -102,7 +104,7 @@ func (w *World) tickMachines() {
 func (b *blockInventory) show(p *Player, before [3]int64) {
 	for i, n := range b.machine.numbers() {
 		if n != before[i] {
-			p.Send(protocol.ContainerSetDataPacket_Create(p.view.window, int64(i), n))
+			p.Send(packet.ContainerSetDataPacket_Create(p.view.window, int64(i), n))
 		}
 	}
 }
@@ -216,7 +218,7 @@ func (w *World) light(p world.BlockPos, on bool) {
 	const facing = "minecraft:cardinal_direction"
 	w.change(p, t.States[0].With(facing, id.Property(facing)))
 	if on {
-		w.Sound(p, protocol.LevelSoundEvent_BLOCK_FURNACE_LIT)
+		w.Sound(p, types.LevelSoundEvent_BLOCK_FURNACE_LIT)
 	}
 }
 
@@ -308,6 +310,6 @@ func (f *brewing) tick(b *blockInventory) bool {
 		}
 	}
 	b.SetItem(slotIngredient, with.WithCount(with.Count-1))
-	b.w.Sound(b.pos, protocol.LevelSoundEvent_POTION_BREWED)
+	b.w.Sound(b.pos, types.LevelSoundEvent_POTION_BREWED)
 	return true
 }

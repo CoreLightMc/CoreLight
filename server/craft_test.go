@@ -9,15 +9,18 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 func TestRecipePackets(t *testing.T) {
 	for _, proto := range []int64{589, 594, 618, 622, 630, 649, 662, 671, 685, 686, 712, 729, 748, 766, 776, 786, 800, 818, 819, 827, 844, 859, 898, 924, 944, 975, 1001, 2167, 2259} {
 		l := gameBook().forProtocol(proto)
-		pk := l.packet.(*protocol.CraftingDataPacket)
+		pk := l.packet.(*packet.CraftingDataPacket)
 		w := protocol.NewWriter()
 		pk.EncodePayload(w, proto)
 		trims(proto).EncodePayload(protocol.NewWriter(), proto)
@@ -48,8 +51,8 @@ func TestOwnRecipes(t *testing.T) {
 }
 
 const (
-	ui     = protocol.ContainerUIIds_CRAFTING_INPUT
-	result = protocol.UIInventorySlotOffset_CREATED_ITEM_OUTPUT
+	ui     = types.ContainerUIIds_CRAFTING_INPUT
+	result = types.UIInventorySlotOffset_CREATED_ITEM_OUTPUT
 )
 
 // find looks up the number of a recipe for the client's version, by the first thing it makes and one of the ingredients.
@@ -69,15 +72,15 @@ func (c *client) find(station, makes string, of item.Ingredient) int64 {
 	return 0
 }
 
-func craft(id, times int64) protocol.ItemStackRequestAction {
-	return &protocol.CraftRecipeStackRequestAction{RecipeId: id, Repetitions: times}
+func craft(id, times int64) types.ItemStackRequestAction {
+	return &types.CraftRecipeStackRequestAction{RecipeId: id, Repetitions: times}
 }
 
-func use(n int64, from *protocol.ItemStackRequestSlotInfo) protocol.ItemStackRequestAction {
-	return &protocol.CraftingConsumeInputStackRequestAction{Count: n, Source: from}
+func use(n int64, from *types.ItemStackRequestSlotInfo) types.ItemStackRequestAction {
+	return &types.CraftingConsumeInputStackRequestAction{Count: n, Source: from}
 }
 
-func (c *client) made(n int64, slot int64) protocol.ItemStackRequestAction {
+func (c *client) made(n int64, slot int64) types.ItemStackRequestAction {
 	return take(n, at(created, result, c.next-2), at(hotbar, slot, 0))
 }
 
@@ -93,7 +96,7 @@ func (c *client) table(name string) world.BlockPos {
 	c.t.Helper()
 	at, w := pos(8, 64, 10), c.p.loc.World
 	c.p.CloseWindow()
-	c.p.handle(protocol.ContainerClosePacket_Create(c.p.view.window, 0, false))
+	c.p.handle(packet.ContainerClosePacket_Create(c.p.view.window, 0, false))
 	w.SetBlock(at, block.Of(name))
 	held := c.p.HeldItem()
 	c.p.SetHeldItem(item.Stack{})
@@ -121,20 +124,20 @@ func testCrafting(t *testing.T, proto int64) {
 		stick := c.find(item.CraftingTable, "stick", item.Tagged("planks"))
 		chest := c.find(item.CraftingTable, "chest", item.Tagged("planks"))
 
-		p.handle(&protocol.InteractPacket{Action: protocol.InteractPacket_ACTION_OPEN_INVENTORY, TargetActorRuntimeId: p.id})
+		p.handle(&packet.InteractPacket{Action: packet.InteractPacket_ACTION_OPEN_INVENTORY, TargetActorRuntimeId: p.id})
 		p.grid.SetItem(0, planks.WithCount(5))
 		p.grid.SetItem(2, planks.WithCount(5))
-		one := func(n int64) []protocol.ItemStackRequestAction {
-			return []protocol.ItemStackRequestAction{craft(stick, 1), use(1, c.known(ui, 28)), use(1, c.known(ui, 30)), c.made(n, 0)}
+		one := func(n int64) []types.ItemStackRequestAction {
+			return []types.ItemStackRequestAction{craft(stick, 1), use(1, c.known(ui, 28)), use(1, c.known(ui, 30)), c.made(n, 0)}
 		}
 		c.expect("sticks", c.ask(one(4)...), true)
 		c.expect("too many sticks", c.ask(one(5)...), false)
 		c.expect("sticks left over", c.ask(one(3)...), false)
 		c.expect("without using anything", c.ask(craft(stick, 1), c.made(4, 0)), false)
-		c.expect("used twice", c.ask(append([]protocol.ItemStackRequestAction{use(1, c.known(ui, 28))}, one(4)...)...), false)
+		c.expect("used twice", c.ask(append([]types.ItemStackRequestAction{use(1, c.known(ui, 28))}, one(4)...)...), false)
 		c.expect("two recipes", c.ask(append(one(4), one(4)...)...), false)
 		c.expect("no recipe", c.ask(craft(999999, 1), c.made(1, 0)), false)
-		c.expect("no times", c.ask(&protocol.CraftRecipeAutoStackRequestAction{RecipeId: stick, Repetitions: 0}), false)
+		c.expect("no times", c.ask(&types.CraftRecipeAutoStackRequestAction{RecipeId: stick, Repetitions: 0}), false)
 		if p.inv.Count(sticks) != 4 || p.grid.Count(planks) != 8 {
 			t.Errorf("%v from %v", p.inv.Item(0), p.grid.Items())
 		}
@@ -146,10 +149,10 @@ func testCrafting(t *testing.T, proto int64) {
 		}
 		// The recipe book takes things straight out of the inventory.
 		p.inv.SetItem(9, planks)
-		auto := &protocol.CraftRecipeAutoStackRequestAction{RecipeId: stick, Repetitions: 10}
+		auto := &types.CraftRecipeAutoStackRequestAction{RecipeId: stick, Repetitions: 10}
 		c.expect("book", c.ask(auto, use(20, c.known(pockets, 9)), c.made(40, 1)), true)
 		c.expect("a chest by hand", c.ask(craft(chest, 1), use(8, c.known(pockets, 9)), c.made(1, 2)), false)
-		c.expect("dropped", c.ask(auto, use(20, c.known(pockets, 9)), &protocol.DropStackRequestAction{Count: 40, Source: at(created, result, c.next-2)}), true)
+		c.expect("dropped", c.ask(auto, use(20, c.known(pockets, 9)), &types.DropStackRequestAction{Count: 40, Source: at(created, result, c.next-2)}), true)
 		if g := ground(p.loc.World); g["minecraft:stick"] != 40 || p.inv.Item(9).Count != 24 {
 			t.Errorf("%v on the ground, %v", g, p.inv.Item(9))
 		}
@@ -166,7 +169,7 @@ func testCrafting(t *testing.T, proto int64) {
 				grid.SetItem(i, planks.WithCount(2))
 			}
 		}
-		all := func(n int64) (out []protocol.ItemStackRequestAction) {
+		all := func(n int64) (out []types.ItemStackRequestAction) {
 			for i := range int64(9) {
 				if i != 4 {
 					out = append(out, use(n, c.known(ui, 32+i)))
@@ -174,17 +177,17 @@ func testCrafting(t *testing.T, proto int64) {
 			}
 			return out
 		}
-		c.expect("chest", c.ask(append(append([]protocol.ItemStackRequestAction{craft(chest, 1)}, all(1)...), c.made(1, 0))...), true)
-		c.expect("a chest of 7 planks", c.ask(append(append([]protocol.ItemStackRequestAction{craft(chest, 1)}, all(1)[1:]...), c.made(1, 1))...), false)
+		c.expect("chest", c.ask(append(append([]types.ItemStackRequestAction{craft(chest, 1)}, all(1)...), c.made(1, 0))...), true)
+		c.expect("a chest of 7 planks", c.ask(append(append([]types.ItemStackRequestAction{craft(chest, 1)}, all(1)[1:]...), c.made(1, 1))...), false)
 		honey := c.find(item.CraftingTable, "honey_block", item.Any("honey_bottle"))
 		p.inv.SetItem(20, item.Must("honey_bottle", 4))
-		c.expect("honey", c.ask(&protocol.CraftRecipeAutoStackRequestAction{RecipeId: honey, Repetitions: 1}, use(4, c.known(pockets, 20)),
-			&protocol.CraftingCreateSpecificResultStackRequestAction{ResultIndex: 0}, c.made(1, 3)), true)
+		c.expect("honey", c.ask(&types.CraftRecipeAutoStackRequestAction{RecipeId: honey, Repetitions: 1}, use(4, c.known(pockets, 20)),
+			&types.CraftingCreateSpecificResultStackRequestAction{ResultIndex: 0}, c.made(1, 3)), true)
 		if p.inv.Count(item.Must("glass_bottle", 1)) != 4 || p.inv.Count(item.Must("honey_block", 1)) != 1 {
 			t.Errorf("honey: %v", p.inv.Items())
 		}
 		On(&Context{Server: s}, Normal, func(e *CraftItemEvent) { e.Cancel() })
-		c.expect("cancelled", c.ask(append(append([]protocol.ItemStackRequestAction{craft(chest, 1)}, all(1)...), c.made(1, 1))...), false)
+		c.expect("cancelled", c.ask(append(append([]types.ItemStackRequestAction{craft(chest, 1)}, all(1)...), c.made(1, 1))...), false)
 		p.loc.World.SetBlock(where, block.Air())
 		p.view.watchBox()
 		if p.view.windowOpen || p.inv.Count(planks) != 8 || p.inv.Count(item.Must("chest", 1)) != 1 {
@@ -215,23 +218,23 @@ func testTables(t *testing.T, proto int64) {
 		c.table("stonecutter_block")
 		put(item.Must("stone", 10))
 		cut := c.find(item.Stonecutter, "stone_brick_slab", item.Ingredient{Name: "minecraft:stone"})
-		in := protocol.ContainerUIIds_STONECUTTER_INPUT
+		in := types.ContainerUIIds_STONECUTTER_INPUT
 		c.expect("cut", c.ask(craft(cut, 1), use(1, c.known(in, 3)), c.made(2, 0)), true)
 		c.expect("cut in a crafting grid", c.ask(craft(c.find(item.CraftingTable, "stick", item.Tagged("planks")), 1)), false)
 
 		// an anvil
 		anvil := c.table("anvil")
 		sword := item.Must("diamond_sword", 1)
-		first, second := protocol.ContainerUIIds_ANVIL_INPUT, protocol.ContainerUIIds_ANVIL_MATERIAL
+		first, second := types.ContainerUIIds_ANVIL_INPUT, types.ContainerUIIds_ANVIL_MATERIAL
 		combine := func(name string, used int64) bool {
 			c.next -= 2
-			acts := []protocol.ItemStackRequestAction{&protocol.CraftRecipeOptionalStackRequestAction{}, use(1, c.known(first, 1))}
+			acts := []types.ItemStackRequestAction{&types.CraftRecipeOptionalStackRequestAction{}, use(1, c.known(first, 1))}
 			if used > 0 {
 				acts = append(acts, use(used, c.known(second, 2)))
 			}
 			acts = append(acts, take(1, at(created, result, c.next), at(hotbar, 0, 0)))
-			p.handle(&protocol.ItemStackRequestPacket{Requests: []*protocol.ItemStackRequest{{RequestId: c.next, Actions: acts, FilterStrings: []string{name}}}})
-			return c.response.Result == protocol.ItemStackResponse_RESULT_OK
+			p.handle(&packet.ItemStackRequestPacket{Requests: []*types.ItemStackRequest{{RequestId: c.next, Actions: acts, FilterStrings: []string{name}}}})
+			return c.response.Result == types.ItemStackResponse_RESULT_OK
 		}
 		put(sword.WithDamage(1000), item.Must("diamond", 5))
 		p.setXP(3, 0)
@@ -276,7 +279,7 @@ func testTables(t *testing.T, proto int64) {
 			t.Errorf("no offer %d in %v", cost, p.view.table.offers)
 			return 0
 		}
-		thing, powder := protocol.ContainerUIIds_ENCHANTING_INPUT, protocol.ContainerUIIds_ENCHANTING_MATERIAL
+		thing, powder := types.ContainerUIIds_ENCHANTING_INPUT, types.ContainerUIIds_ENCHANTING_MATERIAL
 		seed := p.enchantSeed
 		p.setXP(29, 0)
 		best := offer(3)
@@ -300,8 +303,8 @@ func testTables(t *testing.T, proto int64) {
 		// the grindstone
 		c.table("grindstone")
 		put(sword.WithEnchantment(item.Sharpness, 5).WithDamage(1500), sword.WithDamage(1500))
-		x, y := protocol.ContainerUIIds_GRINDSTONE_INPUT, protocol.ContainerUIIds_GRINDSTONE_ADDITIONAL
-		c.expect("grind", c.ask(&protocol.GrindstoneStackRequestAction{Repetitions: 1}, use(1, c.known(x, 16)), use(1, c.known(y, 17)), c.made(1, 0)), true)
+		x, y := types.ContainerUIIds_GRINDSTONE_INPUT, types.ContainerUIIds_GRINDSTONE_ADDITIONAL
+		c.expect("grind", c.ask(&types.GrindstoneStackRequestAction{Repetitions: 1}, use(1, c.known(x, 16)), use(1, c.known(y, 17)), c.made(1, 0)), true)
 		if got := p.inv.Item(0); got.Damage() != 1562-62-62-78 || len(got.Enchantments()) != 0 {
 			t.Errorf("ground %v %v", got, got.NBT)
 		}
@@ -310,7 +313,7 @@ func testTables(t *testing.T, proto int64) {
 		c.table("smithing_table")
 		netherite := c.find(item.SmithingTable, "netherite_sword", item.Any("diamond_sword"))
 		put(item.Must("netherite_upgrade_smithing_template", 2), sword.WithEnchantment(item.Sharpness, 5).WithDamage(9), item.Must("netherite_ingot", 2))
-		a, b, d := protocol.ContainerUIIds_SMITHING_TABLE_TEMPLATE, protocol.ContainerUIIds_SMITHING_TABLE_INPUT, protocol.ContainerUIIds_SMITHING_TABLE_MATERIAL
+		a, b, d := types.ContainerUIIds_SMITHING_TABLE_TEMPLATE, types.ContainerUIIds_SMITHING_TABLE_INPUT, types.ContainerUIIds_SMITHING_TABLE_MATERIAL
 		smith := func(id, slot int64) bool {
 			return c.ask(craft(id, 1), use(1, c.known(a, 53)), use(1, c.known(b, 51)), use(1, c.known(d, 52)), c.made(1, slot))
 		}
@@ -329,9 +332,9 @@ func testTables(t *testing.T, proto int64) {
 		// the loom
 		c.table("loom")
 		put(item.Must("banner", 3), item.Must("red_dye", 3), item.Stack{})
-		f, g := protocol.ContainerUIIds_LOOM_INPUT, protocol.ContainerUIIds_LOOM_DYE
-		c.expect("weave", c.ask(&protocol.LoomStackRequestAction{PatternId: "mc", Repetitions: 1}, use(1, c.known(f, 9)), use(1, c.known(g, 10)), c.made(1, 0)), true)
-		c.expect("a creeper without the drawing", c.ask(&protocol.LoomStackRequestAction{PatternId: "cre", Repetitions: 1}, use(1, c.known(f, 9)), use(1, c.known(g, 10)), c.made(1, 1)), false)
+		f, g := types.ContainerUIIds_LOOM_INPUT, types.ContainerUIIds_LOOM_DYE
+		c.expect("weave", c.ask(&types.LoomStackRequestAction{PatternId: "mc", Repetitions: 1}, use(1, c.known(f, 9)), use(1, c.known(g, 10)), c.made(1, 0)), true)
+		c.expect("a creeper without the drawing", c.ask(&types.LoomStackRequestAction{PatternId: "cre", Repetitions: 1}, use(1, c.known(f, 9)), use(1, c.known(g, 10)), c.made(1, 1)), false)
 		if l := p.inv.Item(0).NBT.GetListTag("Patterns"); l.Len() != 1 || l.Values[0].(*nbt.Compound).GetInt("Color") != 1 {
 			t.Errorf("banner %v", p.inv.Item(0).NBT)
 		}
@@ -349,7 +352,7 @@ func TestFurnace(t *testing.T) {
 		b := w.box(at)
 		p.inv.SetItem(0, item.Must("raw_iron", 10))
 		p.inv.SetItem(1, item.Must("coal", 2))
-		in, fuel, out := protocol.ContainerUIIds_FURNACE_INGREDIENT, protocol.ContainerUIIds_FURNACE_FUEL, protocol.ContainerUIIds_FURNACE_RESULT
+		in, fuel, out := types.ContainerUIIds_FURNACE_INGREDIENT, types.ContainerUIIds_FURNACE_FUEL, types.ContainerUIIds_FURNACE_RESULT
 		c.expect("iron as fuel", c.ask(take(1, c.known(hotbar, 0), c.known(fuel, 1))), false)
 		c.expect("put in", c.ask(take(10, c.known(hotbar, 0), c.known(in, 0))), true)
 		c.expect("fuel", c.ask(take(2, c.known(hotbar, 1), c.known(fuel, 1))), true)
@@ -467,7 +470,7 @@ func TestNoWoodFromNothing(t *testing.T) {
 		}
 		p.inv.Add(item.Must("oak_planks", 640), item.Must("birch_planks", 640))
 		want, done, made := total(), 0, 0
-		somewhere := func() *protocol.ItemStackRequestSlotInfo {
+		somewhere := func() *types.ItemStackRequestSlotInfo {
 			switch r.IntN(6) {
 			case 0, 1:
 				return c.known(ui, 32+int64(r.IntN(9)))
@@ -480,7 +483,7 @@ func TestNoWoodFromNothing(t *testing.T) {
 			}
 			return c.known(pockets, int64(r.IntN(36)))
 		}
-		planks := func() *protocol.ItemStackRequestSlotInfo {
+		planks := func() *types.ItemStackRequestSlotInfo {
 			for range 20 {
 				if n := r.IntN(36); strings.HasSuffix(p.inv.Item(n).Name, "planks") {
 					return c.known(pockets, int64(n))
@@ -489,7 +492,7 @@ func TestNoWoodFromNothing(t *testing.T) {
 			return somewhere()
 		}
 		for range 40000 {
-			var a []protocol.ItemStackRequestAction
+			var a []types.ItemStackRequestAction
 			if r.IntN(3) > 0 {
 				times := int64(1 + r.IntN(4))
 				id, needs, gives := stick, 2*times, 4*times
@@ -499,21 +502,21 @@ func TestNoWoodFromNothing(t *testing.T) {
 				if r.IntN(2) == 0 {
 					a = append(a, craft(id, times))
 				} else {
-					a = append(a, &protocol.CraftRecipeAutoStackRequestAction{RecipeId: id, Repetitions: times})
+					a = append(a, &types.CraftRecipeAutoStackRequestAction{RecipeId: id, Repetitions: times})
 				}
 				a = append(a, use(needs, planks()), take(gives, at(created, result, c.next-2), somewhere()))
 			}
 			for range r.IntN(3) {
-				var x protocol.ItemStackRequestAction
+				var x types.ItemStackRequestAction
 				switch n := int64(1 + r.IntN(8)); r.IntN(6) {
 				case 0:
 					x = use(n, somewhere())
 				case 1:
 					x = craft([]int64{stick, chest}[r.IntN(2)], n)
 				case 2:
-					x = &protocol.CraftingCreateSpecificResultStackRequestAction{ResultIndex: int64(r.IntN(3)) - 1}
+					x = &types.CraftingCreateSpecificResultStackRequestAction{ResultIndex: int64(r.IntN(3)) - 1}
 				case 3:
-					x = &protocol.SwapStackRequestAction{Slot1: somewhere(), Slot2: somewhere()}
+					x = &types.SwapStackRequestAction{Slot1: somewhere(), Slot2: somewhere()}
 				default:
 					x = take(n, somewhere(), somewhere())
 				}
@@ -521,7 +524,7 @@ func TestNoWoodFromNothing(t *testing.T) {
 			}
 			if len(a) > 0 && c.ask(a...) {
 				if done++; len(a) > 1 {
-					if _, ok := a[0].(*protocol.TakeStackRequestAction); !ok {
+					if _, ok := a[0].(*types.TakeStackRequestAction); !ok {
 						made++
 					}
 				}

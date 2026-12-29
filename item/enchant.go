@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"corelight/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 // EnchantmentLevel is an enchantment on an item.

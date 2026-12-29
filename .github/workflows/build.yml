@@ -11,6 +11,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  GOPRIVATE: github.com/CoreLightMc/*
+
 jobs:
   build:
     name: Build ${{ matrix.goos }} AMD64
@@ -36,6 +39,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+
+      - name: Allow reading the private modules
+        env:
+          TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            git config --global url."https://x-access-token:${TOKEN}@github.com/CoreLightMc/".insteadOf "https://github.com/CoreLightMc/"
+          fi
 
       - name: Generate local plugin imports
         run: go run ./tools/plugins

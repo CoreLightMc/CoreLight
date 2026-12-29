@@ -6,9 +6,11 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // boxKind is a kind of block that holds items.
@@ -23,27 +25,27 @@ func boxOf(id block.ID) (k boxKind, ok bool) {
 	n := id.Vanilla()
 	switch {
 	case n == "ender_chest":
-		return boxKind{"EnderChest", 27, protocol.WindowTypes_CONTAINER}, true
+		return boxKind{"EnderChest", 27, types.WindowTypes_CONTAINER}, true
 	case strings.HasSuffix(n, "chest"):
-		return boxKind{"Chest", 27, protocol.WindowTypes_CONTAINER}, true
+		return boxKind{"Chest", 27, types.WindowTypes_CONTAINER}, true
 	case n == "barrel":
-		return boxKind{"Barrel", 27, protocol.WindowTypes_CONTAINER}, true
+		return boxKind{"Barrel", 27, types.WindowTypes_CONTAINER}, true
 	case strings.HasSuffix(n, "shulker_box"):
-		return boxKind{"ShulkerBox", 27, protocol.WindowTypes_CONTAINER}, true
+		return boxKind{"ShulkerBox", 27, types.WindowTypes_CONTAINER}, true
 	case n == "furnace", n == "lit_furnace":
-		return boxKind{"Furnace", 3, protocol.WindowTypes_FURNACE}, true
+		return boxKind{"Furnace", 3, types.WindowTypes_FURNACE}, true
 	case n == "blast_furnace", n == "lit_blast_furnace":
-		return boxKind{"BlastFurnace", 3, protocol.WindowTypes_BLAST_FURNACE}, true
+		return boxKind{"BlastFurnace", 3, types.WindowTypes_BLAST_FURNACE}, true
 	case n == "smoker", n == "lit_smoker":
-		return boxKind{"Smoker", 3, protocol.WindowTypes_SMOKER}, true
+		return boxKind{"Smoker", 3, types.WindowTypes_SMOKER}, true
 	case n == "brewing_stand":
-		return boxKind{"BrewingStand", 5, protocol.WindowTypes_BREWING_STAND}, true
+		return boxKind{"BrewingStand", 5, types.WindowTypes_BREWING_STAND}, true
 	case n == "hopper":
-		return boxKind{"Hopper", 5, protocol.WindowTypes_HOPPER}, true
+		return boxKind{"Hopper", 5, types.WindowTypes_HOPPER}, true
 	case n == "dispenser":
-		return boxKind{"Dispenser", 9, protocol.WindowTypes_DISPENSER}, true
+		return boxKind{"Dispenser", 9, types.WindowTypes_DISPENSER}, true
 	case n == "dropper":
-		return boxKind{"Dropper", 9, protocol.WindowTypes_DROPPER}, true
+		return boxKind{"Dropper", 9, types.WindowTypes_DROPPER}, true
 	}
 	return k, false
 }
@@ -197,14 +199,14 @@ func (w *World) lid(p world.BlockPos, open bool) {
 	switch {
 	case n == "minecraft:barrel":
 		w.change(p, id.WithBit("open_bit", open))
-		sound(protocol.LevelSoundEvent_BLOCK_BARREL_OPEN, protocol.LevelSoundEvent_BLOCK_BARREL_CLOSE)
+		sound(types.LevelSoundEvent_BLOCK_BARREL_OPEN, types.LevelSoundEvent_BLOCK_BARREL_CLOSE)
 		return
 	case isShulker(n):
-		sound(protocol.LevelSoundEvent_SHULKERBOX_OPEN, protocol.LevelSoundEvent_SHULKERBOX_CLOSED)
+		sound(types.LevelSoundEvent_SHULKERBOX_OPEN, types.LevelSoundEvent_SHULKERBOX_CLOSED)
 	case n == "minecraft:ender_chest":
-		sound(protocol.LevelSoundEvent_ENDERCHEST_OPEN, protocol.LevelSoundEvent_ENDERCHEST_CLOSED)
+		sound(types.LevelSoundEvent_ENDERCHEST_OPEN, types.LevelSoundEvent_ENDERCHEST_CLOSED)
 	case strings.HasSuffix(n, "chest"):
-		sound(protocol.LevelSoundEvent_CHEST_OPEN, protocol.LevelSoundEvent_CHEST_CLOSED)
+		sound(types.LevelSoundEvent_CHEST_OPEN, types.LevelSoundEvent_CHEST_CLOSED)
 	default:
 		return
 	}
@@ -212,7 +214,7 @@ func (w *World) lid(p world.BlockPos, open bool) {
 	if open {
 		state = 1
 	}
-	w.s.send(w.watching(p), protocol.BlockEventPacket_Create(netPos(p), 1, state))
+	w.s.send(w.watching(p), packet.BlockEventPacket_Create(netPos(p), 1, state))
 }
 
 // partner is the other half of a big chest.

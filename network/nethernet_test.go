@@ -19,11 +19,12 @@ import (
 	"testing"
 	"time"
 
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 	"github.com/df-mc/go-nethernet"
 	"github.com/df-mc/go-nethernet/endpoint"
 	"github.com/pion/webrtc/v5"
-
-	"corelight/protocol"
 )
 
 func listenTest(t *testing.T, auth bool) (*Listener, chan *Conn) {
@@ -67,14 +68,14 @@ func dialTest(t *testing.T, l *Listener, key *ecdsa.PrivateKey) (*Conn, error) {
 }
 
 // answer waits for a packet from the server.
-func answer[T protocol.Packet](c *Conn) (want T, err error) {
+func answer[T packet.Packet](c *Conn) (want T, err error) {
 	for {
 		raw, err := c.readBatch()
 		if err != nil {
 			return want, err
 		}
 		for _, b := range raw {
-			pk, err := protocol.Decode(b, c.protocol, false)
+			pk, err := packet.Decode(b, c.protocol, false)
 			if err != nil {
 				return want, err
 			}
@@ -90,20 +91,20 @@ func signIn(t *testing.T, c *Conn, info, data string) string {
 	t.Helper()
 	const v = protocol.PROTOCOL_1_26_20
 	c.protocol = v
-	if err := c.sendNow(protocol.RequestNetworkSettingsPacket_Create(v)); err != nil {
+	if err := c.sendNow(packet.RequestNetworkSettingsPacket_Create(v)); err != nil {
 		t.Error(err)
 		return ""
 	}
-	if _, err := answer[*protocol.NetworkSettingsPacket](c); err != nil {
+	if _, err := answer[*packet.NetworkSettingsPacket](c); err != nil {
 		t.Error(err)
 		return ""
 	}
 	c.compressed = true
-	if err := c.sendNow(protocol.LoginPacket_Create(v, info, data)); err != nil {
+	if err := c.sendNow(packet.LoginPacket_Create(v, info, data)); err != nil {
 		t.Error(err)
 		return ""
 	}
-	pk, err := answer[*protocol.DisconnectPacket](c)
+	pk, err := answer[*packet.DisconnectPacket](c)
 	if err != nil {
 		return ""
 	}
@@ -244,7 +245,7 @@ func TestNetherNetClose(t *testing.T) {
 	go func() { said <- signIn(t, c, wrap(authSelfSigned, "", me.token(t, "Steve")), me.data(t)) }()
 	s := <-in
 	why := "too slow"
-	s.Send(protocol.DisconnectPacket_Create(protocol.DisconnectReason_UNKNOWN, &why, &why))
+	s.Send(packet.DisconnectPacket_Create(types.DisconnectReason_UNKNOWN, &why, &why))
 	s.Close(why)
 	select {
 	case m := <-said:

@@ -14,8 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"corelight/protocol"
-
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 	"github.com/google/uuid"
 )
 
@@ -29,7 +30,7 @@ type Login struct {
 	// IP is the player's address, also behind a trusted proxy.
 	IP     string
 	Client ClientData
-	Skin   *protocol.SkinData
+	Skin   *types.SkinData
 
 	key *ecdsa.PublicKey
 }
@@ -114,7 +115,7 @@ const (
 )
 
 // identify checks the login packet. The rules follow the three ways the game has signed in over the versions.
-func identify(pk *protocol.LoginPacket, proto int64) (*Login, error) {
+func identify(pk *packet.LoginPacket, proto int64) (*Login, error) {
 	info := authInfo{AuthenticationType: authSelfSigned, Certificate: pk.AuthInfoJson}
 	if proto >= protocol.PROTOCOL_1_21_90 {
 		info = authInfo{}
@@ -412,7 +413,7 @@ func fetchKeys() (map[string]*rsa.PublicKey, string, error) {
 
 // ---- skins
 
-func (c *ClientData) skin() (*protocol.SkinData, error) {
+func (c *ClientData) skin() (*types.SkinData, error) {
 	var bad error
 	b64 := func(s string) string {
 		b, err := base64.StdEncoding.DecodeString(s)
@@ -421,52 +422,52 @@ func (c *ClientData) skin() (*protocol.SkinData, error) {
 		}
 		return string(b)
 	}
-	image := func(h, w int64, data string) *protocol.SkinImage {
+	image := func(h, w int64, data string) *types.SkinImage {
 		if h < 0 || w < 0 || h > 1024 || w > 1024 || int64(len(data)) != h*w*4 {
 			bad = fmt.Errorf("skin image of %dx%d has %d bytes", w, h, len(data))
-			return protocol.NewSkinImage(0, 0, "")
+			return types.NewSkinImage(0, 0, "")
 		}
-		return protocol.NewSkinImage(h, w, data)
+		return types.NewSkinImage(h, w, data)
 	}
-	var anims []*protocol.SkinAnimation
+	var anims []*types.SkinAnimation
 	for _, a := range c.AnimatedImageData {
-		anims = append(anims, protocol.NewSkinAnimation(image(a.ImageHeight, a.ImageWidth, b64(a.Image)), a.Type, a.Frames, a.AnimationExpression))
+		anims = append(anims, types.NewSkinAnimation(image(a.ImageHeight, a.ImageWidth, b64(a.Image)), a.Type, a.Frames, a.AnimationExpression))
 	}
-	var pieces []*protocol.PersonaSkinPiece
+	var pieces []*types.PersonaSkinPiece
 	for _, p := range c.PersonaPieces {
 		id, _ := uuid.Parse(p.PackId)
 		if t := pieceType(p.PieceType); t != nil {
-			pieces = append(pieces, protocol.NewPersonaSkinPiece(p.PieceId, *t, id, p.IsDefault, p.ProductId))
+			pieces = append(pieces, types.NewPersonaSkinPiece(p.PieceId, *t, id, p.IsDefault, p.ProductId))
 		}
 	}
-	var tints []*protocol.PersonaPieceTintColor
+	var tints []*types.PersonaPieceTintColor
 	for _, p := range c.PieceTintColors {
-		colors := make([]protocol.Color, 4)
+		colors := make([]types.Color, 4)
 		for i := range min(4, len(p.Colors)) {
 			colors[i] = parseColor(p.Colors[i])
 		}
 		if t := pieceType(p.PieceType); t != nil {
-			tints = append(tints, protocol.NewPersonaPieceTintColor(*t, colors))
+			tints = append(tints, types.NewPersonaPieceTintColor(*t, colors))
 		}
 	}
-	arm := protocol.SkinArmSizeType_WIDE
-	if a := protocol.SkinArmSizeType_TryFrom(c.ArmSize); a != nil {
+	arm := types.SkinArmSizeType_WIDE
+	if a := types.SkinArmSizeType_TryFrom(c.ArmSize); a != nil {
 		arm = *a
 	}
 	color := parseColor(c.SkinColor)
-	s := protocol.NewSkinData(c.SkinId, c.PlayFabId, b64(c.SkinResourcePatch), image(c.SkinImageHeight, c.SkinImageWidth, b64(c.SkinData)), anims,
+	s := types.NewSkinData(c.SkinId, c.PlayFabId, b64(c.SkinResourcePatch), image(c.SkinImageHeight, c.SkinImageWidth, b64(c.SkinData)), anims,
 		image(c.CapeImageHeight, c.CapeImageWidth, b64(c.CapeData)), b64(c.SkinGeometryData), b64(c.SkinGeometryDataEngineVersion), b64(c.SkinAnimationData),
-		c.CapeId, nil, arm, &color, pieces, tints, protocol.SkinData_TRUSTED_SKIN_TRUE, c.PremiumSkin, c.PersonaSkin, c.CapeOnClassicSkin, true,
+		c.CapeId, nil, arm, &color, pieces, tints, types.SkinData_TRUSTED_SKIN_TRUE, c.PremiumSkin, c.PersonaSkin, c.CapeOnClassicSkin, true,
 		c.OverrideSkin == nil || *c.OverrideSkin, c.ProfileHash)
 	return s, bad
 }
 
-func pieceType(s string) *protocol.PersonaSkinPieceType {
-	return protocol.PersonaSkinPieceType_TryFromJsonString(s)
+func pieceType(s string) *types.PersonaSkinPieceType {
+	return types.PersonaSkinPieceType_TryFromJsonString(s)
 }
 
-func parseColor(s string) protocol.Color {
+func parseColor(s string) types.Color {
 	var v int64
 	fmt.Sscanf(strings.TrimPrefix(s, "#"), "%x", &v)
-	return protocol.Color_FromARGB(v)
+	return types.Color_FromARGB(v)
 }

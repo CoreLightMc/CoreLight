@@ -7,8 +7,10 @@ import (
 	"corelight/block"
 	"corelight/effect"
 	"corelight/item"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // breaking is a block that a player is hitting.
@@ -22,7 +24,7 @@ type breaking struct {
 }
 
 // reach returns the position if the player can touch the block there.
-func (p *Player) reach(b *protocol.BlockPosition) (pos world.BlockPos, ok bool) {
+func (p *Player) reach(b *types.BlockPosition) (pos world.BlockPos, ok bool) {
 	if b == nil || p.arriving != nil || b.Y < world.MinY || b.Y >= world.MaxY || p.mode == Spectator {
 		return pos, false
 	}
@@ -37,20 +39,20 @@ func (p *Player) reach(b *protocol.BlockPosition) (pos world.BlockPos, ok bool) 
 	return pos, Distance(offset(p.loc.Pos), middle(pos)) <= limit
 }
 
-func (p *Player) blockAction(action int64, at *protocol.BlockPosition, face int64) {
+func (p *Player) blockAction(action int64, at *types.BlockPosition, face int64) {
 	switch action {
-	case protocol.PlayerAction_START_BREAK, protocol.PlayerAction_CONTINUE_DESTROY_BLOCK:
+	case types.PlayerAction_START_BREAK, types.PlayerAction_CONTINUE_DESTROY_BLOCK:
 		pos, ok := p.reach(at)
 		if !ok || p.breaking != nil && p.breaking.pos == pos && p.breaking.id == p.loc.World.Block(pos) {
 			return
 		}
 		p.stopBreaking()
 		p.startBreaking(pos, face)
-	case protocol.PlayerAction_CRACK_BREAK:
+	case types.PlayerAction_CRACK_BREAK:
 		if p.breaking != nil && at != nil && face >= 0 && face <= 5 {
 			p.breaking.face = face
 		}
-	case protocol.PlayerAction_CREATIVE_PLAYER_DESTROY_BLOCK, protocol.PlayerAction_PREDICT_DESTROY_BLOCK:
+	case types.PlayerAction_CREATIVE_PLAYER_DESTROY_BLOCK, types.PlayerAction_PREDICT_DESTROY_BLOCK:
 		if at == nil {
 			return
 		}
@@ -67,7 +69,7 @@ func (p *Player) blockAction(action int64, at *protocol.BlockPosition, face int6
 				p.breakBlock(pos)
 			}
 			return
-		case action == protocol.PlayerAction_CREATIVE_PLAYER_DESTROY_BLOCK:
+		case action == types.PlayerAction_CREATIVE_PLAYER_DESTROY_BLOCK:
 			return
 		}
 		b := p.breaking
@@ -78,9 +80,9 @@ func (p *Player) blockAction(action int64, at *protocol.BlockPosition, face int6
 		}
 		p.stopBreaking()
 		p.breakBlock(pos)
-	case protocol.PlayerAction_STOP_SLEEPING:
+	case types.PlayerAction_STOP_SLEEPING:
 		p.WakeUp()
-	case protocol.PlayerAction_ABORT_BREAK, protocol.PlayerAction_STOP_BREAK:
+	case types.PlayerAction_ABORT_BREAK, types.PlayerAction_STOP_BREAK:
 		p.stopBreaking()
 	}
 }
@@ -117,7 +119,7 @@ func (p *Player) startBreaking(pos world.BlockPos, face int64) {
 	b := &breaking{pos: pos, id: id, face: face, speed: p.breakSpeed(id)}
 	p.breaking = b
 	if b.speed > 0 && b.speed < 1 {
-		p.showCracks(protocol.LevelEvent_BLOCK_START_BREAK, b)
+		p.showCracks(types.LevelEvent_BLOCK_START_BREAK, b)
 	}
 }
 
@@ -162,7 +164,7 @@ func (w *World) carries(v Vec3) bool {
 
 func (p *Player) showCracks(event int64, b *breaking) {
 	at := Vec3{X: float64(b.pos.X), Y: float64(b.pos.Y), Z: float64(b.pos.Z)}
-	p.s.send(p.loc.World.watching(b.pos), protocol.LevelEventPacket_Create(event, int64(math.Round(65535*b.speed)), &at))
+	p.s.send(p.loc.World.watching(b.pos), packet.LevelEventPacket_Create(event, int64(math.Round(65535*b.speed)), &at))
 }
 
 func (p *Player) tickBreaking() {
@@ -177,18 +179,18 @@ func (p *Player) tickBreaking() {
 	}
 	if speed := p.breakSpeed(b.id); speed != b.speed {
 		if b.speed = speed; speed < 1 {
-			p.showCracks(protocol.LevelEvent_BLOCK_BREAK_SPEED, b)
+			p.showCracks(types.LevelEvent_BLOCK_BREAK_SPEED, b)
 		}
 	}
 	b.progress += b.speed
 	if b.ticks%5 == 0 && b.progress < 1 {
 		at := middle(b.pos)
-		event := [6]int64{protocol.LevelEvent_PARTICLE_PUNCH_BLOCK_DOWN, protocol.LevelEvent_PARTICLE_PUNCH_BLOCK_UP, protocol.LevelEvent_PARTICLE_PUNCH_BLOCK_NORTH,
-			protocol.LevelEvent_PARTICLE_PUNCH_BLOCK_SOUTH, protocol.LevelEvent_PARTICLE_PUNCH_BLOCK_WEST, protocol.LevelEvent_PARTICLE_PUNCH_BLOCK_EAST}[b.face]
-		p.s.sendFor(w.watching(b.pos), func(proto int64) []protocol.Packet {
+		event := [6]int64{types.LevelEvent_PARTICLE_PUNCH_BLOCK_DOWN, types.LevelEvent_PARTICLE_PUNCH_BLOCK_UP, types.LevelEvent_PARTICLE_PUNCH_BLOCK_NORTH,
+			types.LevelEvent_PARTICLE_PUNCH_BLOCK_SOUTH, types.LevelEvent_PARTICLE_PUNCH_BLOCK_WEST, types.LevelEvent_PARTICLE_PUNCH_BLOCK_EAST}[b.face]
+		p.s.sendFor(w.watching(b.pos), func(proto int64) []packet.Packet {
 			id := int64(block.ForProtocol(int32(proto)).Network(b.id))
-			return []protocol.Packet{protocol.LevelEventPacket_Create(event, id, &at),
-				protocol.LevelSoundEventPacket_NonActorSound(protocol.LevelSoundEvent_HIT, at, false, id)}
+			return []packet.Packet{packet.LevelEventPacket_Create(event, id, &at),
+				packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_HIT, at, false, id)}
 		})
 		p.swing()
 	}
@@ -203,7 +205,7 @@ func (p *Player) tickBreaking() {
 func (p *Player) stopBreaking() {
 	if b := p.breaking; b != nil {
 		p.breaking = nil
-		p.showCracks(protocol.LevelEvent_BLOCK_STOP_BREAK, b)
+		p.showCracks(types.LevelEvent_BLOCK_STOP_BREAK, b)
 	}
 }
 
@@ -216,7 +218,7 @@ func (p *Player) resend(pos world.BlockPos, id block.ID) {
 		}
 	}
 	if t := p.loc.World.Tile(pos); t != nil {
-		p.Send(protocol.BlockActorDataPacket_Create(netPos(pos), protocol.NewCacheableNbt(publicTile(t, p.Protocol()))))
+		p.Send(packet.BlockActorDataPacket_Create(netPos(pos), types.NewCacheableNbt(publicTile(t, p.Protocol()))))
 	}
 }
 
@@ -275,7 +277,7 @@ func (p *Player) wearHeld(s item.Stack) {
 	v := p.view
 	if s.Empty() {
 		p.SetHeldItem(s)
-		p.s.send(append(p.Viewers(), p), protocol.LevelSoundEventPacket_NonActorSound(protocol.LevelSoundEvent_BREAK, offset(p.loc.Pos), false, -1))
+		p.s.send(append(p.Viewers(), p), packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_BREAK, offset(p.loc.Pos), false, -1))
 		return
 	}
 	if v.mining != 0 {

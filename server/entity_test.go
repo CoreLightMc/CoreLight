@@ -8,9 +8,12 @@ import (
 	"corelight/block"
 	"corelight/effect"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // ticks lets time go by for a world and its players.
@@ -35,7 +38,7 @@ func each[E Entity](w *World) (out []E) {
 	return out
 }
 
-func count[P protocol.Packet](sent []protocol.Packet) (n int) {
+func count[P packet.Packet](sent []packet.Packet) (n int) {
 	for _, pk := range sent {
 		if _, ok := pk.(P); ok {
 			n++
@@ -51,7 +54,7 @@ func potion(name string, kind int) item.Stack {
 }
 
 // shootingRange is a duel on flat stone at y 64, far from anything else, 10 blocks apart, looking at each other along z.
-func shootingRange(t *testing.T, proto int64) (s *Server, w *World, a, b *Player, sent *[]protocol.Packet) {
+func shootingRange(t *testing.T, proto int64) (s *Server, w *World, a, b *Player, sent *[]packet.Packet) {
 	s, a, b, sent = duel(t, proto)
 	w = s.defaultWorld
 	w.Wait(func() {
@@ -77,7 +80,7 @@ func shootingRange(t *testing.T, proto int64) (s *Server, w *World, a, b *Player
 func shoot(p *Player, w *World, ticks int) {
 	p.useHeld()
 	w.ticks(ticks)
-	p.handle(&protocol.InventoryTransactionPacket{TrData: &protocol.ReleaseItemTransactionData{HotbarSlot: int64(p.held)}})
+	p.handle(&packet.InventoryTransactionPacket{TrData: &types.ReleaseItemTransactionData{HotbarSlot: int64(p.held)}})
 }
 
 func TestBow(t *testing.T) {
@@ -108,7 +111,7 @@ func TestBow(t *testing.T) {
 			// The pushing stands in the packets, as the player's own motion is forgotten after a tick.
 			pushed := false
 			for _, pk := range *sent {
-				if m, ok := pk.(*protocol.SetActorMotionPacket); ok && m.ActorRuntimeId == b.id {
+				if m, ok := pk.(*packet.SetActorMotionPacket); ok && m.ActorRuntimeId == b.id {
 					pushed = m.Motion.Z > 0.3
 				}
 			}
@@ -250,7 +253,7 @@ func TestThrowing(t *testing.T) {
 		if w.ticks(1); a.inv.Count(trident.WithDamage(1)) != 1 {
 			t.Errorf("trident not back: %v", a.inv.Items())
 		}
-		if count[*protocol.TakeItemActorPacket](*sent) == 0 {
+		if count[*packet.TakeItemActorPacket](*sent) == 0 {
 			t.Error("nobody saw it being picked up")
 		}
 	})
@@ -341,9 +344,9 @@ func TestMobs(t *testing.T) {
 			return
 		}
 		touch := func(e Entity, action int64) {
-			a.handle(&protocol.InventoryTransactionPacket{TrData: &protocol.UseItemOnEntityTransactionData{ActorRuntimeId: e.ID(), HotbarSlot: int64(a.held), ActionType: action}})
+			a.handle(&packet.InventoryTransactionPacket{TrData: &types.UseItemOnEntityTransactionData{ActorRuntimeId: e.ID(), HotbarSlot: int64(a.held), ActionType: action}})
 		}
-		attack := func() { touch(z, protocol.UseItemOnEntityTransactionData_ACTION_ATTACK) }
+		attack := func() { touch(z, types.UseItemOnEntityTransactionData_ACTION_ATTACK) }
 		a.SetHeldItem(item.Must("diamond_sword", 1))
 		attack()
 		attack() // too soon
@@ -400,7 +403,7 @@ func TestMobs(t *testing.T) {
 			t.Errorf("after a teleport the cow hangs at %v", v.pos)
 		}
 		a.SetHeldItem(item.Must("villager_spawn_egg", 2).WithCustomName("Seller"))
-		a.handle(&protocol.InventoryTransactionPacket{TrData: &protocol.UseItemTransactionData{ActionType: protocol.UseItemTransactionData_ACTION_CLICK_BLOCK,
+		a.handle(&packet.InventoryTransactionPacket{TrData: &types.UseItemTransactionData{ActionType: types.UseItemTransactionData_ACTION_CLICK_BLOCK,
 			BlockPosition: netPos(pos(9, 63, 6)), Face: 1, HotbarSlot: int64(a.held), ClickPosition: Vec3{X: 0.5, Y: 1, Z: 0.5}}})
 		found := false
 		for _, m := range each[*Mob](w) {
@@ -409,7 +412,7 @@ func TestMobs(t *testing.T) {
 		if !found || a.HeldItem().Count != 1 {
 			t.Errorf("the egg gave %v", each[*Mob](w))
 		}
-		if count[*protocol.AddActorPacket](*sent) == 0 {
+		if count[*packet.AddActorPacket](*sent) == 0 {
 			t.Error("nobody saw the mobs")
 		}
 	})
@@ -443,14 +446,14 @@ func TestNPCsAndTexts(t *testing.T) {
 			t.Error("it's saved without Keep")
 		}
 		touch := func(action int64) {
-			a.handle(&protocol.InventoryTransactionPacket{TrData: &protocol.UseItemOnEntityTransactionData{ActorRuntimeId: n.id, HotbarSlot: int64(a.held), ActionType: action}})
+			a.handle(&packet.InventoryTransactionPacket{TrData: &types.UseItemOnEntityTransactionData{ActorRuntimeId: n.id, HotbarSlot: int64(a.held), ActionType: action}})
 		}
-		touch(protocol.UseItemOnEntityTransactionData_ACTION_INTERACT)
-		if touch(protocol.UseItemOnEntityTransactionData_ACTION_ATTACK); clicks != 1 {
+		touch(types.UseItemOnEntityTransactionData_ACTION_INTERACT)
+		if touch(types.UseItemOnEntityTransactionData_ACTION_ATTACK); clicks != 1 {
 			t.Errorf("%d clicks", clicks)
 		}
 		w.ticks(6)
-		if touch(protocol.UseItemOnEntityTransactionData_ACTION_ATTACK); clicks != 2 {
+		if touch(types.UseItemOnEntityTransactionData_ACTION_ATTACK); clicks != 2 {
 			t.Errorf("%d clicks", clicks)
 		}
 		*sent = nil
@@ -458,7 +461,7 @@ func TestNPCsAndTexts(t *testing.T) {
 		w.ticks(4)
 		turned := false
 		for _, pk := range *sent {
-			if m, ok := pk.(*protocol.MoveActorAbsolutePacket); ok && m.ActorRuntimeId == n.id {
+			if m, ok := pk.(*packet.MoveActorAbsolutePacket); ok && m.ActorRuntimeId == n.id {
 				turned = math.Abs(math.Abs(m.Yaw)-180) < 1
 			}
 		}
@@ -473,8 +476,8 @@ func TestNPCsAndTexts(t *testing.T) {
 		a.showEntities(x.col)
 		last := ""
 		for _, pk := range *sent {
-			if d, ok := pk.(*protocol.SetActorDataPacket); ok && d.ActorRuntimeId == x.id {
-				last = d.Metadata[protocol.EntityMetadataProperties_NAMETAG].(*protocol.StringMetadataProperty).Value
+			if d, ok := pk.(*packet.SetActorDataPacket); ok && d.ActorRuntimeId == x.id {
+				last = d.Metadata[types.EntityMetadataProperties_NAMETAG].(*types.StringMetadataProperty).Value
 			}
 		}
 		if last != "Hello Alex" {
@@ -526,9 +529,9 @@ func TestEntityPackets(t *testing.T) {
 		w.DropItem(at.Pos, item.Must("stone", 1), nil)
 		for _, proto := range protocol.ACCEPTED_PROTOCOL {
 			for _, e := range w.Entities() {
-				for _, pk := range append(e.addPackets(proto), protocol.SetActorDataPacket_Create(e.ID(), e.metadata(proto), protocol.NewPropertySyncData(nil, nil), 0)) {
+				for _, pk := range append(e.addPackets(proto), packet.SetActorDataPacket_Create(e.ID(), e.metadata(proto), types.NewPropertySyncData(nil, nil), 0)) {
 					pk.EncodePayload(protocol.NewWriter(), proto)
-					if m, ok := pk.(*protocol.AddActorPacket); ok && proto == protocol.PROTOCOL_1_21_40 && m.Type == "minecraft:happy_ghast" {
+					if m, ok := pk.(*packet.AddActorPacket); ok && proto == protocol.PROTOCOL_1_21_40 && m.Type == "minecraft:happy_ghast" {
 						t.Error("1.21.40 gets a mob that it doesn't know")
 					}
 				}

@@ -9,14 +9,17 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
 	"corelight/network"
-	"corelight/protocol"
 	"corelight/world"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // ghost is a player in the game without a connection. sent gets every packet.
-func ghost(s *Server, proto int64, sent func(protocol.Packet)) *Player {
+func ghost(s *Server, proto int64, sent func(packet.Packet)) *Player {
 	c := network.Nobody(proto)
 	c.Login = &network.Login{Name: "Alex"}
 	p := newPlayer(s, c)
@@ -76,23 +79,23 @@ type client struct {
 	t        *testing.T
 	p        *Player
 	next     int64
-	response *protocol.ItemStackResponse
+	response *types.ItemStackResponse
 }
 
 const (
-	hotbar  = protocol.ContainerUIIds_HOTBAR
-	pockets = protocol.ContainerUIIds_INVENTORY
-	cursor  = protocol.ContainerUIIds_CURSOR
-	armorUI = protocol.ContainerUIIds_ARMOR
-	created = protocol.ContainerUIIds_CREATED_OUTPUT
+	hotbar  = types.ContainerUIIds_HOTBAR
+	pockets = types.ContainerUIIds_INVENTORY
+	cursor  = types.ContainerUIIds_CURSOR
+	armorUI = types.ContainerUIIds_ARMOR
+	created = types.ContainerUIIds_CREATED_OUTPUT
 )
 
-func at(container, slot, stack int64) *protocol.ItemStackRequestSlotInfo {
-	return &protocol.ItemStackRequestSlotInfo{ContainerName: protocol.NewFullContainerName(container, nil), SlotId: slot, StackId: stack}
+func at(container, slot, stack int64) *types.ItemStackRequestSlotInfo {
+	return &types.ItemStackRequestSlotInfo{ContainerName: types.NewFullContainerName(container, nil), SlotId: slot, StackId: stack}
 }
 
 // known is at with the number the server gave the stack.
-func (c *client) known(container, slot int64) *protocol.ItemStackRequestSlotInfo {
+func (c *client) known(container, slot int64) *types.ItemStackRequestSlotInfo {
 	tr, i, ok := c.p.view.locateUI(container, slot)
 	if !ok {
 		return at(container, slot, 0)
@@ -100,23 +103,23 @@ func (c *client) known(container, slot int64) *protocol.ItemStackRequestSlotInfo
 	return at(container, slot, tr.info[i].id)
 }
 
-func (c *client) ask(actions ...protocol.ItemStackRequestAction) bool {
+func (c *client) ask(actions ...types.ItemStackRequestAction) bool {
 	c.next -= 2
-	c.p.handle(&protocol.ItemStackRequestPacket{Requests: []*protocol.ItemStackRequest{{RequestId: c.next, Actions: actions}}})
+	c.p.handle(&packet.ItemStackRequestPacket{Requests: []*types.ItemStackRequest{{RequestId: c.next, Actions: actions}}})
 	if c.response == nil || c.response.RequestId != c.next {
 		c.t.Fatalf("no answer to request %d", c.next)
 	}
-	return c.response.Result == protocol.ItemStackResponse_RESULT_OK
+	return c.response.Result == types.ItemStackResponse_RESULT_OK
 }
 
 func setup(t *testing.T, proto int64) (*Server, *client) {
 	s := start(t, t.TempDir())
 	c := &client{t: t}
 	s.defaultWorld.Wait(func() {
-		c.p = ghost(s, proto, func(pk protocol.Packet) {
+		c.p = ghost(s, proto, func(pk packet.Packet) {
 			w := protocol.NewWriter() // everything must be possible to send
 			pk.EncodePayload(w, proto)
-			if r, ok := pk.(*protocol.ItemStackResponsePacket); ok {
+			if r, ok := pk.(*packet.ItemStackResponsePacket); ok {
 				c.response = r.Responses[len(r.Responses)-1]
 			}
 		})
@@ -125,8 +128,8 @@ func setup(t *testing.T, proto int64) (*Server, *client) {
 	return s, c
 }
 
-func take(n int64, from, to *protocol.ItemStackRequestSlotInfo) protocol.ItemStackRequestAction {
-	return &protocol.TakeStackRequestAction{Count: n, Source: from, Destination: to}
+func take(n int64, from, to *types.ItemStackRequestSlotInfo) types.ItemStackRequestAction {
+	return &types.TakeStackRequestAction{Count: n, Source: from, Destination: to}
 }
 
 func TestRequests(t *testing.T) {
@@ -159,7 +162,7 @@ func testRequests(t *testing.T, proto int64) {
 		if len(infos) != 2 || infos[0].Slots[0].Count != 32 || infos[1].Slots[0].Count != 32 || *infos[1].Slots[0].ItemStackId == 0 {
 			t.Errorf("answer %+v", infos)
 		}
-		check("place", c.ask(&protocol.PlaceStackRequestAction{Count: 32, Source: at(cursor, 0, first), Destination: at(pockets, 20, 0)}), true)
+		check("place", c.ask(&types.PlaceStackRequestAction{Count: 32, Source: at(cursor, 0, first), Destination: at(pockets, 20, 0)}), true)
 		check("place again", c.ask(take(1, at(cursor, 0, first), at(pockets, 21, 0))), false)
 		p.view.flush()
 		if p.inv.Item(0).Count != 32 || p.inv.Item(20).Count != 32 || !p.cursor.Item(0).Empty() {
@@ -173,8 +176,8 @@ func testRequests(t *testing.T, proto int64) {
 			(*c.response.ContainerInfos)[1].Slots[0].DurabilityCorrection != 7 {
 			t.Errorf("head: %v", h)
 		}
-		check("swap", c.ask(&protocol.SwapStackRequestAction{Slot1: c.known(hotbar, 1), Slot2: c.known(hotbar, 5)}), true)
-		check("swap armour with stone", c.ask(&protocol.SwapStackRequestAction{Slot1: c.known(hotbar, 5), Slot2: c.known(armorUI, 0)}), false)
+		check("swap", c.ask(&types.SwapStackRequestAction{Slot1: c.known(hotbar, 1), Slot2: c.known(hotbar, 5)}), true)
+		check("swap armour with stone", c.ask(&types.SwapStackRequestAction{Slot1: c.known(hotbar, 5), Slot2: c.known(armorUI, 0)}), false)
 		check("too many in one slot", c.ask(take(1, c.known(hotbar, 0), c.known(hotbar, 5))), false)
 		check("more than there is", c.ask(take(33, c.known(hotbar, 0), at(hotbar, 7, 0))), false)
 		check("none", c.ask(take(0, c.known(hotbar, 0), at(hotbar, 7, 0))), false)
@@ -183,16 +186,16 @@ func testRequests(t *testing.T, proto int64) {
 		check("stack of an old request", c.ask(take(1, at(hotbar, 0, -555), at(hotbar, 7, 0))), false)
 		check("no such slot", c.ask(take(1, c.known(hotbar, 0), at(hotbar, 36, 0))), false)
 		check("negative slot", c.ask(take(1, at(hotbar, -1, 0), at(hotbar, 7, 0))), false)
-		check("chest that isn't open", c.ask(take(1, at(protocol.ContainerUIIds_LEVEL_ENTITY, 0, 0), at(hotbar, 7, 0))), false)
-		check("creative item in survival", c.ask(&protocol.CreativeCreateStackRequestAction{CreativeItemId: 5}, take(64, at(created, 50, 0), at(hotbar, 7, 0))), false)
+		check("chest that isn't open", c.ask(take(1, at(types.ContainerUIIds_LEVEL_ENTITY, 0, 0), at(hotbar, 7, 0))), false)
+		check("creative item in survival", c.ask(&types.CreativeCreateStackRequestAction{CreativeItemId: 5}, take(64, at(created, 50, 0), at(hotbar, 7, 0))), false)
 		check("made of nothing", c.ask(take(64, at(created, 50, 0), at(hotbar, 7, 0))), false)
-		check("destroy in survival", c.ask(&protocol.DestroyStackRequestAction{Count: 1, Source: c.known(hotbar, 0)}), false)
+		check("destroy in survival", c.ask(&types.DestroyStackRequestAction{Count: 1, Source: c.known(hotbar, 0)}), false)
 		check("half wrong", c.ask(take(8, c.known(hotbar, 0), at(hotbar, 7, 0)), take(200, c.known(hotbar, 5), at(hotbar, 8, 0))), false)
-		check("crafting", c.ask(&protocol.CraftRecipeStackRequestAction{}), false)
+		check("crafting", c.ask(&types.CraftRecipeStackRequestAction{}), false)
 		if n := p.inv.Count(stone); n != 128 || !p.inv.Item(7).Empty() {
 			t.Errorf("%d stones in %v", n, p.inv.Items())
 		}
-		check("drop", c.ask(&protocol.DropStackRequestAction{Count: 30, Source: c.known(hotbar, 0)}), true)
+		check("drop", c.ask(&types.DropStackRequestAction{Count: 30, Source: c.known(hotbar, 0)}), true)
 		if len(p.loc.World.items()) != 1 || p.inv.Item(0).Count != 2 {
 			t.Errorf("%d items on the ground, %v in the hand", len(p.loc.World.items()), p.inv.Item(0))
 		}
@@ -202,21 +205,21 @@ func testRequests(t *testing.T, proto int64) {
 			id, count int64
 			want      bool
 		}{{0, 1, false}, {-3, 1, false}, {99999, 1, false}, {1, 65, false}, {1, 64, true}} {
-			check(fmt.Sprint("creative ", e), c.ask(&protocol.CreativeCreateStackRequestAction{CreativeItemId: e.id}, take(e.count, at(created, 50, c.next-2), at(hotbar, 7, 0))), e.want)
+			check(fmt.Sprint("creative ", e), c.ask(&types.CreativeCreateStackRequestAction{CreativeItemId: e.id}, take(e.count, at(created, 50, c.next-2), at(hotbar, 7, 0))), e.want)
 		}
 		if p.inv.Item(7) != item.Creative()[0].Item.WithCount(64) {
 			t.Errorf("made %v", p.inv.Item(7))
 		}
-		check("destroy", c.ask(&protocol.DestroyStackRequestAction{Count: 64, Source: c.known(hotbar, 7)}), true)
+		check("destroy", c.ask(&types.DestroyStackRequestAction{Count: 64, Source: c.known(hotbar, 7)}), true)
 		p.mode = Spectator
 		check("spectator", c.ask(take(1, c.known(hotbar, 0), at(hotbar, 7, 0))), false)
 		p.mode = Survival
 
 		// The inventory screen: what is on the cursor comes back when it's closed.
-		p.handle(&protocol.InteractPacket{Action: protocol.InteractPacket_ACTION_OPEN_INVENTORY, TargetActorRuntimeId: p.id})
+		p.handle(&packet.InteractPacket{Action: packet.InteractPacket_ACTION_OPEN_INVENTORY, TargetActorRuntimeId: p.id})
 		check("to the cursor", c.ask(take(2, c.known(hotbar, 0), at(cursor, 0, 0))), true)
-		check("to the grid", c.ask(take(1, c.known(cursor, 0), at(protocol.ContainerUIIds_CRAFTING_INPUT, 28, 0))), true)
-		p.handle(protocol.ContainerClosePacket_Create(p.view.window, 0, false))
+		check("to the grid", c.ask(take(1, c.known(cursor, 0), at(types.ContainerUIIds_CRAFTING_INPUT, 28, 0))), true)
+		p.handle(packet.ContainerClosePacket_Create(p.view.window, 0, false))
 		if p.inv.Count(stone) != 98 || !p.cursor.Item(0).Empty() || !p.grid.Item(0).Empty() || p.view.windowOpen {
 			t.Errorf("after closing: %v", p.inv.Items())
 		}
@@ -251,15 +254,15 @@ func TestNoItemsFromNothing(t *testing.T) {
 		for _, k := range kinds {
 			want[k.Name] = total(k)
 		}
-		containers := []int64{hotbar, hotbar, pockets, pockets, cursor, armorUI, protocol.ContainerUIIds_OFFHAND, protocol.ContainerUIIds_CRAFTING_INPUT, created}
-		somewhere := func() *protocol.ItemStackRequestSlotInfo {
+		containers := []int64{hotbar, hotbar, pockets, pockets, cursor, armorUI, types.ContainerUIIds_OFFHAND, types.ContainerUIIds_CRAFTING_INPUT, created}
+		somewhere := func() *types.ItemStackRequestSlotInfo {
 			box, n := containers[r.IntN(len(containers))], int64(r.IntN(38))-1
 			switch box {
 			case cursor:
 				n = 0
 			case armorUI:
 				n = int64(r.IntN(4))
-			case protocol.ContainerUIIds_CRAFTING_INPUT:
+			case types.ContainerUIIds_CRAFTING_INPUT:
 				n = 28 + int64(r.IntN(4))
 			case created:
 				n = 50
@@ -275,21 +278,21 @@ func TestNoItemsFromNothing(t *testing.T) {
 		count := func() int64 { return []int64{1, 1, 2, 16, 32, 64, 65, 255, 256, 0, -1}[r.IntN(11)] }
 		done := 0
 		for range 60000 {
-			var a []protocol.ItemStackRequestAction
+			var a []types.ItemStackRequestAction
 			for range 1 + r.IntN(3) {
 				switch r.IntN(9) {
 				case 0, 1, 2, 3:
 					a = append(a, take(count(), somewhere(), somewhere()))
 				case 4, 5:
-					a = append(a, &protocol.SwapStackRequestAction{Slot1: somewhere(), Slot2: somewhere()})
+					a = append(a, &types.SwapStackRequestAction{Slot1: somewhere(), Slot2: somewhere()})
 				case 6:
 					if r.IntN(20) == 0 {
-						a = append(a, &protocol.DropStackRequestAction{Count: count(), Source: somewhere()})
+						a = append(a, &types.DropStackRequestAction{Count: count(), Source: somewhere()})
 					}
 				case 7:
-					a = append(a, &protocol.CreativeCreateStackRequestAction{CreativeItemId: int64(r.IntN(2000))})
+					a = append(a, &types.CreativeCreateStackRequestAction{CreativeItemId: int64(r.IntN(2000))})
 				case 8:
-					a = append(a, &protocol.DestroyStackRequestAction{Count: count(), Source: somewhere()})
+					a = append(a, &types.DestroyStackRequestAction{Count: count(), Source: somewhere()})
 				}
 			}
 			if c.ask(a...) {
@@ -318,12 +321,12 @@ func TestDropByKey(t *testing.T) {
 	s.defaultWorld.Wait(func() {
 		p := c.p
 		p.inv.SetItem(3, item.Must("stone", 10).WithCustomName("Mine"))
-		window := protocol.ContainerIds_INVENTORY
+		window := types.ContainerIds_INVENTORY
 		drop := func(have, count int, name string) {
-			w := func(n int) *protocol.ItemStackWrapper { return looseItem(766, item.Must(name, n)) }
-			p.handle(&protocol.InventoryTransactionPacket{TrData: &protocol.NormalTransactionData{Actions: []*protocol.NetworkInventoryAction{
-				{SourceType: protocol.NetworkInventoryAction_SOURCE_WORLD, OldItem: w(0), NewItem: w(count)},
-				{SourceType: protocol.NetworkInventoryAction_SOURCE_CONTAINER, WindowId: &window, InventorySlot: 3, OldItem: w(have), NewItem: w(have - count)},
+			w := func(n int) *types.ItemStackWrapper { return looseItem(766, item.Must(name, n)) }
+			p.handle(&packet.InventoryTransactionPacket{TrData: &types.NormalTransactionData{Actions: []*types.NetworkInventoryAction{
+				{SourceType: types.NetworkInventoryAction_SOURCE_WORLD, OldItem: w(0), NewItem: w(count)},
+				{SourceType: types.NetworkInventoryAction_SOURCE_CONTAINER, WindowId: &window, InventorySlot: 3, OldItem: w(have), NewItem: w(have - count)},
 			}}})
 		}
 		drop(10, 1, "stone")

@@ -8,8 +8,10 @@ import (
 	"corelight/block"
 	"corelight/effect"
 	"corelight/item"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // ExhaustCause is why a player gets hungry.
@@ -149,9 +151,9 @@ func (p *Player) tickUsing() {
 		return
 	}
 	if n%4 == 0 {
-		p.s.sendFor(append(p.Viewers(), p), func(proto int64) []protocol.Packet {
+		p.s.sendFor(append(p.Viewers(), p), func(proto int64) []packet.Packet {
 			i := networkItem(proto, s)
-			return []protocol.Packet{protocol.ActorEventPacket_Create(p.id, protocol.ActorEvent_EATING_ITEM, i.Id<<16|i.Meta, nil)}
+			return []packet.Packet{packet.ActorEventPacket_Create(p.id, types.ActorEvent_EATING_ITEM, i.Id<<16|i.Meta, nil)}
 		})
 	}
 }
@@ -200,7 +202,7 @@ func (p *Player) finishUsing() {
 	if f.Hunger > 0 {
 		p.SetHunger(p.food + f.Hunger)
 		p.SetSaturation(p.saturation + f.Saturation)
-		p.sound(protocol.LevelSoundEvent_BURP, -1)
+		p.sound(types.LevelSoundEvent_BURP, -1)
 	}
 	for _, x := range f.Effects() {
 		p.AddEffect(x)
@@ -222,9 +224,9 @@ func (p *Player) hop() {
 		if to.Y < world.MinY || w.loaded(to) == block.Missing || !free(to.Add(0, 1, 0)) || !free(to.Add(0, 2, 0)) {
 			continue
 		}
-		w.Sound(at, protocol.LevelSoundEvent_TELEPORT)
+		w.Sound(at, types.LevelSoundEvent_TELEPORT)
 		p.Teleport(Location{World: w, Pos: Vec3{X: float64(to.X) + 0.5, Y: float64(to.Y + 1), Z: float64(to.Z) + 0.5}, Yaw: p.loc.Yaw, Pitch: p.loc.Pitch})
-		w.Sound(to, protocol.LevelSoundEvent_TELEPORT)
+		w.Sound(to, types.LevelSoundEvent_TELEPORT)
 		return
 	}
 }
@@ -282,7 +284,7 @@ func (p *Player) AddEffect(e effect.Effect) bool {
 }
 
 func (p *Player) sendEffect(e effect.Effect, replaces bool) {
-	p.Send(protocol.MobEffectPacket_Add(p.id, replaces, int64(e.Type), int64(e.Amplifier), !e.Hidden, int64(e.Duration), 0, e.Ambient))
+	p.Send(packet.MobEffectPacket_Add(p.id, replaces, int64(e.Type), int64(e.Amplifier), !e.Hidden, int64(e.Duration), 0, e.Ambient))
 }
 
 func (p *Player) endEffect(e effect.Effect) {
@@ -310,7 +312,7 @@ func (p *Player) RemoveEffect(t effect.Type) bool {
 		return false
 	}
 	p.endEffect(e)
-	p.Send(protocol.MobEffectPacket_Remove(p.id, int64(t), 0))
+	p.Send(packet.MobEffectPacket_Remove(p.id, int64(t), 0))
 	return true
 }
 
@@ -472,9 +474,9 @@ func (p *Player) AddXP(points int) bool {
 	}
 	switch {
 	case p.level/5 > before/5:
-		p.sound(protocol.LevelSoundEvent_LEVELUP, 0x10000000*int64(min(30, p.level)/5))
+		p.sound(types.LevelSoundEvent_LEVELUP, 0x10000000*int64(min(30, p.level)/5))
 	case points > 0:
-		p.s.send(append(p.Viewers(), p), protocol.LevelEventPacket_Create(protocol.LevelEvent_SOUND_ORB, 0, new(p.loc.Pos)))
+		p.s.send(append(p.Viewers(), p), packet.LevelEventPacket_Create(types.LevelEvent_SOUND_ORB, 0, new(p.loc.Pos)))
 	}
 	return true
 }

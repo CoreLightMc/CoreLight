@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"corelight/protocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
 )
 
 type client struct {
@@ -63,7 +63,7 @@ func wrap(kind int, cert, token string) string {
 func TestIdentify(t *testing.T) {
 	c := newClient(t)
 	try := func(proto int64, info string, data string) (*Login, error) {
-		return identify(protocol.LoginPacket_Create(proto, info, data), proto)
+		return identify(packet.LoginPacket_Create(proto, info, data), proto)
 	}
 	good := map[string]struct {
 		proto int64

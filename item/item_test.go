@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"corelight/block"
-	"corelight/nbt"
+
+	bedrockdata "github.com/CoreLightMc/BedrockData"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 func TestStack(t *testing.T) {
@@ -43,10 +45,15 @@ func TestLegacy(t *testing.T) {
 
 // Every item a client version has must survive the way to the server and back.
 func TestVersions(t *testing.T) {
-	for _, d := range versions {
-		t.Run(d.items, func(t *testing.T) {
+	done := map[*Version]bool{}
+	for _, d := range bedrockdata.Profiles() {
+		v := ForProtocol(d.Protocol)
+		if done[v] {
+			continue // the same as a newer version
+		}
+		done[v] = true
+		t.Run(d.GameVersion, func(t *testing.T) {
 			t.Parallel()
-			v := ForProtocol(d.protocol)
 			bad := 0
 			for _, e := range v.Entries {
 				if e.Name == "minecraft:air" {
@@ -76,5 +83,27 @@ func TestVersions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// An item must have the block numbers of the player's own version. 1.20.40 has the item list of 1.20.30, but other blocks,
+// and once got the numbers of 1.20.30.
+func TestItemBlocks(t *testing.T) {
+	for _, d := range bedrockdata.Profiles() {
+		if v, want := ForProtocol(d.Protocol), block.ForProtocol(d.Protocol); v.blocks != want {
+			t.Errorf("items of %s have the blocks of another version", d.GameVersion)
+		}
+	}
+	if latest().protocol != block.LatestProtocol {
+		t.Errorf("block.LatestProtocol is %d, but there is data for %d", block.LatestProtocol, latest().protocol)
+	}
+}
+
+// Some items had several numbers in older versions. It was up to chance which one was sent.
+func TestOldNumbers(t *testing.T) {
+	for name, meta := range map[string]int{"fern": 2, "chipped_anvil": 4, "damaged_anvil": 8, "colored_torch_purple": 8, "underwater_tnt": 2} {
+		if n, ok := ForProtocol(589).ToNetwork(Must(name, 1)); !ok || n.Meta != meta {
+			t.Errorf("%s has the number %d (%v) in 1.20.0, want %d", name, n.Meta, ok, meta)
+		}
 	}
 }

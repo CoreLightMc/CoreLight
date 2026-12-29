@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"corelight/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 // Custom describes a block that the game doesn't have itself. Only Name and a texture are needed.

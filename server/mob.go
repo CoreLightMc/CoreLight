@@ -8,8 +8,10 @@ import (
 
 	"corelight/effect"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 type mobDrop struct {
@@ -191,20 +193,20 @@ func lookAt(from, to Vec3) (yaw, pitch float64) {
 	return math.Atan2(-x, z) * 180 / math.Pi, -math.Atan2(y, math.Hypot(x, z)) * 180 / math.Pi
 }
 
-func (m *Mob) metadata(proto int64) map[int64]protocol.MetadataProperty {
+func (m *Mob) metadata(proto int64) map[int64]types.MetadataProperty {
 	d := m.body.metadata(proto)
-	f := m.flags() | number(m.baby)<<protocol.EntityMetadataFlags_BABY
-	d[protocol.EntityMetadataProperties_FLAGS] = protocol.NewLongMetadataProperty(f)
-	d[protocol.EntityMetadataProperties_VARIANT] = protocol.NewIntMetadataProperty(int64(m.job))
+	f := m.flags() | number(m.baby)<<types.EntityMetadataFlags_BABY
+	d[types.EntityMetadataProperties_FLAGS] = types.NewLongMetadataProperty(f)
+	d[types.EntityMetadataProperties_VARIANT] = types.NewIntMetadataProperty(int64(m.job))
 	return d
 }
 
 // addPackets shows a cow to clients that don't know the mob yet.
-func (m *Mob) addPackets(proto int64) []protocol.Packet {
+func (m *Mob) addPackets(proto int64) []packet.Packet {
 	out := m.body.addPackets(proto)
 	if _, ok := mobKinds[m.short()]; !ok {
 		if egg, isEgg := item.New(m.short()+"_spawn_egg", 1); isEgg && !item.ForProtocol(int32(proto)).InMenu(egg) {
-			out[0].(*protocol.AddActorPacket).Type = "minecraft:cow"
+			out[0].(*packet.AddActorPacket).Type = "minecraft:cow"
 		}
 	}
 	return out
@@ -352,7 +354,7 @@ func (m *Mob) hurt(e *MobDamageEvent) bool {
 		return true
 	}
 	if !cooling {
-		m.w.s.send(m.col.watching(), protocol.ActorEventPacket_Create(m.id, protocol.ActorEvent_HURT_ANIMATION, 0, nil))
+		m.w.s.send(m.col.watching(), packet.ActorEventPacket_Create(m.id, types.ActorEvent_HURT_ANIMATION, 0, nil))
 	}
 	return true
 }
@@ -404,7 +406,7 @@ func (m *Mob) die(cause Cause, by *Player) {
 		m.w.DropItem(m.pos, s, nil)
 	}
 	m.w.DropXP(m.pos, e.XP)
-	m.w.s.send(m.col.watching(), protocol.ActorEventPacket_Create(m.id, protocol.ActorEvent_DEATH_ANIMATION, 0, nil))
+	m.w.s.send(m.col.watching(), packet.ActorEventPacket_Create(m.id, types.ActorEvent_DEATH_ANIMATION, 0, nil))
 }
 
 func loadMob(w *World, t *nbt.Compound, at Location) Entity {
@@ -475,19 +477,19 @@ func (p *Player) AttackMob(m *Mob) bool {
 	hit := m.hurt(e)
 	p.swing()
 	near := m.w.watching(blockAt(m.pos))
-	sound := protocol.LevelSoundEvent_ATTACK_STRONG
+	sound := types.LevelSoundEvent_ATTACK_STRONG
 	if !hit {
-		sound = protocol.LevelSoundEvent_ATTACK_NODAMAGE
+		sound = types.LevelSoundEvent_ATTACK_NODAMAGE
 	}
-	p.s.send(near, protocol.LevelSoundEventPacket_NonActorSound(sound, m.pos, false, -1))
+	p.s.send(near, packet.LevelSoundEventPacket_NonActorSound(sound, m.pos, false, -1))
 	if !hit {
 		return false
 	}
 	if critical {
-		p.s.send(near, protocol.AnimatePacket_Create(m.id, protocol.AnimatePacket_ACTION_CRITICAL_HIT, 55, nil, protocol.HandSlot_MAINHAND))
+		p.s.send(near, packet.AnimatePacket_Create(m.id, packet.AnimatePacket_ACTION_CRITICAL_HIT, 55, nil, types.HandSlot_MAINHAND))
 	}
 	if sharp > 0 {
-		p.s.send(near, protocol.AnimatePacket_Create(m.id, protocol.AnimatePacket_ACTION_MAGICAL_CRITICAL_HIT, 15, nil, protocol.HandSlot_MAINHAND))
+		p.s.send(near, packet.AnimatePacket_Create(m.id, packet.AnimatePacket_ACTION_MAGICAL_CRITICAL_HIT, 15, nil, types.HandSlot_MAINHAND))
 	}
 	if l := held.Enchantment(item.FireAspect); l > 0 {
 		m.SetOnFire(l * 4)

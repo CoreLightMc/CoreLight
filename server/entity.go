@@ -6,9 +6,11 @@ import (
 	"slices"
 
 	"corelight/block"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // Entity is anything in a world that is neither a block nor a player: a DroppedItem, an Orb, a Projectile, a Mob, an NPC, a FloatingText
@@ -31,8 +33,8 @@ type Entity interface {
 
 	get() *body
 	tick()
-	addPackets(proto int64) []protocol.Packet
-	metadata(proto int64) map[int64]protocol.MetadataProperty
+	addPackets(proto int64) []packet.Packet
+	metadata(proto int64) map[int64]types.MetadataProperty
 	save() *nbt.Compound // nil if it isn't kept
 }
 
@@ -130,7 +132,7 @@ func (b *body) Remove() {
 	if b.removed || b.col == nil {
 		return
 	}
-	b.w.s.send(b.col.watching(), protocol.RemoveActorPacket_Create(b.id))
+	b.w.s.send(b.col.watching(), packet.RemoveActorPacket_Create(b.id))
 	b.changed()
 	b.forget()
 }
@@ -150,7 +152,7 @@ func (b *body) Teleport(to Location) bool {
 	b.pos, b.yaw, b.pitch, b.motion, b.rest, b.onGround = to.Pos, to.Yaw, to.Pitch, Vec3{}, 0, false
 	b.changed()
 	b.changeColumn()
-	b.sendMove(b.col.watching(), b.yaw, b.pitch, protocol.MoveActorAbsolutePacket_FLAG_TELEPORT)
+	b.sendMove(b.col.watching(), b.yaw, b.pitch, packet.MoveActorAbsolutePacket_FLAG_TELEPORT)
 	b.sentAt, b.sentYaw, b.sentPitch = b.pos, b.yaw, b.pitch
 	return true
 }
@@ -247,7 +249,7 @@ func (p *Player) showEntities(c *column) {
 
 func (p *Player) hideEntities(c *column) {
 	for id := range c.entities {
-		p.Send(protocol.RemoveActorPacket_Create(id))
+		p.Send(packet.RemoveActorPacket_Create(id))
 	}
 }
 
@@ -269,34 +271,34 @@ func (p *Player) ViewEntity(e Entity, v View) {
 	}
 }
 
-func (b *body) tagPacket(v View) protocol.Packet {
+func (b *body) tagPacket(v View) packet.Packet {
 	if v.NameTag == "" {
 		v.NameTag = b.name
 	}
-	return protocol.SetActorDataPacket_Create(b.id, map[int64]protocol.MetadataProperty{
-		protocol.EntityMetadataProperties_NAMETAG:   protocol.NewStringMetadataProperty(v.NameTag),
-		protocol.EntityMetadataProperties_SCORE_TAG: protocol.NewStringMetadataProperty(v.ScoreTag),
-	}, protocol.NewPropertySyncData(nil, nil), 0)
+	return packet.SetActorDataPacket_Create(b.id, map[int64]types.MetadataProperty{
+		types.EntityMetadataProperties_NAMETAG:   types.NewStringMetadataProperty(v.NameTag),
+		types.EntityMetadataProperties_SCORE_TAG: types.NewStringMetadataProperty(v.ScoreTag),
+	}, types.NewPropertySyncData(nil, nil), 0)
 }
 
 // metadata is how the client shows it.
-func (b *body) metadata(int64) map[int64]protocol.MetadataProperty {
-	return map[int64]protocol.MetadataProperty{
-		protocol.EntityMetadataProperties_FLAGS: protocol.NewLongMetadataProperty(b.flags()),
+func (b *body) metadata(int64) map[int64]types.MetadataProperty {
+	return map[int64]types.MetadataProperty{
+		types.EntityMetadataProperties_FLAGS: types.NewLongMetadataProperty(b.flags()),
 		// Without the second part some clients keep an old one.
-		protocol.EntityMetadataProperties_FLAGS2:              protocol.NewLongMetadataProperty(0),
-		protocol.EntityMetadataProperties_BOUNDING_BOX_HEIGHT: protocol.NewFloatMetadataProperty(b.height),
-		protocol.EntityMetadataProperties_BOUNDING_BOX_WIDTH:  protocol.NewFloatMetadataProperty(b.width),
-		protocol.EntityMetadataProperties_SCALE:               protocol.NewFloatMetadataProperty(b.scale),
-		protocol.EntityMetadataProperties_NAMETAG:             protocol.NewStringMetadataProperty(b.name),
-		protocol.EntityMetadataProperties_ALWAYS_SHOW_NAMETAG: protocol.NewByteMetadataProperty(number(b.alwaysName)),
-		protocol.EntityMetadataProperties_INTERACTIVE_TAG:     protocol.NewStringMetadataProperty(b.button),
-		protocol.EntityMetadataProperties_LEAD_HOLDER_EID:     protocol.NewLongMetadataProperty(-1),
-		protocol.EntityMetadataProperties_OWNER_EID:           protocol.NewLongMetadataProperty(-1),
-		protocol.EntityMetadataProperties_TARGET_EID:          protocol.NewLongMetadataProperty(0),
-		protocol.EntityMetadataProperties_COLOR:               protocol.NewByteMetadataProperty(0),
-		protocol.EntityMetadataProperties_AIR:                 protocol.NewShortMetadataProperty(fullAir),
-		protocol.EntityMetadataProperties_MAX_AIR:             protocol.NewShortMetadataProperty(fullAir),
+		types.EntityMetadataProperties_FLAGS2:              types.NewLongMetadataProperty(0),
+		types.EntityMetadataProperties_BOUNDING_BOX_HEIGHT: types.NewFloatMetadataProperty(b.height),
+		types.EntityMetadataProperties_BOUNDING_BOX_WIDTH:  types.NewFloatMetadataProperty(b.width),
+		types.EntityMetadataProperties_SCALE:               types.NewFloatMetadataProperty(b.scale),
+		types.EntityMetadataProperties_NAMETAG:             types.NewStringMetadataProperty(b.name),
+		types.EntityMetadataProperties_ALWAYS_SHOW_NAMETAG: types.NewByteMetadataProperty(number(b.alwaysName)),
+		types.EntityMetadataProperties_INTERACTIVE_TAG:     types.NewStringMetadataProperty(b.button),
+		types.EntityMetadataProperties_LEAD_HOLDER_EID:     types.NewLongMetadataProperty(-1),
+		types.EntityMetadataProperties_OWNER_EID:           types.NewLongMetadataProperty(-1),
+		types.EntityMetadataProperties_TARGET_EID:          types.NewLongMetadataProperty(0),
+		types.EntityMetadataProperties_COLOR:               types.NewByteMetadataProperty(0),
+		types.EntityMetadataProperties_AIR:                 types.NewShortMetadataProperty(fullAir),
+		types.EntityMetadataProperties_MAX_AIR:             types.NewShortMetadataProperty(fullAir),
 	}
 }
 
@@ -309,30 +311,30 @@ func number(b bool) int64 {
 
 func (b *body) flags() (f int64) {
 	set := func(flag int64, on bool) { f |= number(on) << flag }
-	set(protocol.EntityMetadataFlags_AFFECTED_BY_GRAVITY, b.gravity > 0)
-	set(protocol.EntityMetadataFlags_HAS_COLLISION, true)
-	set(protocol.EntityMetadataFlags_BREATHING, true)
-	set(protocol.EntityMetadataFlags_CAN_SHOW_NAMETAG, b.name != "")
-	set(protocol.EntityMetadataFlags_ALWAYS_SHOW_NAMETAG, b.alwaysName)
-	set(protocol.EntityMetadataFlags_NO_AI, b.still)
-	set(protocol.EntityMetadataFlags_ONFIRE, b.fire > 0)
-	set(protocol.EntityMetadataFlags_INVISIBLE, b.invisible)
+	set(types.EntityMetadataFlags_AFFECTED_BY_GRAVITY, b.gravity > 0)
+	set(types.EntityMetadataFlags_HAS_COLLISION, true)
+	set(types.EntityMetadataFlags_BREATHING, true)
+	set(types.EntityMetadataFlags_CAN_SHOW_NAMETAG, b.name != "")
+	set(types.EntityMetadataFlags_ALWAYS_SHOW_NAMETAG, b.alwaysName)
+	set(types.EntityMetadataFlags_NO_AI, b.still)
+	set(types.EntityMetadataFlags_ONFIRE, b.fire > 0)
+	set(types.EntityMetadataFlags_INVISIBLE, b.invisible)
 	return f
 }
 
 func (b *body) shown(v Vec3) Vec3 { return Vec3{X: v.X, Y: v.Y + b.up, Z: v.Z} }
 
-func (b *body) addPackets(proto int64) []protocol.Packet {
+func (b *body) addPackets(proto int64) []packet.Packet {
 	m := b.motion
-	return []protocol.Packet{protocol.AddActorPacket_Create(b.id, b.id, b.kind, b.shown(b.pos), &m, b.pitch, b.yaw, b.yaw, b.yaw, nil, b.self.metadata(proto),
-		protocol.NewPropertySyncData(nil, nil), nil, nil)}
+	return []packet.Packet{packet.AddActorPacket_Create(b.id, b.id, b.kind, b.shown(b.pos), &m, b.pitch, b.yaw, b.yaw, b.yaw, nil, b.self.metadata(proto),
+		types.NewPropertySyncData(nil, nil), nil, nil)}
 }
 
 func (b *body) sendMove(to []*Player, yaw, pitch float64, flags int64) {
 	if b.onGround {
-		flags |= protocol.MoveActorAbsolutePacket_FLAG_GROUND
+		flags |= packet.MoveActorAbsolutePacket_FLAG_GROUND
 	}
-	b.w.s.send(to, protocol.MoveActorAbsolutePacket_Create(b.id, b.shown(b.pos), pitch, yaw, yaw, flags))
+	b.w.s.send(to, packet.MoveActorAbsolutePacket_Create(b.id, b.shown(b.pos), pitch, yaw, yaw, flags))
 }
 
 // broadcast sends what has changed in this tick.
@@ -347,13 +349,13 @@ func (b *body) broadcast() {
 	}
 	if dist2(b.motion, b.sent) > 0.0025 || b.sent != b.motion && b.motion == (Vec3{}) {
 		b.sent = b.motion
-		b.w.s.send(b.col.watching(), protocol.SetActorMotionPacket_Create(b.id, b.motion, 0))
+		b.w.s.send(b.col.watching(), packet.SetActorMotionPacket_Create(b.id, b.motion, 0))
 	}
 	if b.dirty {
 		b.dirty = false
 		to := b.col.watching()
-		b.w.s.sendFor(to, func(proto int64) []protocol.Packet {
-			return []protocol.Packet{protocol.SetActorDataPacket_Create(b.id, b.self.metadata(proto), protocol.NewPropertySyncData(nil, nil), 0)}
+		b.w.s.sendFor(to, func(proto int64) []packet.Packet {
+			return []packet.Packet{packet.SetActorDataPacket_Create(b.id, b.self.metadata(proto), types.NewPropertySyncData(nil, nil), 0)}
 		})
 		for _, p := range to {
 			if v, ok := p.views[b.id]; ok {
@@ -421,7 +423,7 @@ func (b *body) changeColumn() {
 	b.w.show(b.self, come)
 	for _, p := range old.watching() {
 		if _, ok := c.viewers[p]; !ok {
-			p.Send(protocol.RemoveActorPacket_Create(b.id))
+			p.Send(packet.RemoveActorPacket_Create(b.id))
 		}
 	}
 }
@@ -681,6 +683,8 @@ func (w *World) RayBlock(from, to Vec3) (BlockHit, bool) {
 // ---- saving
 
 // loaders make entities out of what is saved. They return nil if something is wrong with it.
+//
+// It is filled by init because the functions need it themselves.
 var loaders map[string]func(w *World, t *nbt.Compound, at Location) Entity
 
 func init() {
@@ -690,6 +694,7 @@ func init() {
 	for name, kind := range classicMobs {
 		loaders[name], loaders["minecraft:"+kind] = loadMob, loadMob
 	}
+	loaders["PocketGo:Text"], loaders["PocketGo:Mob"] = loadText, loadMob // see legacy_pocketgo.go
 }
 
 // takeEntities makes the saved entities of a chunk real. Those that this server doesn't know stay in the file as they are.

@@ -6,7 +6,10 @@ import (
 	"slices"
 
 	"corelight/item"
-	"corelight/protocol"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // SlotChange is one slot that is about to change.
@@ -32,7 +35,7 @@ type transaction struct {
 	paying  bool     // for the effects of a beacon
 	paid    []func() // done at the end
 	names   []string // that the player wrote
-	request *protocol.ItemStackRequest
+	request *types.ItemStackRequest
 }
 
 type touchedSlot struct{ container, slot int64 }
@@ -147,22 +150,22 @@ const (
 	maxActions  = 60
 )
 
-func (p *Player) stackRequests(list []*protocol.ItemStackRequest) {
+func (p *Player) stackRequests(list []*types.ItemStackRequest) {
 	if len(list) > maxRequests {
 		p.Disconnect("Too many item requests")
 		return
 	}
-	var out []*protocol.ItemStackResponse
+	var out []*types.ItemStackResponse
 	for _, r := range list {
 		if r != nil {
 			out = append(out, p.stackRequest(r)())
 		}
 	}
-	p.Send(protocol.ItemStackResponsePacket_Create(out))
+	p.Send(packet.ItemStackResponsePacket_Create(out))
 }
 
 // stackRequest carries out a request. The answer is made by the returned function, as more may happen before it's sent.
-func (p *Player) stackRequest(r *protocol.ItemStackRequest) func() *protocol.ItemStackResponse {
+func (p *Player) stackRequest(r *types.ItemStackRequest) func() *types.ItemStackResponse {
 	t := &transaction{p: p, names: r.FilterStrings, request: r}
 	err := errors.New("too many actions")
 	if len(r.Actions) <= maxActions {
@@ -188,16 +191,16 @@ func (p *Player) stackRequest(r *protocol.ItemStackRequest) func() *protocol.Ite
 		}
 		log("item request refused", "player", p.Name(), "request", r.RequestId, "reason", err)
 		p.view.sendAll = true
-		return func() *protocol.ItemStackResponse {
-			return protocol.NewItemStackResponse(protocol.ItemStackResponse_RESULT_ERROR, r.RequestId, nil)
+		return func() *types.ItemStackResponse {
+			return types.NewItemStackResponse(types.ItemStackResponse_RESULT_ERROR, r.RequestId, nil)
 		}
 	}
-	return func() *protocol.ItemStackResponse { return t.response(r.RequestId) }
+	return func() *types.ItemStackResponse { return t.response(r.RequestId) }
 }
 
-func (t *transaction) response(request int64) *protocol.ItemStackResponse {
-	infos := []*protocol.ItemStackResponseContainerInfo{}
-	byContainer := map[int64]*protocol.ItemStackResponseContainerInfo{}
+func (t *transaction) response(request int64) *types.ItemStackResponse {
+	infos := []*types.ItemStackResponseContainerInfo{}
+	byContainer := map[int64]*types.ItemStackResponseContainerInfo{}
 	done := map[touchedSlot]bool{}
 	for _, at := range t.touched {
 		tr, slot, ok := t.p.view.locateUI(at.container, at.slot)
@@ -209,17 +212,17 @@ func (t *transaction) response(request int64) *protocol.ItemStackResponse {
 		name := s.CustomName()
 		c := byContainer[at.container]
 		if c == nil {
-			c = protocol.NewItemStackResponseContainerInfo(protocol.NewFullContainerName(at.container, nil), nil)
+			c = types.NewItemStackResponseContainerInfo(types.NewFullContainerName(at.container, nil), nil)
 			byContainer[at.container] = c
 			infos = append(infos, c)
 		}
-		c.Slots = append(c.Slots, protocol.NewItemStackResponseSlotInfo(at.slot, at.slot, int64(s.Count), &id, name, &name, int64(s.Damage())))
+		c.Slots = append(c.Slots, types.NewItemStackResponseSlotInfo(at.slot, at.slot, int64(s.Count), &id, name, &name, int64(s.Damage())))
 	}
-	return protocol.NewItemStackResponse(protocol.ItemStackResponse_RESULT_OK, request, &infos)
+	return types.NewItemStackResponse(types.ItemStackResponse_RESULT_OK, request, &infos)
 }
 
 // slot finds the slot an action is about, and checks that the client knows what is in it.
-func (t *transaction) slot(request int64, i *protocol.ItemStackRequestSlotInfo) (*SlotChange, error) {
+func (t *transaction) slot(request int64, i *types.ItemStackRequestSlotInfo) (*SlotChange, error) {
 	if i == nil || i.ContainerName == nil {
 		return nil, errors.New("no slot")
 	}
@@ -240,12 +243,12 @@ func (t *transaction) slot(request int64, i *protocol.ItemStackRequestSlotInfo) 
 }
 
 // take removes items from a slot, or from the hand of the creative menu.
-func (t *transaction) take(request int64, from *protocol.ItemStackRequestSlotInfo, count int64) (item.Stack, error) {
+func (t *transaction) take(request int64, from *types.ItemStackRequestSlotInfo, count int64) (item.Stack, error) {
 	if count < 1 || count > 255 {
 		return item.Stack{}, fmt.Errorf("bad count %d", count)
 	}
-	if from != nil && from.ContainerName != nil && from.ContainerName.ContainerId == protocol.ContainerUIIds_CREATED_OUTPUT {
-		if t.created == nil || from.SlotId != protocol.UIInventorySlotOffset_CREATED_ITEM_OUTPUT {
+	if from != nil && from.ContainerName != nil && from.ContainerName.ContainerId == types.ContainerUIIds_CREATED_OUTPUT {
+		if t.created == nil || from.SlotId != types.UIInventorySlotOffset_CREATED_ITEM_OUTPUT {
 			return item.Stack{}, errors.New("no item was made")
 		}
 		if t.left >= 0 {
@@ -271,7 +274,7 @@ func (t *transaction) take(request int64, from *protocol.ItemStackRequestSlotInf
 	return s, nil
 }
 
-func (t *transaction) transfer(request int64, from, to *protocol.ItemStackRequestSlotInfo, count int64) error {
+func (t *transaction) transfer(request int64, from, to *types.ItemStackRequestSlotInfo, count int64) error {
 	s, err := t.take(request, from, count)
 	if err != nil {
 		return err
@@ -287,13 +290,13 @@ func (t *transaction) transfer(request int64, from, to *protocol.ItemStackReques
 	return nil
 }
 
-func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) error {
+func (t *transaction) add(request int64, a types.ItemStackRequestAction) error {
 	switch a := a.(type) {
-	case *protocol.TakeStackRequestAction:
+	case *types.TakeStackRequestAction:
 		return t.transfer(request, a.Source, a.Destination, a.Count)
-	case *protocol.PlaceStackRequestAction:
+	case *types.PlaceStackRequestAction:
 		return t.transfer(request, a.Source, a.Destination, a.Count)
-	case *protocol.SwapStackRequestAction:
+	case *types.SwapStackRequestAction:
 		x, err := t.slot(request, a.Slot1)
 		if err != nil {
 			return err
@@ -305,13 +308,13 @@ func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) erro
 		}
 		x = t.change(inv, slot) // the list may have moved
 		x.After, y.After = y.After, x.After
-	case *protocol.DropStackRequestAction:
+	case *types.DropStackRequestAction:
 		s, err := t.take(request, a.Source, a.Count)
 		if err != nil {
 			return err
 		}
 		t.dropped = append(t.dropped, s)
-	case *protocol.DestroyStackRequestAction:
+	case *types.DestroyStackRequestAction:
 		if t.paying {
 			return nil // the ingot is taken already
 		}
@@ -320,7 +323,7 @@ func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) erro
 			return err
 		}
 		t.destroyed, t.creative = append(t.destroyed, s), true
-	case *protocol.CreativeCreateStackRequestAction:
+	case *types.CreativeCreateStackRequestAction:
 		menu := item.Creative()
 		if a.CreativeItemId < 1 || a.CreativeItemId > int64(len(menu)) {
 			return fmt.Errorf("the creative menu has no item %d", a.CreativeItemId)
@@ -329,19 +332,19 @@ func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) erro
 			return errors.New("two things at once")
 		}
 		t.created, t.left, t.creative = &menu[a.CreativeItemId-1].Item, -1, true
-	case *protocol.MineBlockStackRequestAction:
-		t.touched = append(t.touched, touchedSlot{protocol.ContainerUIIds_HOTBAR, a.HotbarSlot})
-	case *protocol.DeprecatedCraftingResultsStackRequestAction:
+	case *types.MineBlockStackRequestAction:
+		t.touched = append(t.touched, touchedSlot{types.ContainerUIIds_HOTBAR, a.HotbarSlot})
+	case *types.DeprecatedCraftingResultsStackRequestAction:
 		// says nothing new
-	case *protocol.CraftRecipeStackRequestAction:
+	case *types.CraftRecipeStackRequestAction:
 		times := int64(1)
 		if t.p.Protocol() >= protocol.PROTOCOL_1_21_20 {
 			times = a.Repetitions
 		}
 		return t.craft(a.RecipeId, times)
-	case *protocol.CraftRecipeAutoStackRequestAction:
+	case *types.CraftRecipeAutoStackRequestAction:
 		return t.craft(a.RecipeId, a.Repetitions)
-	case *protocol.CraftRecipeOptionalStackRequestAction:
+	case *types.CraftRecipeOptionalStackRequestAction:
 		if t.p.station() == item.Cartography {
 			return t.chart()
 		}
@@ -349,17 +352,17 @@ func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) erro
 			return t.anvil(&t.names[i])
 		}
 		return t.anvil(nil)
-	case *protocol.BeaconPaymentStackRequestAction:
+	case *types.BeaconPaymentStackRequestAction:
 		return t.payBeacon(a.PrimaryEffectId, a.SecondaryEffectId)
-	case *protocol.GrindstoneStackRequestAction:
+	case *types.GrindstoneStackRequestAction:
 		return t.grind()
-	case *protocol.LoomStackRequestAction:
+	case *types.LoomStackRequestAction:
 		return t.weave(a.PatternId, a.Repetitions)
-	case *protocol.CraftingConsumeInputStackRequestAction:
+	case *types.CraftingConsumeInputStackRequestAction:
 		if t.making == nil {
 			return errors.New("nothing is being made")
 		}
-		if a.Source != nil && a.Source.ContainerName != nil && a.Source.ContainerName.ContainerId == protocol.ContainerUIIds_CREATED_OUTPUT {
+		if a.Source != nil && a.Source.ContainerName != nil && a.Source.ContainerName.ContainerId == types.ContainerUIIds_CREATED_OUTPUT {
 			return errors.New("it can't be made of itself")
 		}
 		s, err := t.take(request, a.Source, a.Count)
@@ -367,7 +370,7 @@ func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) erro
 			return err
 		}
 		t.making.used = append(t.making.used, s)
-	case *protocol.CraftingCreateSpecificResultStackRequestAction:
+	case *types.CraftingCreateSpecificResultStackRequestAction:
 		return t.pick(a.ResultIndex)
 	default:
 		return fmt.Errorf("%T isn't supported yet", a)
@@ -377,7 +380,7 @@ func (t *transaction) add(request int64, a protocol.ItemStackRequestAction) erro
 
 // ---- the older transactions: using items, and dropping them with a key
 
-func (p *Player) inventoryTransaction(pk *protocol.InventoryTransactionPacket) {
+func (p *Player) inventoryTransaction(pk *packet.InventoryTransactionPacket) {
 	if pk.TrData == nil || len(pk.TrData.GetActions()) > 50 || pk.RequestChangedSlots != nil && len(*pk.RequestChangedSlots) > 10 {
 		p.Disconnect("Too many item changes")
 		return
@@ -386,18 +389,18 @@ func (p *Player) inventoryTransaction(pk *protocol.InventoryTransactionPacket) {
 	p.predict(pk.TrData.GetActions())
 	v.request = pk.RequestId
 	switch d := pk.TrData.(type) {
-	case *protocol.NormalTransactionData:
+	case *types.NormalTransactionData:
 		if err := p.dropByKey(d.Actions, pk.RequestId); err != nil {
 			p.s.Log.Debug("item transaction refused", "player", p.Name(), "reason", err)
 		}
-	case *protocol.MismatchTransactionData:
+	case *types.MismatchTransactionData:
 		v.sendAll = true
-	case *protocol.UseItemTransactionData:
+	case *types.UseItemTransactionData:
 		p.useItem(d)
-	case *protocol.UseItemOnEntityTransactionData:
+	case *types.UseItemOnEntityTransactionData:
 		p.clientSelects(d.HotbarSlot)
 		p.clickEntity(d)
-	case *protocol.ReleaseItemTransactionData:
+	case *types.ReleaseItemTransactionData:
 		p.clientSelects(d.HotbarSlot)
 		p.release()
 	}
@@ -419,13 +422,13 @@ func (p *Player) inventoryTransaction(pk *protocol.InventoryTransactionPacket) {
 }
 
 // predict notes how the client's inventory looks after what it did.
-func (p *Player) predict(actions []*protocol.NetworkInventoryAction) {
+func (p *Player) predict(actions []*types.NetworkInventoryAction) {
 	for _, a := range actions {
-		if a == nil || a.SourceType != protocol.NetworkInventoryAction_SOURCE_CONTAINER || a.WindowId == nil || a.NewItem == nil {
+		if a == nil || a.SourceType != types.NetworkInventoryAction_SOURCE_CONTAINER || a.WindowId == nil || a.NewItem == nil {
 			continue
 		}
 		switch *a.WindowId {
-		case protocol.ContainerIds_INVENTORY, protocol.ContainerIds_OFFHAND, protocol.ContainerIds_ARMOR:
+		case types.ContainerIds_INVENTORY, types.ContainerIds_OFFHAND, types.ContainerIds_ARMOR:
 			if t, slot, ok := p.view.locate(*a.WindowId, a.InventorySlot); ok {
 				t.predicted[slot] = a.NewItem.ItemStack
 			}
@@ -433,19 +436,19 @@ func (p *Player) predict(actions []*protocol.NetworkInventoryAction) {
 	}
 }
 
-func (p *Player) dropByKey(actions []*protocol.NetworkInventoryAction, request int64) error {
+func (p *Player) dropByKey(actions []*types.NetworkInventoryAction, request int64) error {
 	if len(actions) != 2 { // the client also sends one like this for books, which has no use
 		return nil
 	}
 	count, slot := 0, -1
-	var thinks *protocol.ItemStack
+	var thinks *types.ItemStack
 	for _, a := range actions {
 		switch {
 		case a == nil || a.NewItem == nil || a.OldItem == nil:
 			return errors.New("incomplete")
-		case a.SourceType == protocol.NetworkInventoryAction_SOURCE_WORLD && a.InventorySlot == protocol.NetworkInventoryAction_ACTION_MAGIC_SLOT_DROP_ITEM:
+		case a.SourceType == types.NetworkInventoryAction_SOURCE_WORLD && a.InventorySlot == types.NetworkInventoryAction_ACTION_MAGIC_SLOT_DROP_ITEM:
 			count = int(a.NewItem.ItemStack.Count)
-		case a.SourceType == protocol.NetworkInventoryAction_SOURCE_CONTAINER && a.WindowId != nil && *a.WindowId == protocol.ContainerIds_INVENTORY &&
+		case a.SourceType == types.NetworkInventoryAction_SOURCE_CONTAINER && a.WindowId != nil && *a.WindowId == types.ContainerIds_INVENTORY &&
 			a.InventorySlot >= 0 && a.InventorySlot < int64(p.inv.Size()):
 			slot, thinks = int(a.InventorySlot), a.OldItem.ItemStack
 		default:

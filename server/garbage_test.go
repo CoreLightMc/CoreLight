@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"corelight/protocol"
-
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
 	"github.com/sandertv/go-raknet"
 )
 
@@ -21,7 +21,7 @@ func TestGarbage(t *testing.T) {
 	defer stop(t, s)
 	addr := s.listener.Addr().String()
 	hello := protocol.NewWriter()
-	if err := protocol.Encode(hello, protocol.RequestNetworkSettingsPacket_Create(766), 766); err != nil {
+	if err := packet.Encode(hello, packet.RequestNetworkSettingsPacket_Create(766), 766); err != nil {
 		t.Fatal(err)
 	}
 	batch := func(raw []byte, compressed bool) []byte {
@@ -92,8 +92,8 @@ func TestGarbage(t *testing.T) {
 				if used <= 0 || n != uint64(len(raw)-1-used) {
 					err = fmt.Errorf("invalid network-settings batch size")
 				} else {
-					pk, decodeErr := protocol.Decode(raw[1+used:], 766, false)
-					if _, ok := pk.(*protocol.NetworkSettingsPacket); !ok || decodeErr != nil {
+					pk, decodeErr := packet.Decode(raw[1+used:], 766, false)
+					if _, ok := pk.(*packet.NetworkSettingsPacket); !ok || decodeErr != nil {
 						err = fmt.Errorf("expected network settings, got %T: %v", pk, decodeErr)
 					}
 				}

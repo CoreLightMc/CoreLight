@@ -2,7 +2,8 @@ package world
 
 import (
 	"corelight/block"
-	"corelight/nbt"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 const (

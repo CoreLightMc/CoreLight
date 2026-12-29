@@ -6,9 +6,11 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // Rocket is a firework that flies up and explodes.
@@ -43,13 +45,13 @@ func (w *World) LaunchFirework(at Vec3, s item.Stack, by *Player) *Rocket {
 	if !w.spawn(r) {
 		return nil
 	}
-	w.s.send(w.watching(blockAt(at)), protocol.LevelSoundEventPacket_NonActorSound(protocol.LevelSoundEvent_LAUNCH, at, false, -1))
+	w.s.send(w.watching(blockAt(at)), packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_LAUNCH, at, false, -1))
 	return r
 }
 
-func (r *Rocket) metadata(proto int64) map[int64]protocol.MetadataProperty {
+func (r *Rocket) metadata(proto int64) map[int64]types.MetadataProperty {
 	m := r.body.metadata(proto)
-	m[protocol.EntityMetadataProperties_FIREWORK_ITEM] = protocol.NewCompoundTagMetadataProperty(protocol.NewCacheableNbt(nbt.NewCompound().SetTag("Fireworks", r.works.Clone())))
+	m[types.EntityMetadataProperties_FIREWORK_ITEM] = types.NewCompoundTagMetadataProperty(types.NewCacheableNbt(nbt.NewCompound().SetTag("Fireworks", r.works.Clone())))
 	return m
 }
 
@@ -97,16 +99,16 @@ func (r *Rocket) explode() {
 		return
 	}
 	near := r.col.watching()
-	w.s.send(near, protocol.ActorEventPacket_Create(r.id, protocol.ActorEvent_FIREWORK_PARTICLES, 0, nil))
+	w.s.send(near, packet.ActorEventPacket_Create(r.id, types.ActorEvent_FIREWORK_PARTICLES, 0, nil))
 	for _, v := range l.Values[:min(l.Len(), 8)] {
 		e, _ := v.(*nbt.Compound)
-		sound := protocol.LevelSoundEvent_BLAST
+		sound := types.LevelSoundEvent_BLAST
 		if e.GetByte("FireworkType") == 1 {
-			sound = protocol.LevelSoundEvent_LARGE_BLAST
+			sound = types.LevelSoundEvent_LARGE_BLAST
 		}
-		w.s.send(near, protocol.LevelSoundEventPacket_NonActorSound(sound, r.pos, false, -1))
+		w.s.send(near, packet.LevelSoundEventPacket_NonActorSound(sound, r.pos, false, -1))
 		if e.GetByte("FireworkFlicker") != 0 {
-			w.s.send(near, protocol.LevelSoundEventPacket_NonActorSound(protocol.LevelSoundEvent_TWINKLE, r.pos, false, -1))
+			w.s.send(near, packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_TWINKLE, r.pos, false, -1))
 		}
 	}
 	force := float64(2*l.Len() + 5)

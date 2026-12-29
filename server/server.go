@@ -22,13 +22,16 @@ import (
 	"corelight/block"
 	"corelight/item"
 	"corelight/network"
-	"corelight/protocol"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.5.6"
+	Version = "0.6.0"
 )
 
 // Server is a running server.
@@ -298,8 +301,8 @@ func (s *Server) addOnline(p *Player) {
 	others := s.online
 	s.online = append(slices.Clone(others), p)
 	s.mu.Unlock()
-	s.send(others, protocol.PlayerListPacket_Create([]*protocol.PlayerListEntry{p.listEntry()}))
-	var come, gone []*protocol.PlayerListEntry
+	s.send(others, packet.PlayerListPacket_Create([]*types.PlayerListEntry{p.listEntry()}))
+	var come, gone []*types.PlayerListEntry
 	for _, o := range others {
 		if !p.listed[o] {
 			come = append(come, o.listEntry())
@@ -307,14 +310,14 @@ func (s *Server) addOnline(p *Player) {
 		delete(p.listed, o)
 	}
 	for o := range p.listed {
-		gone = append(gone, protocol.PlayerListEntry_CreateRemovalEntry(o.UUID()))
+		gone = append(gone, types.PlayerListEntry_CreateRemovalEntry(o.UUID()))
 	}
 	p.listed = nil
 	if gone != nil {
-		p.Send(protocol.PlayerListPacket_Create(gone))
+		p.Send(packet.PlayerListPacket_Create(gone))
 	}
 	if come != nil {
-		p.Send(protocol.PlayerListPacket_Create(come))
+		p.Send(packet.PlayerListPacket_Create(come))
 	}
 }
 
@@ -325,7 +328,7 @@ func (s *Server) removeOnline(p *Player) {
 	s.online = slices.DeleteFunc(slices.Clone(s.online), func(o *Player) bool { return o == p })
 	left := s.online
 	s.mu.Unlock()
-	s.send(left, protocol.PlayerListPacket_Create([]*protocol.PlayerListEntry{protocol.PlayerListEntry_CreateRemovalEntry(p.UUID())}))
+	s.send(left, packet.PlayerListPacket_Create([]*types.PlayerListEntry{types.PlayerListEntry_CreateRemovalEntry(p.UUID())}))
 }
 
 // Player finds a player by their exact name; upper and lower case don't matter.
@@ -355,11 +358,11 @@ func (s *Server) FindPlayer(prefix string) *Player {
 // Broadcast sends a message to all players and the console.
 func (s *Server) Broadcast(message string) {
 	s.Log.Info(Clean(message))
-	s.send(s.onlineNow(), protocol.TextPacket_Raw(message))
+	s.send(s.onlineNow(), packet.TextPacket_Raw(message))
 }
 
 // send sends packets to several players, encoding them only once for each version.
-func (s *Server) send(to []*Player, packets ...protocol.Packet) {
+func (s *Server) send(to []*Player, packets ...packet.Packet) {
 	if len(to) == 0 {
 		return
 	}
@@ -418,7 +421,7 @@ func (s *Server) accept(c *network.Conn) {
 	}
 	waiting := make(chan struct{}, 256) // a player can't fill the loop's queue
 	problems := 0
-	err := c.Read(func(pk protocol.Packet) {
+	err := c.Read(func(pk packet.Packet) {
 		select {
 		case waiting <- struct{}{}:
 		case <-p.hasLeft:
@@ -494,7 +497,7 @@ func (s *Server) login(c *network.Conn) (p, old *Player) {
 	s.players[strings.ToLower(l.Name)] = p
 	s.mu.Unlock()
 	log.Info("logged in", "ip", l.IP, "version", l.Client.GameVersion, "protocol", c.Protocol())
-	c.Send(protocol.PlayStatusPacket_Create(protocol.PlayStatusPacket_LOGIN_SUCCESS), s.packs.info())
+	c.Send(packet.PlayStatusPacket_Create(packet.PlayStatusPacket_LOGIN_SUCCESS), s.packs.info())
 	return p, nil
 }
 
@@ -505,8 +508,8 @@ func reasonText(r string) string {
 	return ": " + r
 }
 
-func disconnectPacket(message string) protocol.Packet {
-	return protocol.DisconnectPacket_Create(protocol.DisconnectReason_UNKNOWN, &message, &message)
+func disconnectPacket(message string) packet.Packet {
+	return packet.DisconnectPacket_Create(types.DisconnectReason_UNKNOWN, &message, &message)
 }
 
 func mapValues[K comparable, V any](m map[K]V) []V {

@@ -12,8 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"corelight/protocol"
-
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 )
@@ -171,12 +172,12 @@ func withoutComments(b []byte) []byte {
 	return out
 }
 
-func (ps *packs) info() protocol.Packet {
-	var entries []*protocol.ResourcePackInfoEntry
+func (ps *packs) info() packet.Packet {
+	var entries []*types.ResourcePackInfoEntry
 	for _, p := range ps.list {
-		entries = append(entries, protocol.NewResourcePackInfoEntry(p.id, p.version, int64(len(p.data)), p.key, "", p.id.String(), false, false, false, ""))
+		entries = append(entries, types.NewResourcePackInfoEntry(p.id, p.version, int64(len(p.data)), p.key, "", p.id.String(), false, false, false, ""))
 	}
-	return protocol.ResourcePacksInfoPacket_Create(entries, nil, ps.force && len(ps.list) > 0, false, false, false, nil, uuid.Nil, "", false)
+	return packet.ResourcePacksInfoPacket_Create(entries, nil, ps.force && len(ps.list) > 0, false, false, false, nil, uuid.Nil, "", false)
 }
 
 func (ps *packs) find(id string) *pack {
@@ -197,23 +198,23 @@ var educationPacks = [][2]string{
 	{"0fba4063-dba1-4281-9b89-ff9390653530", "1.0.0"},
 }
 
-func (ps *packs) stack() protocol.Packet {
-	var entries []*protocol.ResourcePackStackEntry
+func (ps *packs) stack() packet.Packet {
+	var entries []*types.ResourcePackStackEntry
 	for _, p := range ps.list {
-		entries = append(entries, protocol.NewResourcePackStackEntry(p.id.String(), p.version, ""))
+		entries = append(entries, types.NewResourcePackStackEntry(p.id.String(), p.version, ""))
 	}
 	for _, e := range educationPacks {
-		entries = append(entries, protocol.NewResourcePackStackEntry(e[0], e[1], ""))
+		entries = append(entries, types.NewResourcePackStackEntry(e[0], e[1], ""))
 	}
-	return protocol.ResourcePackStackPacket_Create(entries, nil, false, protocol.MINECRAFT_VERSION_NETWORK, experiments(), protocol.EditorPackType_NONE)
+	return packet.ResourcePackStackPacket_Create(entries, nil, false, protocol.MINECRAFT_VERSION_NETWORK, experiments(), types.EditorPackType_NONE)
 }
 
 // experiments are parts of the game that are switched on for custom items and blocks.
-func experiments() *protocol.Experiments {
+func experiments() *types.Experiments {
 	if hasCustoms() {
-		return protocol.NewExperiments(map[string]bool{"data_driven_items": true}, true)
+		return types.NewExperiments(map[string]bool{"data_driven_items": true}, true)
 	}
-	return protocol.NewExperiments(map[string]bool{}, false)
+	return types.NewExperiments(map[string]bool{}, false)
 }
 
 // packDownload sends packs to one player, one piece at a time so that the connection isn't flooded.
@@ -228,12 +229,12 @@ type piece struct {
 	index int64
 }
 
-func (p *Player) packResponse(pk *protocol.ResourcePackClientResponsePacket) {
+func (p *Player) packResponse(pk *packet.ResourcePackClientResponsePacket) {
 	d, ps := &p.packWork, p.s.packs
 	switch pk.Status {
-	case protocol.ResourcePackClientResponseStatus_REFUSED:
+	case types.ResourcePackClientResponseStatus_REFUSED:
 		p.Disconnect("You must accept resource packs to join this server.")
-	case protocol.ResourcePackClientResponseStatus_SEND_PACKS:
+	case types.ResourcePackClientResponseStatus_SEND_PACKS:
 		if d.offered || d.stacked || len(pk.PackIds) > len(ps.list) {
 			p.Disconnect("Error downloading resource packs")
 			return
@@ -246,21 +247,21 @@ func (p *Player) packResponse(pk *protocol.ResourcePackClientResponsePacket) {
 				return
 			}
 			size := int64(len(k.data))
-			p.Send(protocol.ResourcePackDataInfoPacket_Create(k.id.String(), packPiece, (size+packPiece-1)/packPiece, size, k.hash, false, protocol.ResourcePackType_RESOURCES))
+			p.Send(packet.ResourcePackDataInfoPacket_Create(k.id.String(), packPiece, (size+packPiece-1)/packPiece, size, k.hash, false, types.ResourcePackType_RESOURCES))
 		}
-	case protocol.ResourcePackClientResponseStatus_HAVE_ALL_PACKS:
+	case types.ResourcePackClientResponseStatus_HAVE_ALL_PACKS:
 		if !d.stacked {
 			d.stacked = true
 			p.Send(ps.stack())
 		}
-	case protocol.ResourcePackClientResponseStatus_COMPLETED:
+	case types.ResourcePackClientResponseStatus_COMPLETED:
 		if d.stacked {
 			p.spawn()
 		}
 	}
 }
 
-func (d *packDownload) request(p *Player, pk *protocol.ResourcePackChunkRequestPacket) {
+func (d *packDownload) request(p *Player, pk *packet.ResourcePackChunkRequestPacket) {
 	k := p.s.packs.find(pk.PackId)
 	if k == nil || pk.ChunkIndex < 0 || pk.ChunkIndex > int64(len(k.data))/packPiece || pk.ChunkIndex*packPiece >= int64(len(k.data)) || d.sent[piece{k, pk.ChunkIndex}] {
 		p.Disconnect("Error downloading resource packs")
@@ -283,7 +284,7 @@ func (d *packDownload) next(p *Player) {
 	d.queue = d.queue[1:]
 	off := n.index * packPiece
 	data := n.pack.data[off:min(int64(len(n.pack.data)), off+packPiece)]
-	b, err := packetBatch(p, protocol.ResourcePackChunkDataPacket_Create(n.pack.id.String(), n.index, off, string(data)))
+	b, err := packetBatch(p, packet.ResourcePackChunkDataPacket_Create(n.pack.id.String(), n.index, off, string(data)))
 	if err != nil {
 		p.s.Log.Error("resource pack couldn't be sent", "err", err)
 		p.Disconnect("Error downloading resource packs")

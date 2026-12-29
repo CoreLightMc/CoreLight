@@ -11,8 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"corelight/protocol"
-
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 	"github.com/sandertv/go-raknet"
 )
 
@@ -147,7 +148,7 @@ func (l *Listener) handle(c *Conn) {
 	if err != nil {
 		var le *LoginError
 		if errors.As(err, &le) {
-			c.sendNow(protocol.DisconnectPacket_Create(protocol.DisconnectReason_UNKNOWN, &le.Message, &le.Message))
+			c.sendNow(packet.DisconnectPacket_Create(types.DisconnectReason_UNKNOWN, &le.Message, &le.Message))
 			time.Sleep(200 * time.Millisecond) // closing at once would drop the message
 		}
 		if r := c.Reason(); r != "" {
@@ -161,15 +162,15 @@ func (l *Listener) handle(c *Conn) {
 }
 
 // next reads packets until one of the wanted type comes.
-func next[T protocol.Packet](c *Conn) (want T, err error) {
+func next[T packet.Packet](c *Conn) (want T, err error) {
 	for {
 		raw, err := c.readBatch()
 		if err != nil {
 			return want, err
 		}
 		for _, b := range raw {
-			pk, err := protocol.Decode(b, c.protocol, true)
-			var extra *protocol.UnreadError
+			pk, err := packet.Decode(b, c.protocol, true)
+			var extra *packet.UnreadError
 			if err != nil && !errors.As(err, &extra) {
 				return want, err
 			}
@@ -181,35 +182,33 @@ func next[T protocol.Packet](c *Conn) (want T, err error) {
 }
 
 func (l *Listener) login(c *Conn) error {
-	req, err := next[*protocol.RequestNetworkSettingsPacket](c)
+	req, err := next[*packet.RequestNetworkSettingsPacket](c)
 	if err != nil {
 		return err
 	}
 	v := req.ProtocolVersion
 	if !protocol.Supported(v) {
-		status := protocol.PlayStatusPacket_LOGIN_FAILED_SERVER
+		status := packet.PlayStatusPacket_LOGIN_FAILED_SERVER
 		if v < protocol.CURRENT_PROTOCOL {
-			status = protocol.PlayStatusPacket_LOGIN_FAILED_CLIENT
+			status = packet.PlayStatusPacket_LOGIN_FAILED_CLIENT
 		}
-		c.sendNow(protocol.PlayStatusPacket_Create(status))
+		c.sendNow(packet.PlayStatusPacket_Create(status))
 		time.Sleep(200 * time.Millisecond)
 		return fmt.Errorf("version %d isn't supported", v)
 	}
 	c.protocol = v
-	if err := c.sendNow(protocol.NetworkSettingsPacket_Create(1, protocol.CompressionAlgorithm_ZLIB, false, 0, 0, protocol.SCTPRecoveryProfile_FAST)); err != nil {
+	if err := c.sendNow(packet.NetworkSettingsPacket_Create(1, types.CompressionAlgorithm_ZLIB, false, 0, 0, types.SCTPRecoveryProfile_FAST)); err != nil {
 		return err
 	}
 	c.compressed = true
-	pk, err := next[*protocol.LoginPacket](c)
+	pk, err := next[*packet.LoginPacket](c)
 	if err != nil {
 		return err
 	}
 	if c.Login, err = identify(pk, v); err != nil {
 		return err
 	}
-	if v == protocol.PROTOCOL_1_26_44 && beforePatch44(c.Login.Client.GameVersion) {
-		c.protocol = protocol.PROTOCOL_1_26_40 // the format changed without a new number
-	}
+	c.protocol = protocol.Format(v, c.Login.Client.GameVersion)
 	host, _, _ := net.SplitHostPort(c.Addr().String())
 	c.Login.IP = host
 	fromProxy := false
@@ -242,7 +241,7 @@ func (l *Listener) login(c *Conn) error {
 		if err := c.startEncryption(l.key); err != nil {
 			return err
 		}
-		if _, err := next[*protocol.ClientToServerHandshakePacket](c); err != nil {
+		if _, err := next[*packet.ClientToServerHandshakePacket](c); err != nil {
 			return err
 		}
 	}
@@ -257,10 +256,4 @@ func (l *Listener) trusted(host string) bool {
 		}
 	}
 	return false
-}
-
-func beforePatch44(version string) bool {
-	var major, minor, patch int
-	n, _ := fmt.Sscanf(version, "%d.%d.%d", &major, &minor, &patch)
-	return n == 3 && major == 1 && minor == 26 && patch < 44
 }

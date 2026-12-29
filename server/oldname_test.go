@@ -4,8 +4,9 @@ import (
 	"testing"
 
 	"corelight/item"
-	"corelight/nbt"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 // TestOldName reads what version 0.4.0 and older saved, when the software had another name.

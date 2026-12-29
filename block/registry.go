@@ -9,7 +9,9 @@ import (
 	"sync"
 
 	"corelight/gamedata"
-	"corelight/nbt"
+
+	bedrockdata "github.com/CoreLightMc/BedrockData"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 // ID is a block state of the server.
@@ -50,7 +52,7 @@ var blocks = sync.OnceValue(func() *registry {
 	r := &registry{byKey: map[string]ID{}, types: map[string]*Type{}}
 	var props map[string]*Type
 	gamedata.JSON("block_properties_table.json", &props)
-	for i, s := range readPalette("") { // already current, so not upgraded
+	for i, s := range readPalette(bedrockdata.Latest().BlockStates()) { // already current, so not upgraded
 		id := ID(i)
 		t := r.types[s.Name]
 		if t == nil {
@@ -70,8 +72,8 @@ var blocks = sync.OnceValue(func() *registry {
 	return r
 })
 
-func readPalette(suffix string) []StateData {
-	tags, err := nbt.ReadAll(gamedata.Read("canonical_block_states"+suffix+".nbt"), nbt.Network)
+func readPalette(file string) []StateData {
+	tags, err := nbt.ReadAll(gamedata.Read(file), nbt.Network)
 	if err != nil {
 		panic(err)
 	}

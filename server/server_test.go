@@ -16,8 +16,9 @@ import (
 
 	"corelight/block"
 	"corelight/network"
-	"corelight/protocol"
 	"corelight/world"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
 )
 
 // The tests also find out whether something is used in the wrong loop.

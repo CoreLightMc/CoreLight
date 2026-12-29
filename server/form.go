@@ -5,7 +5,7 @@ import (
 	"math"
 	"unicode/utf8"
 
-	"corelight/protocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
 )
 
 // Form is a window with buttons or fields: Menu, Dialog or CustomForm.
@@ -238,10 +238,10 @@ func (p *Player) sendForm(f Form) {
 	p.forms[id] = f
 	p.ui.Unlock()
 	data := toJSON(f.json())
-	p.onceThere(func() { p.Send(protocol.ModalFormRequestPacket_Create(id, data)) })
+	p.onceThere(func() { p.Send(packet.ModalFormRequestPacket_Create(id, data)) })
 }
 
-func (p *Player) formResponse(pk *protocol.ModalFormResponsePacket) {
+func (p *Player) formResponse(pk *packet.ModalFormResponsePacket) {
 	p.ui.Lock()
 	f, ok := p.forms[pk.FormId]
 	delete(p.forms, pk.FormId)

@@ -9,7 +9,9 @@ import (
 	"sync"
 
 	"corelight/gamedata"
-	"corelight/nbt"
+
+	bedrockdata "github.com/CoreLightMc/BedrockData"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 // Palette translates block IDs to the ones a version of the client uses.
@@ -23,46 +25,31 @@ type Palette struct {
 	changed   map[uint32]StateData // those that this version calls something else
 }
 
-// LatestProtocol is the newest version of the game the data files are for.
+// LatestProtocol is the newest version of the game the data files are for: bedrockdata.Latest, as a constant.
 const LatestProtocol = 2259
 
-// dataVersions says from which protocol on each palette file is used, newest first.
-var dataVersions = []struct {
-	protocol int32
-	suffix   string
-}{
-	{2259, ""}, {2225, "-1.26.60"}, {2193, "-1.26.50"}, {2167, "-1.26.40"}, {1001, "-1.26.30"},
-	{975, "-1.26.20"}, {944, "-1.26.10"}, {844, "-1.26.0"}, {827, "-1.21.100"}, {800, "-1.21.93"},
-	{786, "-1.21.70"}, {776, "-1.21.60"}, {766, "-1.21.50"}, {748, "-1.21.40"}, {729, "-1.21.30"},
-	{712, "-1.21.20"}, {685, "-1.21.2"}, {671, "-1.20.80"}, {662, "-1.20.70"}, {649, "-1.20.60"},
-	{630, "-1.20.50"}, {622, "-1.20.40"}, {618, "-1.20.30"}, {594, "-1.20.10"}, {589, "-1.20.0"},
-}
-
-var palettes sync.Map // suffix -> func() *Palette
+var palettes sync.Map // file with the states -> func() *Palette
 
 // ForProtocol returns the palette of a client version. It's built once, when first needed.
 func ForProtocol(protocol int32) *Palette {
-	for _, v := range dataVersions {
-		if protocol >= v.protocol {
-			f, ok := palettes.Load(v.suffix)
-			if !ok {
-				f, _ = palettes.LoadOrStore(v.suffix, sync.OnceValue(func() *Palette { return newPalette(v.suffix) }))
-			}
-			return f.(func() *Palette)()
-		}
+	v := gamedata.ForProtocol(protocol)
+	f, ok := palettes.Load(v.BlockStates())
+	if !ok {
+		f, _ = palettes.LoadOrStore(v.BlockStates(), sync.OnceValue(func() *Palette { return newPalette(v) }))
 	}
-	panic(fmt.Sprintf("no block palette for protocol %d", protocol))
+	return f.(func() *Palette)()
 }
 
 var skulls = []string{"wither_skeleton_skull", "zombie_head", "player_head", "creeper_head", "dragon_head", "piglin_head"}
 
-func newPalette(suffix string) *Palette {
+func newPalette(v bedrockdata.Profile) *Palette {
 	r := blocks()
-	old := readPalette(suffix)
+	current := v.BlockStates() == bedrockdata.Latest().BlockStates()
+	old := readPalette(v.BlockStates())
 	p := &Palette{toNetwork: make([]uint32, len(r.states)), idMeta: map[string]map[int]uint32{}, changed: map[uint32]StateData{}}
-	gamedata.JSON("block_state_meta_map"+suffix+".json", &p.metas)
+	gamedata.JSON(v.BlockMetas(), &p.metas)
 	if len(p.metas) != len(old) {
-		panic(fmt.Sprintf("palette %q has %d states but %d meta values", suffix, len(old), len(p.metas)))
+		panic(fmt.Sprintf("%s has %d states but %s has %d values", v.BlockStates(), len(old), v.BlockMetas(), len(p.metas)))
 	}
 	old, p.metas = withCustoms(old, p.metas)
 	p.toServer = make([]ID, len(old))
@@ -72,7 +59,7 @@ func newPalette(suffix string) *Palette {
 	added := map[string]map[string]nbt.Tag{} // properties the upgrade adds with one value to all states of a block
 	for i, o := range old {
 		s := o
-		if suffix != "" && strings.HasPrefix(o.Name, "minecraft:") {
+		if !current && strings.HasPrefix(o.Name, "minecraft:") {
 			s = Upgrades().Upgrade(o)
 		}
 		net := uint32(i)

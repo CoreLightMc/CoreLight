@@ -12,12 +12,14 @@ import (
 	"sync/atomic"
 
 	"corelight/block"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // Vec3 is a point or direction.
-type Vec3 = protocol.Vector3
+type Vec3 = types.Vector3
 
 // Location is a place in a world and where someone there looks.
 type Location struct {
@@ -36,8 +38,8 @@ func blockAt(v Vec3) world.BlockPos {
 	return world.BlockPos{X: int32(math.Floor(v.X)), Y: int32(math.Floor(v.Y)), Z: int32(math.Floor(v.Z))}
 }
 
-func netPos(p world.BlockPos) *protocol.BlockPosition {
-	return protocol.NewBlockPosition(int64(p.X), int64(p.Y), int64(p.Z))
+func netPos(p world.BlockPos) *types.BlockPosition {
+	return types.NewBlockPosition(int64(p.X), int64(p.Y), int64(p.Z))
 }
 
 // World is a loaded world.
@@ -438,7 +440,7 @@ func (w *World) tick() {
 	}
 	if w.now%(30*TicksPerSecond) == 0 {
 		for _, p := range w.here() {
-			p.Send(protocol.SetTimePacket_Create(w.time))
+			p.Send(packet.SetTimePacket_Create(w.time))
 		}
 	}
 	w.tickSleep()
@@ -516,7 +518,7 @@ func (w *World) set(p world.BlockPos, id block.ID) {
 	for v := range c.viewers {
 		v.sendBlock(p, id)
 		if liquid {
-			v.Send(protocol.UpdateBlockPacket_Create(netPos(p), v.blockID(block.Air()), protocol.UpdateBlockPacket_FLAG_NETWORK, protocol.UpdateBlockPacket_DATA_LAYER_LIQUID))
+			v.Send(packet.UpdateBlockPacket_Create(netPos(p), v.blockID(block.Air()), packet.UpdateBlockPacket_FLAG_NETWORK, packet.UpdateBlockPacket_DATA_LAYER_LIQUID))
 		}
 	}
 }
@@ -527,7 +529,7 @@ func (w *World) Time() int64 { return w.time }
 // SetTime changes the time for everyone in the world.
 func (w *World) SetTime(t int64) {
 	w.time = t
-	w.s.send(w.here(), protocol.SetTimePacket_Create(t))
+	w.s.send(w.here(), packet.SetTimePacket_Create(t))
 }
 
 // Spawn is the block where players appear.
@@ -537,7 +539,7 @@ func (w *World) Spawn() world.BlockPos { return w.storage.Level.Spawn() }
 func (w *World) SetSpawn(p world.BlockPos) {
 	w.storage.Level.SetSpawn(p)
 	w.saveLevel()
-	w.s.send(w.here(), protocol.SetSpawnPositionPacket_WorldSpawn(netPos(p), protocol.DimensionIds_OVERWORLD))
+	w.s.send(w.here(), packet.SetSpawnPositionPacket_WorldSpawn(netPos(p), types.DimensionIds_OVERWORLD))
 }
 
 // Difficulty is 0 (peaceful) to 3 (hard).
@@ -546,7 +548,7 @@ func (w *World) Difficulty() int { return w.storage.Level.Difficulty() }
 // SetDifficulty changes the difficulty.
 func (w *World) SetDifficulty(d int) {
 	w.storage.Level.SetDifficulty(d)
-	w.s.send(w.here(), protocol.SetDifficultyPacket_Create(int64(d)))
+	w.s.send(w.here(), packet.SetDifficultyPacket_Create(int64(d)))
 }
 
 // solid is a rough check for blocks one can't stand in.

@@ -7,9 +7,11 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // TNT that burns and will explode.
@@ -61,7 +63,7 @@ func (w *World) ignite(p world.BlockPos, fuse int) {
 	t.motion = Vec3{X: -math.Sin(a) * 0.02, Y: 0.2, Z: -math.Cos(a) * 0.02}
 	t.water = id.Name() == "minecraft:underwater_tnt"
 	w.spawn(t)
-	w.Sound(p, protocol.LevelSoundEvent_FUSE)
+	w.Sound(p, types.LevelSoundEvent_FUSE)
 	w.Update(p)
 }
 
@@ -70,11 +72,11 @@ func isTNT(id block.ID) bool {
 	return n == "minecraft:tnt" || n == "minecraft:underwater_tnt"
 }
 
-func (t *TNT) metadata(proto int64) map[int64]protocol.MetadataProperty {
+func (t *TNT) metadata(proto int64) map[int64]types.MetadataProperty {
 	m := t.body.metadata(proto)
-	m[protocol.EntityMetadataProperties_FLAGS] = protocol.NewLongMetadataProperty(t.flags() | 1<<protocol.EntityMetadataFlags_IGNITED)
-	m[protocol.EntityMetadataProperties_VARIANT] = protocol.NewIntMetadataProperty(number(t.water))
-	m[protocol.EntityMetadataProperties_FUSE_LENGTH] = protocol.NewIntMetadataProperty(int64(t.fuse))
+	m[types.EntityMetadataProperties_FLAGS] = types.NewLongMetadataProperty(t.flags() | 1<<types.EntityMetadataFlags_IGNITED)
+	m[types.EntityMetadataProperties_VARIANT] = types.NewIntMetadataProperty(number(t.water))
+	m[types.EntityMetadataProperties_FUSE_LENGTH] = types.NewIntMetadataProperty(int64(t.fuse))
 	return m
 }
 
@@ -245,8 +247,8 @@ func (w *World) explode(at Vec3, radius float64, breaks, inWater bool, by Entity
 		w.ignite(p, 10+rand.IntN(21))
 	}
 	w.Update(changed...)
-	w.s.send(w.watching(blockAt(at)), protocol.LevelEventPacket_StandardParticle(protocol.ParticleIds_HUGE_EXPLODE_SEED, 0, at, 0),
-		protocol.LevelSoundEventPacket_NonActorSound(protocol.LevelSoundEvent_EXPLODE, at, false, -1))
+	w.s.send(w.watching(blockAt(at)), packet.LevelEventPacket_StandardParticle(types.ParticleIds_HUGE_EXPLODE_SEED, 0, at, 0),
+		packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_EXPLODE, at, false, -1))
 }
 
 // ---- fire
@@ -441,7 +443,7 @@ func (p *Player) light(pos world.BlockPos, id block.ID, face block.Face) (done b
 			return true
 		}
 	}
-	w.Sound(pos, protocol.LevelSoundEvent_IGNITE)
+	w.Sound(pos, types.LevelSoundEvent_IGNITE)
 	if charge {
 		p.useUp(held)
 	} else if p.mode != Creative {
@@ -522,9 +524,9 @@ func (w *World) plate(p world.BlockPos, id block.ID) {
 		if !e.Cancelled() {
 			w.change(p, e.New)
 			if old == 0 {
-				w.Sound(p, protocol.LevelSoundEvent_PRESSURE_PLATE_CLICK_ON)
+				w.Sound(p, types.LevelSoundEvent_PRESSURE_PLATE_CLICK_ON)
 			} else if now == 0 {
-				w.Sound(p, protocol.LevelSoundEvent_PRESSURE_PLATE_CLICK_OFF)
+				w.Sound(p, types.LevelSoundEvent_PRESSURE_PLATE_CLICK_OFF)
 			}
 		}
 	}

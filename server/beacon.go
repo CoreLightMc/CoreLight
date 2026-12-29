@@ -8,9 +8,10 @@ import (
 	"corelight/block"
 	"corelight/effect"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 const stationBeacon = "beacon"
@@ -92,7 +93,7 @@ func (w *World) beacon(p world.BlockPos, id block.ID) {
 			o.AddEffect(f)
 		}
 	}
-	w.Sound(p, protocol.LevelSoundEvent_BEACON_AMBIENT)
+	w.Sound(p, types.LevelSoundEvent_BEACON_AMBIENT)
 }
 
 func beaconPayment(s item.Stack) bool {
@@ -124,13 +125,13 @@ func (t *transaction) payBeacon(first, second int64) error {
 	if c.After.Count--; c.After.Empty() {
 		c.After = item.Stack{}
 	}
-	t.touched = append(t.touched, touchedSlot{protocol.ContainerUIIds_BEACON_PAYMENT, protocol.UIInventorySlotOffset_BEACON_PAYMENT})
+	t.touched = append(t.touched, touchedSlot{types.ContainerUIIds_BEACON_PAYMENT, types.UIInventorySlotOffset_BEACON_PAYMENT})
 	t.paying = true
 	t.paid = append(t.paid, func() {
 		tile := w.tileOf(pos, w.loaded(pos)).SetInt("primary", first).SetInt("secondary", max(0, second))
 		w.SetTile(pos, tile)
 		w.Schedule(pos, 1)
-		w.Sound(pos, protocol.LevelSoundEvent_BEACON_POWER)
+		w.Sound(pos, types.LevelSoundEvent_BEACON_POWER)
 	})
 	return nil
 }

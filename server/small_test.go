@@ -10,9 +10,12 @@ import (
 	"corelight/block"
 	"corelight/effect"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 var smallVersions = []int64{589, 748, 766, 2259}
@@ -51,10 +54,10 @@ func TestSleeping(t *testing.T) {
 			t.Fatal("not asleep")
 		}
 		m := p.metadata()
-		if v := m[protocol.EntityMetadataProperties_PLAYER_FLAGS].(*protocol.ByteMetadataProperty); v.GetValue() != 2 {
+		if v := m[types.EntityMetadataProperties_PLAYER_FLAGS].(*types.ByteMetadataProperty); v.GetValue() != 2 {
 			t.Error("the flags are", v)
 		}
-		c.act(protocol.PlayerAction_STOP_SLEEPING, foot)
+		c.act(types.PlayerAction_STOP_SLEEPING, foot)
 		if p.Sleeping() || w.Block(foot).Bit("occupied_bit") {
 			t.Error("still asleep")
 		}
@@ -171,24 +174,24 @@ func TestBooks(t *testing.T) {
 		p := c.p
 		p.SetHeldItem(item.Must("writable_book", 1))
 		edit := func(kind, page, other int64, text, title string) {
-			p.handle(&protocol.BookEditPacket{Type: kind, InventorySlot: int64(p.held), PageNumber: page, SecondaryPageNumber: other, Text: text, Title: title, Author: "someone else"})
+			p.handle(&packet.BookEditPacket{Type: kind, InventorySlot: int64(p.held), PageNumber: page, SecondaryPageNumber: other, Text: text, Title: title, Author: "someone else"})
 		}
-		edit(protocol.BookEditPacket_TYPE_REPLACE_PAGE, 0, 0, "one", "")
-		edit(protocol.BookEditPacket_TYPE_ADD_PAGE, 1, 0, "two", "")
-		edit(protocol.BookEditPacket_TYPE_SWAP_PAGES, 0, 1, "", "")
-		edit(protocol.BookEditPacket_TYPE_ADD_PAGE, 1, 0, "x", "")
-		edit(protocol.BookEditPacket_TYPE_DELETE_PAGE, 1, 0, "", "")
-		edit(protocol.BookEditPacket_TYPE_REPLACE_PAGE, 60, 0, "far", "")
-		edit(protocol.BookEditPacket_TYPE_DELETE_PAGE, 60, 0, "", "")
+		edit(packet.BookEditPacket_TYPE_REPLACE_PAGE, 0, 0, "one", "")
+		edit(packet.BookEditPacket_TYPE_ADD_PAGE, 1, 0, "two", "")
+		edit(packet.BookEditPacket_TYPE_SWAP_PAGES, 0, 1, "", "")
+		edit(packet.BookEditPacket_TYPE_ADD_PAGE, 1, 0, "x", "")
+		edit(packet.BookEditPacket_TYPE_DELETE_PAGE, 1, 0, "", "")
+		edit(packet.BookEditPacket_TYPE_REPLACE_PAGE, 60, 0, "far", "")
+		edit(packet.BookEditPacket_TYPE_DELETE_PAGE, 60, 0, "", "")
 		if got := fmt.Sprint(BookPages(p.HeldItem())); got != "[two one]" {
 			t.Error("the pages are", got)
 		}
-		edit(protocol.BookEditPacket_TYPE_SIGN_BOOK, 0, 0, "", "My book")
+		edit(packet.BookEditPacket_TYPE_SIGN_BOOK, 0, 0, "", "My book")
 		book := p.HeldItem()
 		if book.Name != "minecraft:written_book" || book.NBT.GetString("title") != "My book" || book.NBT.GetString("author") != p.Name() || len(BookPages(book)) != 2 {
 			t.Error("signed", book, book.NBT)
 		}
-		edit(protocol.BookEditPacket_TYPE_REPLACE_PAGE, 0, 0, "changed", "")
+		edit(packet.BookEditPacket_TYPE_REPLACE_PAGE, 0, 0, "changed", "")
 		if BookPages(p.HeldItem())[0] != "two" {
 			t.Error("a signed book was changed")
 		}
@@ -202,12 +205,12 @@ func TestBooks(t *testing.T) {
 		if n := publicTile(w.Tile(at), proto).GetCompoundTag("book").GetString("Name"); n != "minecraft:written_book" {
 			t.Error("the client sees", n)
 		}
-		p.handle(&protocol.LecternUpdatePacket{Page: 1, TotalPages: 2, BlockPosition: netPos(at)})
-		p.handle(&protocol.LecternUpdatePacket{Page: 9, TotalPages: 2, BlockPosition: netPos(at)})
+		p.handle(&packet.LecternUpdatePacket{Page: 1, TotalPages: 2, BlockPosition: netPos(at)})
+		p.handle(&packet.LecternUpdatePacket{Page: 9, TotalPages: 2, BlockPosition: netPos(at)})
 		if n := w.Tile(at).GetInt("page"); n != 1 {
 			t.Error("the page is", n)
 		}
-		c.act(protocol.PlayerAction_START_BREAK, at)
+		c.act(types.PlayerAction_START_BREAK, at)
 		if g := ground(w); g["minecraft:written_book"] != 1 {
 			t.Error("dropped", g)
 		}
@@ -411,7 +414,7 @@ func (c *client) specialID() int64 {
 func (c *client) makes(id int64, n int64) bool {
 	c.t.Helper()
 	c.p.inv.Clear()
-	actions := []protocol.ItemStackRequestAction{craft(id, 1)}
+	actions := []types.ItemStackRequestAction{craft(id, 1)}
 	for i, s := range c.p.view.table.Items() {
 		if !s.Empty() {
 			actions = append(actions, use(1, c.known(ui, int64(32+i))))
@@ -543,7 +546,7 @@ func TestFurnaceXP(t *testing.T) {
 		c.p.SetHeldItem(item.Stack{})
 		c.click(at, block.North, Vec3{X: 0.5, Y: 0.5})
 		c.p.view.windowOpen = true
-		if !c.ask(take(1, c.known(protocol.ContainerUIIds_FURNACE_RESULT, slotSmelted), atEmpty(hotbar, 3))) {
+		if !c.ask(take(1, c.known(types.ContainerUIIds_FURNACE_RESULT, slotSmelted), atEmpty(hotbar, 3))) {
 			t.Error("the gold can't be taken")
 		}
 		if n := len(each[*Orb](w)); f.xp != 0 || n == 0 {
@@ -552,7 +555,7 @@ func TestFurnaceXP(t *testing.T) {
 	})
 }
 
-func atEmpty(container, slot int64) *protocol.ItemStackRequestSlotInfo { return at(container, slot, 0) }
+func atEmpty(container, slot int64) *types.ItemStackRequestSlotInfo { return at(container, slot, 0) }
 
 func TestBeacon(t *testing.T) {
 	small(t, func(proto int64, c *client, w *World, k checker, use func(world.BlockPos, item.Stack)) {
@@ -579,8 +582,8 @@ func TestBeacon(t *testing.T) {
 		}
 		pay := func(first, second int64) bool {
 			p.view.table.SetItem(0, item.Must("iron_ingot", 2))
-			slot := c.known(protocol.ContainerUIIds_BEACON_PAYMENT, protocol.UIInventorySlotOffset_BEACON_PAYMENT)
-			return c.ask(&protocol.BeaconPaymentStackRequestAction{PrimaryEffectId: first, SecondaryEffectId: second}, protocol.NewDestroyStackRequestAction(1, slot))
+			slot := c.known(types.ContainerUIIds_BEACON_PAYMENT, types.UIInventorySlotOffset_BEACON_PAYMENT)
+			return c.ask(&types.BeaconPaymentStackRequestAction{PrimaryEffectId: first, SecondaryEffectId: second}, types.NewDestroyStackRequestAction(1, slot))
 		}
 		if pay(int64(effect.Strength), 0) || pay(int64(effect.Speed), int64(effect.Regeneration)) {
 			t.Error("too much for two levels")
@@ -625,8 +628,8 @@ func TestMaps(t *testing.T) {
 			p.inv.Clear()
 			p.view.table.SetItem(0, s)
 			p.view.table.SetItem(1, item.Must(with, 1))
-			ok := c.ask(&protocol.CraftRecipeOptionalStackRequestAction{FilterStringIndex: -1}, usedUp(c.known(protocol.ContainerUIIds_CARTOGRAPHY_INPUT, 12)),
-				usedUp(c.known(protocol.ContainerUIIds_CARTOGRAPHY_ADDITIONAL, 13)), take(n, at(created, result, c.next-2), at(hotbar, 0, 0)))
+			ok := c.ask(&types.CraftRecipeOptionalStackRequestAction{FilterStringIndex: -1}, usedUp(c.known(types.ContainerUIIds_CARTOGRAPHY_INPUT, 12)),
+				usedUp(c.known(types.ContainerUIIds_CARTOGRAPHY_ADDITIONAL, 13)), take(n, at(created, result, c.next-2), at(hotbar, 0, 0)))
 			if !ok {
 				t.Error(with, "didn't work")
 			}
@@ -645,7 +648,7 @@ func TestMaps(t *testing.T) {
 	})
 }
 
-func usedUp(from *protocol.ItemStackRequestSlotInfo) protocol.ItemStackRequestAction {
+func usedUp(from *types.ItemStackRequestSlotInfo) types.ItemStackRequestAction {
 	return use(1, from)
 }
 
@@ -662,7 +665,7 @@ func TestMapsAreSaved(t *testing.T) {
 	defer stop(t, s)
 	found := make(chan *Map, 1)
 	s.defaultWorld.Wait(func() {
-		p := ghost(s, 766, func(protocol.Packet) {})
+		p := ghost(s, 766, func(packet.Packet) {})
 		p.findMap(id, "", func(m *Map) { found <- m })
 	})
 	select {
@@ -744,7 +747,7 @@ func TestNoCopies(t *testing.T) {
 			c.grid(append([]item.Stack{s}, more...)...)
 			c.next -= 2
 			made := c.next
-			actions := []protocol.ItemStackRequestAction{craft(id, 1), use(1, c.known(ui, 32)), use(1, c.known(ui, 32))}
+			actions := []types.ItemStackRequestAction{craft(id, 1), use(1, c.known(ui, 32)), use(1, c.known(ui, 32))}
 			for i := range more {
 				actions = append(actions, use(1, c.known(ui, int64(33+i))))
 			}

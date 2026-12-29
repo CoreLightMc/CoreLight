@@ -8,7 +8,8 @@ import (
 	"sync"
 	"unicode"
 
-	"corelight/protocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // CommandSender is who runs a command: a Player or the Console.
@@ -61,12 +62,12 @@ type Param struct {
 type ParamType int64
 
 const (
-	Text     ParamType = ParamType(protocol.CommandParameterTypes_RAWTEXT) // everything until the end
-	Word     ParamType = ParamType(protocol.CommandParameterTypes_ID)
-	Integer  ParamType = ParamType(protocol.CommandParameterTypes_INT)
-	Number   ParamType = ParamType(protocol.CommandParameterTypes_VAL)
-	Target   ParamType = ParamType(protocol.CommandParameterTypes_SELECTION)
-	Position ParamType = ParamType(protocol.CommandParameterTypes_POSITION)
+	Text     ParamType = ParamType(types.CommandParameterTypes_RAWTEXT) // everything until the end
+	Word     ParamType = ParamType(types.CommandParameterTypes_ID)
+	Integer  ParamType = ParamType(types.CommandParameterTypes_INT)
+	Number   ParamType = ParamType(types.CommandParameterTypes_VAL)
+	Target   ParamType = ParamType(types.CommandParameterTypes_SELECTION)
+	Position ParamType = ParamType(types.CommandParameterTypes_POSITION)
 )
 
 // ErrUsage is returned by commands that were used wrongly. The sender sees how it's done.
@@ -240,7 +241,7 @@ func (p *Player) sendCommands() {
 	if p.stage == stagePacks {
 		return
 	}
-	pk := protocol.AvailableCommandsPacket_Create(nil, nil, nil, nil, nil, nil, nil, nil)
+	pk := packet.AvailableCommandsPacket_Create(nil, nil, nil, nil, nil, nil, nil, nil)
 	values := map[string]int64{}
 	enum := func(name string, words []string) int64 {
 		var ix []int64
@@ -253,7 +254,7 @@ func (p *Player) sendCommands() {
 			}
 			ix = append(ix, i)
 		}
-		pk.Enums = append(pk.Enums, protocol.NewCommandEnumRawData(name, ix))
+		pk.Enums = append(pk.Enums, types.NewCommandEnumRawData(name, ix))
 		return int64(len(pk.Enums) - 1)
 	}
 	for _, c := range p.s.Commands() {
@@ -268,20 +269,20 @@ func (p *Player) sendCommands() {
 		if forms == nil {
 			forms = [][]Param{{{Name: "args", Type: Text, Optional: true}}}
 		}
-		var overloads []*protocol.CommandOverloadRawData
+		var overloads []*types.CommandOverloadRawData
 		for i, form := range forms {
-			var params []*protocol.CommandParameterRawData
+			var params []*types.CommandParameterRawData
 			for _, a := range form {
-				t := protocol.AvailableCommandsPacket_ConvertArg(p.Protocol(), int64(a.Type)) | protocol.AvailableCommandsPacket_ARG_FLAG_VALID
+				t := packet.AvailableCommandsPacket_ConvertArg(p.Protocol(), int64(a.Type)) | packet.AvailableCommandsPacket_ARG_FLAG_VALID
 				if len(a.Options) > 0 {
-					t = protocol.AvailableCommandsPacket_ARG_FLAG_ENUM | protocol.AvailableCommandsPacket_ARG_FLAG_VALID |
+					t = packet.AvailableCommandsPacket_ARG_FLAG_ENUM | packet.AvailableCommandsPacket_ARG_FLAG_VALID |
 						enum(fmt.Sprintf("%s_%s%d", c.Name, a.Name, i), a.Options)
 				}
-				params = append(params, protocol.NewCommandParameterRawData(a.Name, t, a.Optional, 0))
+				params = append(params, types.NewCommandParameterRawData(a.Name, t, a.Optional, 0))
 			}
-			overloads = append(overloads, protocol.NewCommandOverloadRawData(false, params))
+			overloads = append(overloads, types.NewCommandOverloadRawData(false, params))
 		}
-		pk.CommandData = append(pk.CommandData, protocol.NewCommandRawData(c.Name, c.Description, 0, string(protocol.CommandPermissions_NORMAL), aliases, nil, overloads))
+		pk.CommandData = append(pk.CommandData, types.NewCommandRawData(c.Name, c.Description, 0, string(types.CommandPermissions_NORMAL), aliases, nil, overloads))
 	}
 	p.Send(pk)
 }

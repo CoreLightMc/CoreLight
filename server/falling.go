@@ -6,9 +6,10 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // FallingBlock is sand, gravel, an anvil, ... on its way down.
@@ -56,9 +57,9 @@ func (w *World) drop(p world.BlockPos, id block.ID) bool {
 	return true
 }
 
-func (f *FallingBlock) metadata(proto int64) map[int64]protocol.MetadataProperty {
+func (f *FallingBlock) metadata(proto int64) map[int64]types.MetadataProperty {
 	m := f.body.metadata(proto)
-	m[protocol.EntityMetadataProperties_VARIANT] = protocol.NewIntMetadataProperty(int64(int32(block.ForProtocol(int32(proto)).Network(f.id))))
+	m[types.EntityMetadataProperties_VARIANT] = types.NewIntMetadataProperty(int64(int32(block.ForProtocol(int32(proto)).Network(f.id))))
 	return m
 }
 
@@ -86,10 +87,10 @@ func (f *FallingBlock) tick() {
 	old := w.loaded(at)
 	switch {
 	case now == block.Air():
-		w.Sound(at, protocol.LevelSoundEvent_BREAK)
+		w.Sound(at, types.LevelSoundEvent_BREAK)
 	case old == block.Missing || !old.Replaceable() || f.onGround && math.Abs(f.pos.Y-float64(at.Y)) > 0.001:
 		w.spill(at, item.Drops(f.id, item.Stack{}))
-		w.blockSound(at, protocol.LevelSoundEvent_BREAK, f.id)
+		w.blockSound(at, types.LevelSoundEvent_BREAK, f.id)
 	default:
 		e := Call(w.s, &EntityBlockChangeEvent{BlockChange: w.becomes(at, now), Entity: f})
 		if e.Cancelled() || w.loaded(at) != old {
@@ -101,7 +102,7 @@ func (f *FallingBlock) tick() {
 		w.SetBlock(at, e.New)
 		w.Update(at)
 		if f.onGround {
-			w.blockSound(at, protocol.LevelSoundEvent_LAND, e.New)
+			w.blockSound(at, types.LevelSoundEvent_LAND, e.New)
 		}
 	}
 }

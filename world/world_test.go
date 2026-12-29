@@ -9,7 +9,8 @@ import (
 	"time"
 
 	"corelight/block"
-	"corelight/nbt"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 func TestPaletted(t *testing.T) {

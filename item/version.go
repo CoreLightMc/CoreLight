@@ -9,7 +9,9 @@ import (
 
 	"corelight/block"
 	"corelight/gamedata"
-	"corelight/nbt"
+
+	bedrockdata "github.com/CoreLightMc/BedrockData"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 type upgradeSchema struct {
@@ -77,7 +79,7 @@ type Version struct {
 	blockItems *blockMap
 	blocks     *block.Palette
 	downgrade  map[string]nameMeta
-	protocol   int32 // the first one with this item list
+	protocol   int32 // the first one with these files
 }
 
 type nameMeta struct {
@@ -88,52 +90,43 @@ type nameMeta struct {
 
 func latest() *Version { return ForProtocol(block.LatestProtocol) }
 
-// versions says which files are used from which protocol on, newest first, and which upgrade schemas that
-// version already includes.
-var versions = []struct {
-	protocol      int32
-	items, blocks string
-	schema        int
-}{
-	{2259, "", "", 301}, {2225, "-1.26.60", "-1.26.60", 291}, {2193, "-1.26.50", "-1.26.50", 281},
-	{2167, "-1.26.40", "-1.26.40", 271}, {1001, "-1.26.30", "-1.26.30", 261}, {975, "-1.26.20", "-1.26.20", 261},
-	{944, "-1.26.10", "-1.26.10", 251}, {924, "-1.26.0", "-1.26.0", 251}, {898, "-1.21.130", "-1.26.0", 251},
-	{859, "-1.21.120", "-1.26.0", 251}, {844, "-1.21.111", "-1.26.0", 251}, {827, "-1.21.100", "-1.21.100", 241},
-	{819, "-1.21.93", "-1.21.93", 231}, {818, "-1.21.90", "-1.21.93", 231}, {800, "-1.21.80", "-1.21.93", 231},
-	{786, "-1.21.70", "-1.21.70", 231}, {776, "-1.21.60", "-1.21.60", 231}, {766, "-1.21.50", "-1.21.60", 231},
-	{748, "-1.21.40", "-1.21.40", 221}, {729, "-1.21.30", "-1.21.30", 211}, {712, "-1.21.20", "-1.21.20", 201},
-	{685, "-1.21.2", "-1.21.2", 191}, {671, "-1.20.80", "-1.20.80", 181}, {662, "-1.20.70", "-1.20.70", 171},
-	{649, "-1.20.60", "-1.20.60", 161}, {630, "-1.20.50", "-1.20.50", 151}, {618, "-1.20.40", "-1.20.40", 141},
-	{594, "-1.20.10", "-1.20.10", 121}, {589, "-1.20.0", "-1.20.0", 111},
+// dataFiles is what a Version is made of. Versions of the game that have the same files share one.
+type dataFiles struct {
+	blocks, blockItems, items string
+	schema                    int // the last upgrade that is already in them
 }
 
-var loaded sync.Map // items suffix -> func() *Version
+func filesOf(p bedrockdata.Profile) dataFiles {
+	return dataFiles{p.BlockStates(), p.BlockItems(), p.Items(), p.ItemSchema}
+}
+
+var loaded sync.Map // dataFiles -> func() *Version
 
 // ForProtocol returns the item translation of a client version. It's built once, when first needed.
 func ForProtocol(protocol int32) *Version {
-	for _, v := range versions {
-		if protocol >= v.protocol {
-			f, ok := loaded.Load(v.items)
-			if !ok {
-				f, _ = loaded.LoadOrStore(v.items, sync.OnceValue(func() *Version {
-					return newVersion(v.items, v.blocks, v.schema, v.protocol)
-				}))
-			}
-			return f.(func() *Version)()
-		}
+	files := filesOf(gamedata.ForProtocol(protocol))
+	f, ok := loaded.Load(files)
+	if !ok {
+		f, _ = loaded.LoadOrStore(files, sync.OnceValue(func() *Version { return newVersion(files) }))
 	}
-	panic(fmt.Sprintf("no item list for protocol %d", protocol))
+	return f.(func() *Version)()
 }
 
-func newVersion(items, blocks string, schema int, protocol int32) *Version {
-	v := &Version{ids: map[string]int{}, names: map[int]string{}, blocks: block.ForProtocol(protocol), downgrade: map[string]nameMeta{}, protocol: protocol}
+func newVersion(files dataFiles) *Version {
+	v := &Version{ids: map[string]int{}, names: map[int]string{}, downgrade: map[string]nameMeta{}}
+	for _, p := range bedrockdata.Profiles() { // newest first
+		if filesOf(p) == files {
+			v.protocol = p.Protocol
+		}
+	}
+	v.blocks = block.ForProtocol(v.protocol)
 	var list map[string]struct {
 		ID        int    `json:"runtime_id"`
 		Component bool   `json:"component_based"`
 		Version   *int   `json:"version"`
 		NBT       string `json:"component_nbt"`
 	}
-	gamedata.JSON("required_item_list"+items+".json", &list)
+	gamedata.JSON(files.items, &list)
 	for name, e := range list {
 		en := Entry{Name: name, ID: e.ID, ComponentBased: e.Component, Version: 2, Components: nbt.NewCompound()}
 		if e.Version != nil {
@@ -154,13 +147,13 @@ func newVersion(items, blocks string, schema int, protocol int32) *Version {
 	v.addCustoms()
 	v.Shield = v.ids["minecraft:shield"]
 	v.blockItems = blockItems()
-	if blocks != "" {
-		v.blockItems = loadBlockMap(blocks)
+	if files.blockItems != bedrockdata.Latest().BlockItems() {
+		v.blockItems = loadBlockMap(files.blockItems)
 	}
 
 	// Walk through the upgrades this version doesn't have yet, to know what each newer name was called before.
 	for _, s := range upgradeSchemas() {
-		if s.id <= schema {
+		if s.id <= files.schema {
 			continue
 		}
 		for old, name := range s.RenamedIDs {
@@ -181,7 +174,10 @@ func newVersion(items, blocks string, schema int, protocol int32) *Version {
 				continue
 			}
 			for meta, name := range metas {
-				v.downgrade[name] = nameMeta{base, meta, true}
+				// Some items had several numbers, such as one for each direction. The lowest is the item itself.
+				if d, ok := v.downgrade[name]; !ok || !d.remaps || d.name != base || meta < d.meta {
+					v.downgrade[name] = nameMeta{base, meta, true}
+				}
 			}
 		}
 	}

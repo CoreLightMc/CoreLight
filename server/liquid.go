@@ -5,8 +5,9 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 const farthest = 7 // blocks that water flows from its source on flat land
@@ -64,7 +65,7 @@ func (w *World) collide(p world.BlockPos, id block.ID, cause world.BlockPos) boo
 	if !w.form(p, id, cause) {
 		return false
 	}
-	w.Sound(p, protocol.LevelSoundEvent_FIZZ)
+	w.Sound(p, types.LevelSoundEvent_FIZZ)
 	return true
 }
 
@@ -295,11 +296,11 @@ func (p *Player) pour(pos world.BlockPos, id block.ID, face block.Face) (done bo
 		full, sound := "", ""
 		switch {
 		case id.Water() && id.Source():
-			full, sound = "water_bucket", protocol.LevelSoundEvent_BUCKET_FILL_WATER
+			full, sound = "water_bucket", types.LevelSoundEvent_BUCKET_FILL_WATER
 		case id.Lava() && id.Source():
-			full, sound = "lava_bucket", protocol.LevelSoundEvent_BUCKET_FILL_LAVA
+			full, sound = "lava_bucket", types.LevelSoundEvent_BUCKET_FILL_LAVA
 		case id.Name() == "minecraft:powder_snow":
-			full, sound = "powder_snow_bucket", protocol.LevelSoundEvent_BUCKET_FILL_POWDER_SNOW
+			full, sound = "powder_snow_bucket", types.LevelSoundEvent_BUCKET_FILL_POWDER_SNOW
 		default:
 			return false
 		}
@@ -315,16 +316,16 @@ func (p *Player) pour(pos world.BlockPos, id block.ID, face block.Face) (done bo
 			return false
 		}
 		if p.swap(held, item.Must("potion", 1)) {
-			w.Sound(pos, protocol.LevelSoundEvent_BUCKET_FILL_WATER)
+			w.Sound(pos, types.LevelSoundEvent_BUCKET_FILL_WATER)
 		}
 		return true
 	case "minecraft:water_bucket", "minecraft:lava_bucket", "minecraft:powder_snow_bucket":
-		now, sound := block.Of("flowing_water"), protocol.LevelSoundEvent_BUCKET_EMPTY_WATER
+		now, sound := block.Of("flowing_water"), types.LevelSoundEvent_BUCKET_EMPTY_WATER
 		switch held.Name {
 		case "minecraft:lava_bucket":
-			now, sound = block.Of("flowing_lava"), protocol.LevelSoundEvent_BUCKET_EMPTY_LAVA
+			now, sound = block.Of("flowing_lava"), types.LevelSoundEvent_BUCKET_EMPTY_LAVA
 		case "minecraft:powder_snow_bucket":
-			now, sound = block.Of("powder_snow"), protocol.LevelSoundEvent_BUCKET_EMPTY_POWDER_SNOW
+			now, sound = block.Of("powder_snow"), types.LevelSoundEvent_BUCKET_EMPTY_POWDER_SNOW
 		}
 		at := pos
 		if !id.Replaceable() {

@@ -9,8 +9,8 @@ import (
 	"sync"
 
 	"corelight/block"
-	"corelight/nbt"
 
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 	"github.com/df-mc/goleveldb/leveldb"
 	"github.com/df-mc/goleveldb/leveldb/filter"
 	"github.com/df-mc/goleveldb/leveldb/opt"

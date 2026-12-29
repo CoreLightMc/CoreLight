@@ -7,9 +7,11 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 const (
@@ -64,7 +66,7 @@ func NewBook(title, author string, pages ...string) item.Stack {
 	return s.WithTag("title", nbt.String(title)).WithTag("author", nbt.String(author)).WithTag("generation", nbt.Int(0)).WithTag("xuid", nbt.String(""))
 }
 
-func (p *Player) editBook(pk *protocol.BookEditPacket) {
+func (p *Player) editBook(pk *packet.BookEditPacket) {
 	slot := int(pk.InventorySlot)
 	if pk.InventorySlot < 0 || slot >= p.inv.Size() || p.mode == Spectator {
 		return
@@ -86,13 +88,13 @@ func (p *Player) editBook(pk *protocol.BookEditPacket) {
 	at, other := pk.PageNumber, pk.SecondaryPageNumber
 	now, signed, ok := old, false, true
 	switch pk.Type {
-	case protocol.BookEditPacket_TYPE_REPLACE_PAGE, protocol.BookEditPacket_TYPE_ADD_PAGE:
+	case packet.BookEditPacket_TYPE_REPLACE_PAGE, packet.BookEditPacket_TYPE_ADD_PAGE:
 		var text string
 		if text, ok = clean(pk.Text, longestPage); !ok || at < 0 || at >= mostPages {
 			refuse()
 			return
 		}
-		if pk.Type == protocol.BookEditPacket_TYPE_ADD_PAGE && int(at) < len(pages) {
+		if pk.Type == packet.BookEditPacket_TYPE_ADD_PAGE && int(at) < len(pages) {
 			pages = append(pages[:at:at], append([]string{text}, pages[at:]...)...)
 			break
 		}
@@ -100,12 +102,12 @@ func (p *Player) editBook(pk *protocol.BookEditPacket) {
 			pages = append(pages, "")
 		}
 		pages[at] = text
-	case protocol.BookEditPacket_TYPE_DELETE_PAGE:
+	case packet.BookEditPacket_TYPE_DELETE_PAGE:
 		if at < 0 || int(at) >= len(pages) {
 			return
 		}
 		pages = append(pages[:at:at], pages[at+1:]...)
-	case protocol.BookEditPacket_TYPE_SWAP_PAGES:
+	case packet.BookEditPacket_TYPE_SWAP_PAGES:
 		if min(at, other) < 0 || int(max(at, other)) >= mostPages {
 			return
 		}
@@ -113,7 +115,7 @@ func (p *Player) editBook(pk *protocol.BookEditPacket) {
 			pages = append(pages, "")
 		}
 		pages[at], pages[other] = pages[other], pages[at]
-	case protocol.BookEditPacket_TYPE_SIGN_BOOK:
+	case packet.BookEditPacket_TYPE_SIGN_BOOK:
 		title, ok := clean(strings.ReplaceAll(pk.Title, "\n", " "), longestTitle)
 		if !ok || strings.TrimSpace(title) == "" {
 			refuse()
@@ -158,7 +160,7 @@ func (p *Player) useLectern(pos world.BlockPos, id block.ID) bool {
 	}
 	t.SetTag("book", held.WithCount(1).Save(-1)).SetByte("hasBook", 1).SetInt("page", 0).SetInt("totalPages", int64(len(BookPages(held))))
 	w.SetTile(pos, t)
-	w.Sound(pos, protocol.LevelSoundEvent_ITEM_BOOK_PUT)
+	w.Sound(pos, types.LevelSoundEvent_ITEM_BOOK_PUT)
 	return true
 }
 
@@ -182,7 +184,7 @@ func (p *Player) takeBook(pos world.BlockPos, id block.ID) bool {
 	return true
 }
 
-func (p *Player) turnPage(pk *protocol.LecternUpdatePacket) {
+func (p *Player) turnPage(pk *packet.LecternUpdatePacket) {
 	b := pk.BlockPosition
 	if b == nil || p.mode == Spectator {
 		return
@@ -264,13 +266,13 @@ func (p *Player) useShelf(pos world.BlockPos, id block.ID, face block.Face, hit 
 				p.Give(s)
 			}
 		}
-		w.Sound(pos, protocol.LevelSoundEvent_ITEM_BOOK_PUT)
+		w.Sound(pos, types.LevelSoundEvent_ITEM_BOOK_PUT)
 	} else {
 		if !item.HasTag(held.Name, "minecraft:bookshelf_books") || !p.useUp(held) {
 			return true
 		}
 		items[slot] = held.WithCount(1).Save(-1)
-		w.Sound(pos, protocol.LevelSoundEvent_ITEM_BOOK_PUT)
+		w.Sound(pos, types.LevelSoundEvent_ITEM_BOOK_PUT)
 	}
 	w.SetTile(pos, t.SetTag("Items", nbt.NewList(items...)).SetInt("LastInteractedSlot", int64(slot+1)))
 	w.change(pos, id.WithInt("books_stored", id.Int("books_stored")^bit))

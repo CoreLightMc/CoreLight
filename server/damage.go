@@ -8,8 +8,10 @@ import (
 	"corelight/block"
 	"corelight/effect"
 	"corelight/item"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // Cause is why a player loses health.
@@ -206,7 +208,7 @@ func (p *Player) hurt(e *PlayerDamageEvent) bool {
 			p.push(p.loc.Pos.X-from.X, p.loc.Pos.Z-from.Z, e.Knockback, e.KnockbackLimit)
 		}
 		if final < p.health {
-			p.s.send(append(p.Viewers(), p), protocol.ActorEventPacket_Create(p.id, protocol.ActorEvent_HURT_ANIMATION, 0, nil))
+			p.s.send(append(p.Viewers(), p), packet.ActorEventPacket_Create(p.id, types.ActorEvent_HURT_ANIMATION, 0, nil))
 		}
 	}
 	p.WakeUp()
@@ -288,8 +290,8 @@ func (p *Player) useTotem() {
 	p.AddEffect(effect.Effect{Type: effect.Regeneration, Duration: 800, Amplifier: 1})
 	p.AddEffect(effect.Effect{Type: effect.FireResistance, Duration: 800, Amplifier: 1})
 	p.AddEffect(effect.Effect{Type: effect.Absorption, Duration: 100, Amplifier: 1})
-	p.s.send(append(p.Viewers(), p), protocol.ActorEventPacket_Create(p.id, protocol.ActorEvent_CONSUME_TOTEM, 0, nil),
-		protocol.LevelEventPacket_Create(protocol.LevelEvent_SOUND_TOTEM, 0, new(p.loc.Pos)))
+	p.s.send(append(p.Viewers(), p), packet.ActorEventPacket_Create(p.id, types.ActorEvent_CONSUME_TOTEM, 0, nil),
+		packet.LevelEventPacket_Create(types.LevelEvent_SOUND_TOTEM, 0, new(p.loc.Pos)))
 	if s := p.HeldItem(); isTotem(s) {
 		p.SetHeldItem(s.WithCount(s.Count - 1))
 	} else if s := p.offHand.Item(0); isTotem(s) {
@@ -312,7 +314,7 @@ func (p *Player) wearPiece(slot int, s item.Stack, amount int) {
 	}
 	p.armor.SetItem(slot, worn)
 	if worn.Empty() {
-		p.sound(protocol.LevelSoundEvent_BREAK, -1)
+		p.sound(types.LevelSoundEvent_BREAK, -1)
 	}
 }
 
@@ -343,7 +345,7 @@ func (p *Player) sting(attacker *Player) {
 // sound is a sound from the player that everyone nearby hears.
 func (p *Player) sound(name string, extra int64) {
 	at := Vec3{X: p.loc.Pos.X, Y: p.loc.Pos.Y + 0.9, Z: p.loc.Pos.Z}
-	p.s.send(append(p.Viewers(), p), protocol.LevelSoundEventPacket_NonActorSound(name, at, false, extra))
+	p.s.send(append(p.Viewers(), p), packet.LevelSoundEventPacket_NonActorSound(name, at, false, extra))
 }
 
 // ---- motion
@@ -372,12 +374,12 @@ func (p *Player) SetMotion(v Vec3) {
 		return
 	}
 	p.motion = e.Motion
-	p.s.send(append(p.Viewers(), p), protocol.SetActorMotionPacket_Create(p.id, e.Motion, 0))
+	p.s.send(append(p.Viewers(), p), packet.SetActorMotionPacket_Create(p.id, e.Motion, 0))
 }
 
 // ---- fighting
 
-func (p *Player) clickEntity(d *protocol.UseItemOnEntityTransactionData) {
+func (p *Player) clickEntity(d *types.UseItemOnEntityTransactionData) {
 	var target *Player
 	for o := range p.seen {
 		if o.id == d.ActorRuntimeId {
@@ -385,18 +387,18 @@ func (p *Player) clickEntity(d *protocol.UseItemOnEntityTransactionData) {
 		}
 	}
 	if e := p.loc.World.entities[d.ActorRuntimeId]; e != nil {
-		p.touchEntity(e, d.ActionType == protocol.UseItemOnEntityTransactionData_ACTION_ATTACK)
+		p.touchEntity(e, d.ActionType == types.UseItemOnEntityTransactionData_ACTION_ATTACK)
 		return
 	}
 	if target == nil || !target.Online() || target.loc.World != p.loc.World {
 		return
 	}
 	switch d.ActionType {
-	case protocol.UseItemOnEntityTransactionData_ACTION_INTERACT:
+	case types.UseItemOnEntityTransactionData_ACTION_INTERACT:
 		if p.mode != Spectator && p.canReach(target.loc.Pos) {
 			Call(p.s, &PlayerInteractPlayerEvent{Player: p, Target: target, Item: p.HeldItem()})
 		}
-	case protocol.UseItemOnEntityTransactionData_ACTION_ATTACK:
+	case types.UseItemOnEntityTransactionData_ACTION_ATTACK:
 		p.Attack(target)
 	}
 }
@@ -466,16 +468,16 @@ func (p *Player) Attack(target *Player) bool {
 	hit := target.hurt(e)
 	p.swing()
 	if !hit {
-		target.sound(protocol.LevelSoundEvent_ATTACK_NODAMAGE, -1)
+		target.sound(types.LevelSoundEvent_ATTACK_NODAMAGE, -1)
 		return false
 	}
-	target.sound(protocol.LevelSoundEvent_ATTACK_STRONG, -1)
+	target.sound(types.LevelSoundEvent_ATTACK_STRONG, -1)
 	show := append(target.Viewers(), target)
 	if e.Modifiers[ModCritical] > 0 {
-		p.s.send(show, protocol.AnimatePacket_Create(target.id, protocol.AnimatePacket_ACTION_CRITICAL_HIT, 55, nil, protocol.HandSlot_MAINHAND))
+		p.s.send(show, packet.AnimatePacket_Create(target.id, packet.AnimatePacket_ACTION_CRITICAL_HIT, 55, nil, types.HandSlot_MAINHAND))
 	}
 	if e.Modifiers[ModWeapon] > 0 {
-		p.s.send(show, protocol.AnimatePacket_Create(target.id, protocol.AnimatePacket_ACTION_MAGICAL_CRITICAL_HIT, 15, nil, protocol.HandSlot_MAINHAND))
+		p.s.send(show, packet.AnimatePacket_Create(target.id, packet.AnimatePacket_ACTION_MAGICAL_CRITICAL_HIT, 15, nil, types.HandSlot_MAINHAND))
 	}
 	if l := held.Enchantment(item.FireAspect); l > 0 && target.Alive() {
 		target.SetOnFire(l * 4)
@@ -538,13 +540,13 @@ func (p *Player) die() {
 	if e.Message != "" {
 		p.s.Broadcast(e.Message)
 	}
-	p.s.send(append(p.Viewers(), p), protocol.ActorEventPacket_Create(p.id, protocol.ActorEvent_DEATH_ANIMATION, 0, nil))
+	p.s.send(append(p.Viewers(), p), packet.ActorEventPacket_Create(p.id, types.ActorEvent_DEATH_ANIMATION, 0, nil))
 	p.sendAttributes()
 	if p.closed.Load() {
 		return
 	}
-	p.Send(protocol.RespawnPacket_Create(offset(p.spawnPos()), protocol.RespawnPacket_SEARCHING_FOR_SPAWN, p.id),
-		protocol.DeathInfoPacket_Create(e.ScreenMessage, nil))
+	p.Send(packet.RespawnPacket_Create(offset(p.spawnPos()), packet.RespawnPacket_SEARCHING_FOR_SPAWN, p.id),
+		packet.DeathInfoPacket_Create(e.ScreenMessage, nil))
 }
 
 func (p *Player) deathMessage() string {
@@ -620,7 +622,7 @@ func (p *Player) Respawn() {
 	}
 	for _, o := range p.Viewers() { // they see a body, if anything
 		delete(o.seen, p)
-		o.Send(protocol.RemoveActorPacket_Create(p.id))
+		o.Send(packet.RemoveActorPacket_Create(p.id))
 	}
 	p.dead, p.lastDamage = false, nil
 	p.sneaking, p.sprinting, p.swimming, p.gliding, p.crawling = false, false, false, false, false
@@ -636,33 +638,33 @@ func (p *Player) Respawn() {
 	p.sendMetadata()
 	p.sendAbilities()
 	p.view.sendAll = true
-	p.s.send(append(p.Viewers(), p), protocol.ActorEventPacket_Create(p.id, protocol.ActorEvent_RESPAWN, 0, nil))
+	p.s.send(append(p.Viewers(), p), packet.ActorEventPacket_Create(p.id, types.ActorEvent_RESPAWN, 0, nil))
 	p.updateSeen()
 }
 
 // handleDead deals with the packets of a player on the death screen.
-func (p *Player) handleDead(pk protocol.Packet) {
+func (p *Player) handleDead(pk packet.Packet) {
 	switch pk := pk.(type) {
-	case *protocol.PlayerActionPacket:
-		if pk.Action == protocol.PlayerAction_RESPAWN {
+	case *packet.PlayerActionPacket:
+		if pk.Action == types.PlayerAction_RESPAWN {
 			p.Respawn()
 		}
-	case *protocol.RespawnPacket:
-		if pk.RespawnState == protocol.RespawnPacket_CLIENT_READY_TO_SPAWN {
-			p.Send(protocol.RespawnPacket_Create(offset(p.spawnPos()), protocol.RespawnPacket_READY_TO_SPAWN, p.id))
+	case *packet.RespawnPacket:
+		if pk.RespawnState == packet.RespawnPacket_CLIENT_READY_TO_SPAWN {
+			p.Send(packet.RespawnPacket_Create(offset(p.spawnPos()), packet.RespawnPacket_READY_TO_SPAWN, p.id))
 		}
-	case *protocol.ContainerClosePacket:
+	case *packet.ContainerClosePacket:
 		p.view.clientClosed(pk.WindowId)
-	case *protocol.ModalFormResponsePacket:
+	case *packet.ModalFormResponsePacket:
 		p.formResponse(pk)
-	case *protocol.ItemStackRequestPacket:
-		var out []*protocol.ItemStackResponse
+	case *packet.ItemStackRequestPacket:
+		var out []*types.ItemStackResponse
 		for _, r := range pk.Requests {
 			if r != nil && len(out) < maxRequests {
-				out = append(out, protocol.NewItemStackResponse(protocol.ItemStackResponse_RESULT_ERROR, r.RequestId, nil))
+				out = append(out, types.NewItemStackResponse(types.ItemStackResponse_RESULT_ERROR, r.RequestId, nil))
 			}
 		}
-		p.Send(protocol.ItemStackResponsePacket_Create(out))
+		p.Send(packet.ItemStackResponsePacket_Create(out))
 	}
 }
 
@@ -730,13 +732,13 @@ func (p *Player) land(at Vec3) {
 	case damage > 0:
 		if p.Damage(damage, ByFall) {
 			if damage > 4 {
-				p.sound(protocol.LevelSoundEvent_FALL_BIG, -1)
+				p.sound(types.LevelSoundEvent_FALL_BIG, -1)
 			} else {
-				p.sound(protocol.LevelSoundEvent_FALL_SMALL, -1)
+				p.sound(types.LevelSoundEvent_FALL_SMALL, -1)
 			}
 		}
 	case p.fallen > 0.5 && id != block.Air() && id != block.Missing:
-		w.blockSound(pos, protocol.LevelSoundEvent_LAND, id)
+		w.blockSound(pos, types.LevelSoundEvent_LAND, id)
 	}
 }
 

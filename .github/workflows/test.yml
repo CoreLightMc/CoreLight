@@ -13,6 +13,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  GOPRIVATE: github.com/CoreLightMc/*
+
 jobs:
   test:
     name: Go tests and vet
@@ -30,8 +33,19 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Allow reading the private modules
+        env:
+          TOKEN: ${{ secrets.MODULES_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            git config --global url."https://x-access-token:${TOKEN}@github.com/CoreLightMc/".insteadOf "https://github.com/CoreLightMc/"
+          fi
+
       - name: Generate local plugin imports
         run: go run ./tools/plugins
+
+      - name: Check the generated packages
+        run: go run ./tools/compat -check
 
       - name: Run tests
         run: go test ./...

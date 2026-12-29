@@ -6,10 +6,12 @@ import (
 
 	"corelight/block"
 	"corelight/gamedata"
-	"corelight/nbt"
 	"corelight/network"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 var knownBiomes = sync.OnceValue(func() map[uint32]bool {
@@ -45,7 +47,7 @@ func encodeChunk(pos world.ChunkPos, c *world.Chunk, proto int64, comp network.C
 	return network.Batch(proto, comp, chunkPacket(pos, c, proto))
 }
 
-func chunkPacket(pos world.ChunkPos, c *world.Chunk, proto int64) protocol.Packet {
+func chunkPacket(pos world.ChunkPos, c *world.Chunk, proto int64) packet.Packet {
 	palette := block.ForProtocol(int32(proto))
 	count := 0
 	for i, s := range c.Subs {
@@ -73,8 +75,8 @@ func chunkPacket(pos world.ChunkPos, c *world.Chunk, proto int64) protocol.Packe
 	for _, t := range c.Tiles {
 		b = nbt.Append(b, publicTile(t, proto), nbt.Network)
 	}
-	return protocol.LevelChunkPacket_Create(
-		protocol.NewChunkPosition(int64(pos.X), int64(pos.Z)), protocol.DimensionIds_OVERWORLD, int64(count), nil, false, nil, string(b), false)
+	return packet.LevelChunkPacket_Create(
+		types.NewChunkPosition(int64(pos.X), int64(pos.Z)), types.DimensionIds_OVERWORLD, int64(count), nil, false, nil, string(b), false)
 }
 
 // chunkOffsets returns the chunks around a player within a radius, nearest first.

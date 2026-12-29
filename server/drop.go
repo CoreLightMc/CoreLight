@@ -7,9 +7,11 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 const (
@@ -79,18 +81,18 @@ func (d *DroppedItem) SetCount(n int) {
 	} else if !d.removed {
 		d.stack.Count = n
 		d.changed()
-		d.w.s.send(d.col.watching(), protocol.ActorEventPacket_Create(d.id, protocol.ActorEvent_ITEM_ENTITY_MERGE, int64(n), nil))
+		d.w.s.send(d.col.watching(), packet.ActorEventPacket_Create(d.id, types.ActorEvent_ITEM_ENTITY_MERGE, int64(n), nil))
 	}
 }
 
-func (d *DroppedItem) addPackets(proto int64) []protocol.Packet {
+func (d *DroppedItem) addPackets(proto int64) []packet.Packet {
 	m := d.motion
-	flags := int64(1)<<protocol.EntityMetadataFlags_AFFECTED_BY_GRAVITY | int64(1)<<protocol.EntityMetadataFlags_HAS_COLLISION
-	return []protocol.Packet{protocol.AddItemActorPacket_Create(d.id, d.id, looseItem(proto, d.stack), d.shown(d.pos), &m, map[int64]protocol.MetadataProperty{
-		protocol.EntityMetadataProperties_FLAGS:               protocol.NewLongMetadataProperty(flags),
-		protocol.EntityMetadataProperties_BOUNDING_BOX_HEIGHT: protocol.NewFloatMetadataProperty(itemSize),
-		protocol.EntityMetadataProperties_BOUNDING_BOX_WIDTH:  protocol.NewFloatMetadataProperty(itemSize),
-		protocol.EntityMetadataProperties_SCALE:               protocol.NewFloatMetadataProperty(1),
+	flags := int64(1)<<types.EntityMetadataFlags_AFFECTED_BY_GRAVITY | int64(1)<<types.EntityMetadataFlags_HAS_COLLISION
+	return []packet.Packet{packet.AddItemActorPacket_Create(d.id, d.id, looseItem(proto, d.stack), d.shown(d.pos), &m, map[int64]types.MetadataProperty{
+		types.EntityMetadataProperties_FLAGS:               types.NewLongMetadataProperty(flags),
+		types.EntityMetadataProperties_BOUNDING_BOX_HEIGHT: types.NewFloatMetadataProperty(itemSize),
+		types.EntityMetadataProperties_BOUNDING_BOX_WIDTH:  types.NewFloatMetadataProperty(itemSize),
+		types.EntityMetadataProperties_SCALE:               types.NewFloatMetadataProperty(1),
 	}, false)}
 }
 
@@ -204,7 +206,7 @@ func (d *DroppedItem) pickUp(p *Player) {
 	if Call(p.s, &PlayerPickupItemEvent{Player: p, Item: d}).Cancelled() || d.removed {
 		return
 	}
-	p.s.send(d.col.watching(), protocol.TakeItemActorPacket_Create(p.id, d.id))
+	p.s.send(d.col.watching(), packet.TakeItemActorPacket_Create(p.id, d.id))
 	pos, s := d.pos, d.stack
 	d.Remove()
 	left := into.Add(s)

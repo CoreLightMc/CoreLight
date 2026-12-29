@@ -6,8 +6,10 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 func chance(one, of int) bool { return rand.IntN(of) < one }
@@ -506,12 +508,12 @@ func (w *World) chorus(p world.BlockPos, id block.ID) {
 	}
 	if len(blocks) == 0 {
 		w.change(p, id.Grown(5))
-		w.Sound(p, protocol.LevelSoundEvent_CHORUSDEATH)
+		w.Sound(p, types.LevelSoundEvent_CHORUSDEATH)
 		return
 	}
 	blocks[p] = block.Of("chorus_plant")
 	if w.growAll(p, blocks, nil) {
-		w.Sound(p, protocol.LevelSoundEvent_CHORUSGROW)
+		w.Sound(p, types.LevelSoundEvent_CHORUSGROW)
 	}
 }
 
@@ -721,7 +723,7 @@ func (p *Player) fertilize(pos world.BlockPos, id block.ID) (done bool) {
 	if used {
 		p.useUp(held)
 		at := middle(pos)
-		w.s.send(w.watching(pos), protocol.LevelEventPacket_Create(protocol.LevelEvent_BONE_MEAL_USE, 15, &at))
+		w.s.send(w.watching(pos), packet.LevelEventPacket_Create(types.LevelEvent_BONE_MEAL_USE, 15, &at))
 	}
 	return plant
 }
@@ -789,8 +791,8 @@ func (w *World) react(p world.BlockPos, id block.ID) bool {
 	case "wet_sponge":
 		if w.Nether() {
 			w.SetBlock(p, block.Of("sponge"))
-			w.levelEvent(p, protocol.LevelEvent_PARTICLE_EVAPORATE, 0)
-			w.Sound(p, protocol.LevelSoundEvent_FIZZ)
+			w.levelEvent(p, types.LevelEvent_PARTICLE_EVAPORATE, 0)
+			w.Sound(p, types.LevelSoundEvent_FIZZ)
 			return true
 		}
 	case "frosted_ice":

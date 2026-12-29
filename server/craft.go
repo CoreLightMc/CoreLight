@@ -9,9 +9,11 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // ---- tables: windows whose slots only exist while they're open
@@ -31,18 +33,18 @@ const (
 )
 
 var tableKinds = map[string]tableKind{
-	"crafting_table":    {item.CraftingTable, protocol.WindowTypes_WORKBENCH, []int64{32, 33, 34, 35, 36, 37, 38, 39, 40}},
-	"stonecutter":       {item.Stonecutter, protocol.WindowTypes_STONECUTTER, []int64{3}},
-	"stonecutter_block": {item.Stonecutter, protocol.WindowTypes_STONECUTTER, []int64{3}},
-	"cartography_table": {item.Cartography, protocol.WindowTypes_CARTOGRAPHY, []int64{12, 13}},
-	"smithing_table":    {item.SmithingTable, protocol.WindowTypes_SMITHING_TABLE, []int64{53, 51, 52}}, // template, item, material
-	"anvil":             {stationAnvil, protocol.WindowTypes_ANVIL, []int64{1, 2}},
-	"chipped_anvil":     {stationAnvil, protocol.WindowTypes_ANVIL, []int64{1, 2}},
-	"damaged_anvil":     {stationAnvil, protocol.WindowTypes_ANVIL, []int64{1, 2}},
-	"enchanting_table":  {stationEnchanting, protocol.WindowTypes_ENCHANTMENT, []int64{14, 15}}, // item, lapis
-	"grindstone":        {stationGrindstone, protocol.WindowTypes_GRINDSTONE, []int64{16, 17}},
-	"beacon":            {stationBeacon, protocol.WindowTypes_BEACON, []int64{protocol.UIInventorySlotOffset_BEACON_PAYMENT}},
-	"loom":              {stationLoom, protocol.WindowTypes_LOOM, []int64{9, 10, 11}}, // banner, dye, pattern
+	"crafting_table":    {item.CraftingTable, types.WindowTypes_WORKBENCH, []int64{32, 33, 34, 35, 36, 37, 38, 39, 40}},
+	"stonecutter":       {item.Stonecutter, types.WindowTypes_STONECUTTER, []int64{3}},
+	"stonecutter_block": {item.Stonecutter, types.WindowTypes_STONECUTTER, []int64{3}},
+	"cartography_table": {item.Cartography, types.WindowTypes_CARTOGRAPHY, []int64{12, 13}},
+	"smithing_table":    {item.SmithingTable, types.WindowTypes_SMITHING_TABLE, []int64{53, 51, 52}}, // template, item, material
+	"anvil":             {stationAnvil, types.WindowTypes_ANVIL, []int64{1, 2}},
+	"chipped_anvil":     {stationAnvil, types.WindowTypes_ANVIL, []int64{1, 2}},
+	"damaged_anvil":     {stationAnvil, types.WindowTypes_ANVIL, []int64{1, 2}},
+	"enchanting_table":  {stationEnchanting, types.WindowTypes_ENCHANTMENT, []int64{14, 15}}, // item, lapis
+	"grindstone":        {stationGrindstone, types.WindowTypes_GRINDSTONE, []int64{16, 17}},
+	"beacon":            {stationBeacon, types.WindowTypes_BEACON, []int64{types.UIInventorySlotOffset_BEACON_PAYMENT}},
+	"loom":              {stationLoom, types.WindowTypes_LOOM, []int64{9, 10, 11}}, // banner, dye, pattern
 }
 
 func tableOf(id block.ID) (tableKind, bool) {
@@ -84,10 +86,10 @@ func (p *Player) openTable(at world.BlockPos, id block.ID) (done bool) {
 	v.open(func() {
 		v.nextWindow(k.window)
 		v.table = t
-		t.view = v.track(t.Inventory, protocol.ContainerIds_UI, k.slots...)
-		p.Send(protocol.ContainerOpenPacket_BlockInv(v.window, k.window, netPos(at)))
+		t.view = v.track(t.Inventory, types.ContainerIds_UI, k.slots...)
+		p.Send(packet.ContainerOpenPacket_BlockInv(v.window, k.window, netPos(at)))
 		if k.station == stationEnchanting {
-			p.Send(protocol.PlayerEnchantOptionsPacket_Create([]*protocol.EnchantOption{}))
+			p.Send(packet.PlayerEnchantOptionsPacket_Create([]*types.EnchantOption{}))
 			t.OnChange(func(slot int, _ item.Stack) {
 				if slot == 0 {
 					p.offerEnchantments(t)
@@ -247,7 +249,7 @@ func (t *transaction) craft(id, times int64) error {
 		return nil
 	}
 	if r.Station == item.Stonecutter {
-		m.paid = t.sound(protocol.LevelSoundEvent_UI_STONECUTTER_TAKE_RESULT)
+		m.paid = t.sound(types.LevelSoundEvent_UI_STONECUTTER_TAKE_RESULT)
 	}
 	return t.make(m)
 }
@@ -307,7 +309,7 @@ func (t *transaction) smith(r *item.Recipe, times int64) error {
 			return errors.New("it has that trim already")
 		}
 	}
-	return t.make(&making{station: r.Station, recipe: r, times: 1, output: []item.Stack{out}, right: exactly(in[:]...), paid: t.sound(protocol.LevelSoundEvent_SMITHING_TABLE_USE)})
+	return t.make(&making{station: r.Station, recipe: r, times: 1, output: []item.Stack{out}, right: exactly(in[:]...), paid: t.sound(types.LevelSoundEvent_SMITHING_TABLE_USE)})
 }
 
 // ---- the enchanting table
@@ -337,20 +339,20 @@ func (p *Player) offerEnchantments(t *openTable) {
 	options := item.EnchantOptions(t.Item(0), p.enchantSeed, t.w.shelves(t.pos))
 	options = Call(p.s, &PlayerEnchantOptionsEvent{Player: p, World: t.w, Pos: t.pos, Item: t.Item(0), Options: options}).Options
 	t.offers = map[int64]enchantOffer{}
-	list := []*protocol.EnchantOption{}
+	list := []*types.EnchantOption{}
 	last := int64(item.ForProtocol(int32(p.Protocol())).LastEnchantment())
 	for i, o := range options[:min(len(options), 3)] {
 		p.view.nextOffer++
 		t.offers[p.view.nextOffer] = enchantOffer{o, i + 1}
-		var es []*protocol.Enchant
+		var es []*types.Enchant
 		for _, e := range o.Enchantments {
 			if int64(e.ID) <= last {
-				es = append(es, protocol.NewEnchant(int64(e.ID), int64(e.Level)))
+				es = append(es, types.NewEnchant(int64(e.ID), int64(e.Level)))
 			}
 		}
-		list = append(list, protocol.NewEnchantOption(int64(o.Level), 0, es, nil, nil, o.Name, p.view.nextOffer))
+		list = append(list, types.NewEnchantOption(int64(o.Level), 0, es, nil, nil, o.Name, p.view.nextOffer))
 	}
-	p.Send(protocol.PlayerEnchantOptionsPacket_Create(list))
+	p.Send(packet.PlayerEnchantOptionsPacket_Create(list))
 }
 
 var lapis = item.Ingredient{Name: "minecraft:lapis_lazuli"}
@@ -388,7 +390,7 @@ func (t *transaction) enchant(id int64) error {
 				p.SetLevel(max(0, p.level-o.cost))
 			}
 			p.enchantSeed = int32(rand.Uint32())
-			table.w.Sound(table.pos, protocol.LevelSoundEvent_BLOCK_ENCHANTING_TABLE_USE)
+			table.w.Sound(table.pos, types.LevelSoundEvent_BLOCK_ENCHANTING_TABLE_USE)
 		}})
 }
 
@@ -443,17 +445,17 @@ func (t *transaction) anvil(name *string) error {
 func (w *World) useAnvil(at world.BlockPos, wear bool) {
 	id := w.Block(at)
 	next, ok := map[string]string{"minecraft:anvil": "chipped_anvil", "minecraft:chipped_anvil": "damaged_anvil", "minecraft:damaged_anvil": "air"}[id.Name()]
-	sound := protocol.LevelEvent_SOUND_ANVIL_USE
+	sound := types.LevelEvent_SOUND_ANVIL_USE
 	if wear && ok {
 		if next == "air" {
-			sound = protocol.LevelEvent_SOUND_ANVIL_BREAK
+			sound = types.LevelEvent_SOUND_ANVIL_BREAK
 			w.SetBlock(at, block.Air())
 			w.Update(at)
 		} else if t, ok := block.Lookup(next); ok {
 			w.change(at, t.States[0].With("minecraft:cardinal_direction", id.Property("minecraft:cardinal_direction")))
 		}
 	}
-	w.s.send(w.watching(at), protocol.LevelEventPacket_Create(sound, 0, new(middle(at))))
+	w.s.send(w.watching(at), packet.LevelEventPacket_Create(sound, 0, new(middle(at))))
 }
 
 // ---- the grindstone and the loom
@@ -486,7 +488,7 @@ func (t *transaction) grind() error {
 	}
 	worth *= a.Count
 	return t.make(&making{station: stationGrindstone, times: 1, output: []item.Stack{out}, right: exactly(a, b), paid: func() {
-		table.w.Sound(table.pos, protocol.LevelSoundEvent_BLOCK_GRINDSTONE_USE)
+		table.w.Sound(table.pos, types.LevelSoundEvent_BLOCK_GRINDSTONE_USE)
 		if half := (worth + 1) / 2; half > 0 {
 			table.w.DropXP(p.loc.Pos, half+rand.IntN(half))
 		}

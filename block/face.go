@@ -3,7 +3,7 @@ package block
 import (
 	"strings"
 
-	"corelight/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 // Face is a side of a block, or a direction.

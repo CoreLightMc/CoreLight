@@ -11,7 +11,8 @@ import (
 	"sync"
 
 	"corelight/gamedata"
-	"corelight/nbt"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 // jsonTag is a property value in the upgrade schemas: {"byte":1}, {"int":2} or {"string":"x"}.

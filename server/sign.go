@@ -5,9 +5,11 @@ import (
 	"strings"
 
 	"corelight/block"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // SignChangeEvent is called before a side of a sign changes: a player has written on it, or used a dye or an ink sac.
@@ -92,7 +94,7 @@ func (p *Player) useSign(pos world.BlockPos, id block.ID) (done bool) {
 	}
 	fillSign(t)
 	if t.GetByte("IsWaxed") != 0 {
-		w.Sound(pos, protocol.LevelSoundEvent_BLOCK_SIGN_WAXED_INTERACT_FAIL)
+		w.Sound(pos, types.LevelSoundEvent_BLOCK_SIGN_WAXED_INTERACT_FAIL)
 		return true
 	}
 	back := !signFront(pos, id, p.loc.Pos)
@@ -110,18 +112,18 @@ func (p *Player) useSign(pos world.BlockPos, id block.ID) (done bool) {
 			c = 0
 		}
 		if c != color {
-			look(c, glowing, protocol.LevelEvent_SOUND_DYE_USED)
+			look(c, glowing, types.LevelEvent_SOUND_DYE_USED)
 			return true
 		}
 	}
 	switch glow := held.Name == "minecraft:glow_ink_sac"; {
 	case (glow || held.Name == "minecraft:ink_sac") && glow != glowing:
-		look(color, glow, protocol.LevelEvent_SOUND_INK_SAC_USED)
+		look(color, glow, types.LevelEvent_SOUND_INK_SAC_USED)
 		return true
 	case held.Name == "minecraft:honeycomb":
 		if p.useUp(held) {
 			w.putTile(pos, t.SetByte("IsWaxed", 1).SetLong("LockedForEditingBy", -1))
-			w.levelEvent(pos, protocol.LevelEvent_COPPER_WAX_ON, 0)
+			w.levelEvent(pos, types.LevelEvent_COPPER_WAX_ON, 0)
 		}
 		return true
 	}
@@ -139,7 +141,7 @@ func (p *Player) writeSign(pos world.BlockPos, t *nbt.Compound, back bool) {
 	}
 	p.signEdit = &pos
 	w.putTile(pos, t.SetLong("LockedForEditingBy", p.id))
-	p.Send(protocol.OpenSignPacket_Create(netPos(pos), !back))
+	p.Send(packet.OpenSignPacket_Create(netPos(pos), !back))
 }
 
 // changeSign asks the plugins and changes one side of a sign.
@@ -159,7 +161,7 @@ func (p *Player) changeSign(pos world.BlockPos, id block.ID, t *nbt.Compound, li
 }
 
 // signText is what the player wrote on a sign.
-func (p *Player) signText(pk *protocol.BlockActorDataPacket) {
+func (p *Player) signText(pk *packet.BlockActorDataPacket) {
 	pos, ok := p.reach(pk.BlockPosition)
 	if !ok || p.signEdit == nil || *p.signEdit != pos || pk.Nbt == nil {
 		return

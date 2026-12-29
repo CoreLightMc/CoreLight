@@ -5,8 +5,10 @@ import (
 	"strings"
 
 	"corelight/block"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 const (
@@ -66,7 +68,7 @@ func (w *World) Night() bool {
 
 // translated shows a text of the game itself, in the language of the player.
 func (p *Player) translated(key string, params ...string) {
-	p.Send(protocol.TextPacket_Translation("%"+key, params))
+	p.Send(packet.TextPacket_Translation("%"+key, params))
 }
 
 // bedParts finds the head and the foot of a bed.
@@ -174,9 +176,9 @@ func (p *Player) wake(tell bool) {
 		p.loc.Pos = to
 	} else {
 		p.relocate(to)
-		p.s.send(append(p.Viewers(), p), protocol.AnimatePacket_Create(p.id, protocol.AnimatePacket_ACTION_STOP_SLEEP, 0, nil, protocol.HandSlot_MAINHAND))
+		p.s.send(append(p.Viewers(), p), packet.AnimatePacket_Create(p.id, packet.AnimatePacket_ACTION_STOP_SLEEP, 0, nil, types.HandSlot_MAINHAND))
 		p.sendMetadata()
-		p.sendPosition(protocol.MovePlayerPacket_MODE_TELEPORT)
+		p.sendPosition(packet.MovePlayerPacket_MODE_TELEPORT)
 		p.broadcastMove(true)
 	}
 	Call(p.s, &PlayerBedLeaveEvent{Player: p, World: w, Pos: s.at})
@@ -233,7 +235,7 @@ func (w *World) restingPlace(at world.BlockPos) (to Location, ok bool) {
 			return to, false
 		}
 		w.change(at, id.WithInt("respawn_anchor_charge", charge-1))
-		w.Sound(at, protocol.LevelSoundEvent_RESPAWN_ANCHOR_DEPLETE)
+		w.Sound(at, types.LevelSoundEvent_RESPAWN_ANCHOR_DEPLETE)
 	default:
 		return to, false
 	}
@@ -279,7 +281,7 @@ func (p *Player) useAnchor(pos world.BlockPos, id block.ID) bool {
 	if held.Name == "minecraft:glowstone" && charge < 4 {
 		if p.useUp(held) {
 			w.change(pos, id.WithInt("respawn_anchor_charge", charge+1))
-			w.Sound(pos, protocol.LevelSoundEvent_RESPAWN_ANCHOR_CHARGE)
+			w.Sound(pos, types.LevelSoundEvent_RESPAWN_ANCHOR_CHARGE)
 		}
 		return true
 	}
@@ -299,7 +301,7 @@ func (p *Player) useAnchor(pos world.BlockPos, id block.ID) bool {
 	if old := p.respawnAt; old == nil || !old.rest || old.World != w || old.Block() != pos {
 		p.SetSpawn(&Location{World: w, Pos: middle(pos), rest: true})
 		p.translated("tile.respawn_anchor.respawnSet")
-		w.Sound(pos, protocol.LevelSoundEvent_RESPAWN_ANCHOR_SET_SPAWN)
+		w.Sound(pos, types.LevelSoundEvent_RESPAWN_ANCHOR_SET_SPAWN)
 	}
 	return true
 }

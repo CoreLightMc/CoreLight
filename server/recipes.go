@@ -8,11 +8,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/google/uuid"
-
 	"corelight/item"
 	"corelight/network"
-	"corelight/protocol"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
+	"github.com/google/uuid"
 )
 
 // recipeBook is all that can be made on the server. It's never changed: a new recipe makes a new book.
@@ -25,9 +27,9 @@ type recipeBook struct {
 
 // recipeList is what a version of the client knows of the book.
 type recipeList struct {
-	packet protocol.Packet
+	packet packet.Packet
 	shared *network.Shared
-	byID   map[int64]*item.Recipe // nil for a special one, see special.go
+	byID   map[int64]*item.Recipe // nil for a special one, see crafting_special.go
 }
 
 func newBook(list []*item.Recipe) *recipeBook {
@@ -135,17 +137,17 @@ func (p *Player) sendRecipes() {
 	}
 }
 
-func netIngredient(proto int64, n item.NetworkIngredient) *protocol.RecipeIngredient {
-	var d protocol.ItemDescriptor
+func netIngredient(proto int64, n item.NetworkIngredient) *types.RecipeIngredient {
+	var d types.ItemDescriptor
 	switch {
 	case n.Tag != "":
-		d = protocol.NewTagItemDescriptor(n.Tag, protocol.TagItemDescriptor_DEFAULT_META)
+		d = types.NewTagItemDescriptor(n.Tag, types.TagItemDescriptor_DEFAULT_META)
 	case proto >= protocol.PROTOCOL_1_26_40:
-		d = protocol.NewStringIdMetaItemDescriptor(n.Name, int64(n.Meta))
+		d = types.NewStringIdMetaItemDescriptor(n.Name, int64(n.Meta))
 	default:
-		d = protocol.NewIntIdMetaItemDescriptor(int64(n.ID), int64(n.Meta))
+		d = types.NewIntIdMetaItemDescriptor(int64(n.ID), int64(n.Meta))
 	}
-	return protocol.NewRecipeIngredient(d, 1)
+	return types.NewRecipeIngredient(d, 1)
 }
 
 // variants tells a version about the ingredients of a recipe. Mostly that's one list; see item.Version.Choices.
@@ -198,7 +200,7 @@ func variants(v *item.Version, known map[item.Ingredient][]item.NetworkIngredien
 func (b *recipeBook) build(proto int64) *recipeList {
 	v := item.ForProtocol(int32(proto))
 	l := &recipeList{byID: map[int64]*item.Recipe{}}
-	pk := protocol.NewCraftingDataPacket()
+	pk := packet.NewCraftingDataPacket()
 	pk.CleanRecipes = true
 	id := int64(0)
 	name := func() string {
@@ -208,13 +210,13 @@ func (b *recipeBook) build(proto int64) *recipeList {
 		return string(binary.BigEndian.AppendUint32(nil, uint32(id)))
 	}
 	known := map[item.Ingredient][]item.NetworkIngredient{}
-	always := protocol.NewRecipeUnlockingRequirement(protocol.RecipeUnlockingContext_ALWAYS_UNLOCKED, nil)
+	always := types.NewRecipeUnlockingRequirement(types.RecipeUnlockingContext_ALWAYS_UNLOCKED, nil)
 	const priority = 50
 	for _, r := range b.list {
 		if slices.ContainsFunc(r.Output, func(s item.Stack) bool { return !v.InMenu(s) }) {
 			continue // this version doesn't have it
 		}
-		var output []*protocol.ItemStack
+		var output []*types.ItemStack
 		for _, s := range r.Output {
 			output = append(output, networkItem(proto, s))
 		}
@@ -225,7 +227,7 @@ func (b *recipeBook) build(proto int64) *recipeList {
 			}
 			for _, i := range in {
 				if n, ok := v.Ingredient(i); ok {
-					pk.FurnaceRecipes = append(pk.FurnaceRecipes, protocol.NewFurnaceRecipe(protocol.CraftingDataPacket_ENTRY_FURNACE_DATA,
+					pk.FurnaceRecipes = append(pk.FurnaceRecipes, types.NewFurnaceRecipe(packet.CraftingDataPacket_ENTRY_FURNACE_DATA,
 						int64(n.ID), new(int64(n.Meta)), output[0], r.Station))
 				}
 			}
@@ -234,25 +236,25 @@ func (b *recipeBook) build(proto int64) *recipeList {
 		for _, input := range variants(v, known, r.Input) {
 			id++
 			l.byID[id] = r
-			var in []*protocol.RecipeIngredient
+			var in []*types.RecipeIngredient
 			for i, n := range input {
 				if r.Input[i].Empty() {
-					in = append(in, protocol.NewRecipeIngredient(nil, 0))
+					in = append(in, types.NewRecipeIngredient(nil, 0))
 				} else {
 					in = append(in, netIngredient(proto, n))
 				}
 			}
 			switch {
 			case r.Station == item.SmithingTable && len(output) == 0:
-				pk.SmithingTrimRecipes = append(pk.SmithingTrimRecipes, protocol.NewSmithingTrimRecipe(name(), in[0], in[1], in[2], r.Station, id))
+				pk.SmithingTrimRecipes = append(pk.SmithingTrimRecipes, types.NewSmithingTrimRecipe(name(), in[0], in[1], in[2], r.Station, id))
 			case r.Station == item.SmithingTable:
-				pk.SmithingTransformRecipes = append(pk.SmithingTransformRecipes, protocol.NewSmithingTransformRecipe(name(), in[0], in[1], in[2], output[0], r.Station, id))
+				pk.SmithingTransformRecipes = append(pk.SmithingTransformRecipes, types.NewSmithingTransformRecipe(name(), in[0], in[1], in[2], output[0], r.Station, id))
 			case r.KeepsData:
-				pk.UserDataShapelessRecipes = append(pk.UserDataShapelessRecipes, protocol.NewShapelessRecipe(name(), in, output, uuid.Nil, r.Station, priority, always, id))
+				pk.UserDataShapelessRecipes = append(pk.UserDataShapelessRecipes, types.NewShapelessRecipe(name(), in, output, uuid.Nil, r.Station, priority, always, id))
 			case r.Width == 0:
-				pk.ShapelessRecipes = append(pk.ShapelessRecipes, protocol.NewShapelessRecipe(name(), in, output, uuid.Nil, r.Station, priority, always, id))
+				pk.ShapelessRecipes = append(pk.ShapelessRecipes, types.NewShapelessRecipe(name(), in, output, uuid.Nil, r.Station, priority, always, id))
 			default:
-				pk.ShapedRecipes = append(pk.ShapedRecipes, protocol.NewShapedRecipe(name(), slices.Collect(slices.Chunk(in, r.Width)), output, uuid.Nil, r.Station, priority, true, always, id))
+				pk.ShapedRecipes = append(pk.ShapedRecipes, types.NewShapedRecipe(name(), slices.Collect(slices.Chunk(in, r.Width)), output, uuid.Nil, r.Station, priority, true, always, id))
 			}
 		}
 	}
@@ -260,7 +262,7 @@ func (b *recipeBook) build(proto int64) *recipeList {
 		for _, s := range item.SpecialRecipes() {
 			id++
 			l.byID[id] = nil
-			pk.MultiRecipes = append(pk.MultiRecipes, protocol.NewMultiRecipe(uuid.MustParse(s), id))
+			pk.MultiRecipes = append(pk.MultiRecipes, types.NewMultiRecipe(uuid.MustParse(s), id))
 		}
 	}
 	for _, r := range item.BrewingRecipes() {
@@ -270,9 +272,9 @@ func (b *recipeBook) build(proto int64) *recipeList {
 		switch {
 		case !ok1 || !ok2 || !ok3:
 		case r.Container:
-			pk.PotionContainerRecipes = append(pk.PotionContainerRecipes, protocol.NewPotionContainerChangeRecipe(int64(in.ID), int64(with.ID), int64(out.ID)))
+			pk.PotionContainerRecipes = append(pk.PotionContainerRecipes, types.NewPotionContainerChangeRecipe(int64(in.ID), int64(with.ID), int64(out.ID)))
 		default:
-			pk.PotionTypeRecipes = append(pk.PotionTypeRecipes, protocol.NewPotionTypeRecipe(int64(in.ID), int64(in.Meta), int64(with.ID), int64(with.Meta), int64(out.ID), int64(out.Meta)))
+			pk.PotionTypeRecipes = append(pk.PotionTypeRecipes, types.NewPotionTypeRecipe(int64(in.ID), int64(in.Meta), int64(with.ID), int64(with.Meta), int64(out.ID), int64(out.Meta)))
 		}
 	}
 	l.packet, l.shared = pk, network.Share(pk)
@@ -313,19 +315,19 @@ func trimPattern(s item.Stack) string {
 }
 
 // trims tells the client how armour can be decorated.
-func trims(proto int64) protocol.Packet {
+func trims(proto int64) packet.Packet {
 	v := item.ForProtocol(int32(proto))
-	var patterns []*protocol.TrimPattern
+	var patterns []*types.TrimPattern
 	for _, i := range v.Members("minecraft:trim_templates") {
 		if n := trimPattern(item.Stack{Name: i.Name}); n != "" {
-			patterns = append(patterns, protocol.NewTrimPattern(i.Name, n))
+			patterns = append(patterns, types.NewTrimPattern(i.Name, n))
 		}
 	}
-	var materials []*protocol.TrimMaterial
+	var materials []*types.TrimMaterial
 	for _, m := range trimMaterials {
 		if _, ok := v.Ingredient(item.Any(m.item)); ok {
-			materials = append(materials, protocol.NewTrimMaterial(m.name, m.color, "minecraft:"+m.item))
+			materials = append(materials, types.NewTrimMaterial(m.name, m.color, "minecraft:"+m.item))
 		}
 	}
-	return protocol.TrimDataPacket_Create(patterns, materials)
+	return packet.TrimDataPacket_Create(patterns, materials)
 }

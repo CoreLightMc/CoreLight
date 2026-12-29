@@ -1,18 +1,15 @@
 package block
 
-import "testing"
+import (
+	"testing"
+
+	"corelight/gamedata"
+)
 
 // What State says must be exactly what the palette file of the version has at that number.
 func TestPaletteState(t *testing.T) {
 	for _, proto := range []int32{589, 748, 2259} {
-		suffix := ""
-		for _, v := range dataVersions {
-			if proto >= v.protocol {
-				suffix = v.suffix
-				break
-			}
-		}
-		p, list := ForProtocol(proto), readPalette(suffix)
+		p, list := ForProtocol(proto), readPalette(gamedata.ForProtocol(proto).BlockStates())
 		wrong := 0
 		for id := range blocks().states {
 			if s, ok := p.State(ID(id)); ok && !s.same(list[p.Network(ID(id))]) {

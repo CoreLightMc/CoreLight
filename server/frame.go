@@ -8,9 +8,12 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // publicTile is the data of a block as one version of the client understands it, without what players must not know.
@@ -56,13 +59,13 @@ func (w *World) refresh(p world.BlockPos) {
 	case "minecraft:cauldron":
 		other = id.WithInt("fill_level", (id.Int("fill_level")+1)%7)
 	}
-	w.s.sendFor(w.watching(p), func(proto int64) []protocol.Packet {
+	w.s.sendFor(w.watching(p), func(proto int64) []packet.Packet {
 		palette := block.ForProtocol(int32(proto))
-		var out []protocol.Packet
+		var out []packet.Packet
 		if other != id {
-			out = append(out, protocol.UpdateBlockPacket_Create(netPos(p), int64(palette.Network(other)), 2, 0), protocol.UpdateBlockPacket_Create(netPos(p), int64(palette.Network(id)), 2, 0))
+			out = append(out, packet.UpdateBlockPacket_Create(netPos(p), int64(palette.Network(other)), 2, 0), packet.UpdateBlockPacket_Create(netPos(p), int64(palette.Network(id)), 2, 0))
 		}
-		return append(out, protocol.BlockActorDataPacket_Create(netPos(p), protocol.NewCacheableNbt(publicTile(t, proto))))
+		return append(out, packet.BlockActorDataPacket_Create(netPos(p), types.NewCacheableNbt(publicTile(t, proto))))
 	})
 }
 
@@ -76,7 +79,7 @@ func (w *World) tileOf(p world.BlockPos, id block.ID) *nbt.Compound {
 
 func (w *World) levelEvent(p world.BlockPos, event, data int64) {
 	at := middle(p)
-	w.s.send(w.watching(p), protocol.LevelEventPacket_Create(event, data, &at))
+	w.s.send(w.watching(p), packet.LevelEventPacket_Create(event, data, &at))
 }
 
 // useDecoration is a click on a block that holds something: a frame, a pot, a jukebox, a cake, a campfire or a cauldron.
@@ -89,13 +92,13 @@ func (p *Player) useDecoration(pos world.BlockPos, id block.ID) (done bool) {
 		if t.GetCompoundTag("Item").Len() > 0 {
 			t.SetFloat("ItemRotation", math.Mod(frameTurn(t)+45, 360))
 			w.SetTile(pos, t)
-			w.levelEvent(pos, protocol.LevelEvent_SOUND_ITEMFRAME_ROTATE_ITEM, 0)
+			w.levelEvent(pos, types.LevelEvent_SOUND_ITEMFRAME_ROTATE_ITEM, 0)
 		} else if !held.Empty() && p.useUp(held) {
 			w.SetTile(pos, t.SetTag("Item", held.WithCount(1).Save(-1)).SetFloat("ItemRotation", 0).SetFloat("ItemDropChance", 1))
 			if held.Name == "minecraft:filled_map" {
 				w.change(pos, id.WithBit("item_frame_map_bit", true))
 			}
-			w.levelEvent(pos, protocol.LevelEvent_SOUND_ITEMFRAME_ADD_ITEM, 0)
+			w.levelEvent(pos, types.LevelEvent_SOUND_ITEMFRAME_ADD_ITEM, 0)
 		}
 	case n == "flower_pot":
 		t := w.tileOf(pos, id)
@@ -131,13 +134,13 @@ func (p *Player) useDecoration(pos world.BlockPos, id block.ID) (done bool) {
 		} else if sound, name := record(held); sound != "" && p.useUp(held) {
 			w.SetTile(pos, t.SetTag("RecordItem", held.WithCount(1).Save(-1)))
 			w.playRecord(pos, sound)
-			p.Send(protocol.TextPacket_JukeboxPopup("record.nowPlaying", []string{"%" + name}))
+			p.Send(packet.TextPacket_JukeboxPopup("record.nowPlaying", []string{"%" + name}))
 		}
 	case n == "cake":
 		if t, ok := block.Lookup(held.Vanilla() + "_cake"); ok && strings.HasSuffix(held.Name, "candle") && id.Int("bite_counter") == 0 {
 			if p.useUp(held) {
 				w.change(pos, t.States[0].WithBit("lit", false))
-				w.Sound(pos, protocol.LevelSoundEvent_CAKE_ADD_CANDLE)
+				w.Sound(pos, types.LevelSoundEvent_CAKE_ADD_CANDLE)
 			}
 			return true
 		}
@@ -148,7 +151,7 @@ func (p *Player) useDecoration(pos world.BlockPos, id block.ID) (done bool) {
 		}
 		if id.Bit("lit") && held.Empty() {
 			w.change(pos, id.WithBit("lit", false))
-			w.Sound(pos, protocol.LevelSoundEvent_EXTINGUISH_CANDLE)
+			w.Sound(pos, types.LevelSoundEvent_EXTINGUISH_CANDLE)
 			return true
 		}
 		if !p.bite(pos, block.Of("cake").WithInt("bite_counter", 0)) {
@@ -160,7 +163,7 @@ func (p *Player) useDecoration(pos world.BlockPos, id block.ID) (done bool) {
 			return false
 		}
 		w.change(pos, id.WithBit("lit", false))
-		w.Sound(pos, protocol.LevelSoundEvent_EXTINGUISH_CANDLE)
+		w.Sound(pos, types.LevelSoundEvent_EXTINGUISH_CANDLE)
 	case n == "campfire" || n == "soul_campfire":
 		return p.useCampfire(pos, id)
 	case n == "cauldron":
@@ -206,7 +209,7 @@ func (p *Player) takeFromFrame(pos world.BlockPos, id block.ID) bool {
 	if err == nil && p.mode != Creative {
 		w.spill(pos, []item.Stack{s})
 	}
-	w.levelEvent(pos, protocol.LevelEvent_SOUND_ITEMFRAME_REMOVE_ITEM, 0)
+	w.levelEvent(pos, types.LevelEvent_SOUND_ITEMFRAME_REMOVE_ITEM, 0)
 	return true
 }
 
@@ -245,7 +248,7 @@ func record(s item.Stack) (sound, name string) {
 	if !ok || s.Empty() {
 		return "", ""
 	}
-	if _, ok := protocol.LevelSoundEvent_SOUND_IDS["record."+n]; !ok {
+	if _, ok := types.LevelSoundEvent_SOUND_IDS["record."+n]; !ok {
 		return "", ""
 	}
 	return "record." + n, "item.record_" + n + ".desc"
@@ -257,21 +260,21 @@ func recordHandle(p world.BlockPos) int64 {
 
 func (w *World) playRecord(p world.BlockPos, sound string) {
 	at, handle := middle(p), recordHandle(p)
-	w.s.sendFor(w.watching(p), func(proto int64) []protocol.Packet {
+	w.s.sendFor(w.watching(p), func(proto int64) []packet.Packet {
 		if proto < protocol.PROTOCOL_1_26_50 {
-			return []protocol.Packet{protocol.LevelSoundEventPacket_NonActorSound(sound, at, false, -1)}
+			return []packet.Packet{packet.LevelSoundEventPacket_NonActorSound(sound, at, false, -1)}
 		}
-		return []protocol.Packet{protocol.PlaySoundPacket_Create(sound, at.X, at.Y, at.Z, 1, 1, 0, true, &handle, nil, nil, nil), protocol.RecordStartedPacket_Create(netPos(p), handle)}
+		return []packet.Packet{packet.PlaySoundPacket_Create(sound, at.X, at.Y, at.Z, 1, 1, 0, true, &handle, nil, nil, nil), packet.RecordStartedPacket_Create(netPos(p), handle)}
 	})
 }
 
 func (w *World) stopRecord(p world.BlockPos) {
 	at := middle(p)
-	w.s.sendFor(w.watching(p), func(proto int64) []protocol.Packet {
+	w.s.sendFor(w.watching(p), func(proto int64) []packet.Packet {
 		if proto < protocol.PROTOCOL_1_26_50 {
-			return []protocol.Packet{protocol.LevelSoundEventPacket_NonActorSound(protocol.LevelSoundEvent_RECORD_NULL, at, false, -1)}
+			return []packet.Packet{packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_RECORD_NULL, at, false, -1)}
 		}
-		return []protocol.Packet{protocol.ClientboundUpdateSoundDataPacket_Create(recordHandle(p), protocol.SoundDataEvent_Stop(), "")}
+		return []packet.Packet{packet.ClientboundUpdateSoundDataPacket_Create(recordHandle(p), types.SoundDataEvent_Stop(), "")}
 	})
 }
 
@@ -290,7 +293,7 @@ func (p *Player) bite(pos world.BlockPos, id block.ID) bool {
 	}
 	p.SetHunger(p.food + 2)
 	p.SetSaturation(p.saturation + 0.4)
-	p.sound(protocol.LevelSoundEvent_BURP, -1)
+	p.sound(types.LevelSoundEvent_BURP, -1)
 	return true
 }
 
@@ -304,7 +307,7 @@ func (w *World) lightCampfire(p world.BlockPos, id block.ID, on bool) bool {
 	if on {
 		w.Schedule(p, 10)
 	} else {
-		w.Sound(p, protocol.LevelSoundEvent_EXTINGUISH_FIRE)
+		w.Sound(p, types.LevelSoundEvent_EXTINGUISH_FIRE)
 	}
 	return true
 }
@@ -335,7 +338,7 @@ func (p *Player) useCampfire(pos world.BlockPos, id block.ID) bool {
 		if k := strconv.Itoa(i); t.GetCompoundTag("Item"+k).Len() == 0 {
 			if p.useUp(held) {
 				w.SetTile(pos, t.SetTag("Item"+k, held.WithCount(1).Save(-1)).SetInt("ItemTime"+k, 0))
-				w.Sound(pos, protocol.LevelSoundEvent_PLACE_ITEM)
+				w.Sound(pos, types.LevelSoundEvent_PLACE_ITEM)
 				w.Schedule(pos, 10)
 			}
 			return true

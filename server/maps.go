@@ -10,9 +10,11 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 const (
@@ -76,19 +78,19 @@ func (m *Map) Draw(f func(x, y int) color.RGBA) {
 	m.show(0, mapSize)
 }
 
-func (m *Map) packet(from, width int) *protocol.ClientboundMapItemDataPacket {
-	rows := make([][]protocol.Color, mapSize)
+func (m *Map) packet(from, width int) *packet.ClientboundMapItemDataPacket {
+	rows := make([][]types.Color, mapSize)
 	for y := range rows {
-		rows[y] = make([]protocol.Color, width)
+		rows[y] = make([]types.Color, width)
 		for x := range width {
 			c := m.pixels[y*mapSize+from+x]
-			rows[y][x] = protocol.Color{R: uint8(c >> 24), G: uint8(c >> 16), B: uint8(c >> 8), A: uint8(c)}
+			rows[y][x] = types.Color{R: uint8(c >> 24), G: uint8(c >> 16), B: uint8(c >> 8), A: uint8(c)}
 		}
 	}
-	pk := protocol.NewClientboundMapItemDataPacket()
+	pk := packet.NewClientboundMapItemDataPacket()
 	pk.MapId, pk.IsLocked, pk.Scale = m.id, m.locked, new(int64(m.scale))
-	pk.Origin = protocol.NewBlockPosition(int64(m.x), 0, int64(m.z))
-	pk.XOffset, pk.YOffset, pk.Colors = new(int64(from)), new(int64(0)), protocol.NewMapImage(rows)
+	pk.Origin = types.NewBlockPosition(int64(m.x), 0, int64(m.z))
+	pk.XOffset, pk.YOffset, pk.Colors = new(int64(from)), new(int64(0)), types.NewMapImage(rows)
 	return pk
 }
 
@@ -252,10 +254,10 @@ func (p *Player) tickMaps() {
 }
 
 // markers are the arrows for the players on a map.
-func (m *Map) markers(p *Player) protocol.Packet {
-	pk := protocol.NewClientboundMapItemDataPacket()
-	pk.MapId, pk.IsLocked, pk.Scale, pk.Origin = m.id, m.locked, new(int64(m.scale)), protocol.NewBlockPosition(int64(m.x), 0, int64(m.z))
-	things, marks := []*protocol.MapTrackedObject{}, []*protocol.MapDecoration{}
+func (m *Map) markers(p *Player) packet.Packet {
+	pk := packet.NewClientboundMapItemDataPacket()
+	pk.MapId, pk.IsLocked, pk.Scale, pk.Origin = m.id, m.locked, new(int64(m.scale)), types.NewBlockPosition(int64(m.x), 0, int64(m.z))
+	things, marks := []*types.MapTrackedObject{}, []*types.MapDecoration{}
 	for _, o := range m.w.here() {
 		x, z := (o.loc.Pos.X-float64(m.x))*2/float64(int(1)<<m.scale), (o.loc.Pos.Z-float64(m.z))*2/float64(int(1)<<m.scale)
 		icon := int64(0)
@@ -268,11 +270,11 @@ func (m *Map) markers(p *Player) protocol.Packet {
 		if o.mode == Spectator && o != p {
 			continue
 		}
-		t := protocol.NewMapTrackedObject()
-		t.Type, t.ActorUniqueId = protocol.MapTrackedObject_TYPE_ENTITY, new(o.id)
+		t := types.NewMapTrackedObject()
+		t.Type, t.ActorUniqueId = types.MapTrackedObject_TYPE_ENTITY, new(o.id)
 		things = append(things, t)
 		turn := int64(math.Floor(o.loc.Yaw*16/360+0.5)) & 15
-		marks = append(marks, protocol.NewMapDecoration(icon, turn, int64(x), int64(z), "", protocol.Color{R: 255, G: 255, B: 255, A: 255}))
+		marks = append(marks, types.NewMapDecoration(icon, turn, int64(x), int64(z), "", types.Color{R: 255, G: 255, B: 255, A: 255}))
 		if len(marks) >= 64 {
 			break
 		}
@@ -519,7 +521,7 @@ func (t *transaction) chart() error {
 		return errors.New("a cartography table can't do that")
 	}
 	for _, a := range t.request.Actions {
-		if a, ok := a.(*protocol.CraftRecipeOptionalStackRequestAction); ok && a.FilterStringIndex >= 0 && a.FilterStringIndex < int64(len(t.names)) {
+		if a, ok := a.(*types.CraftRecipeOptionalStackRequestAction); ok && a.FilterStringIndex >= 0 && a.FilterStringIndex < int64(len(t.names)) {
 			if name := t.names[a.FilterStringIndex]; name != "" && name != in.CustomName() && len([]rune(name)) <= longestName {
 				out = out.WithCustomName(name)
 			}
@@ -532,5 +534,5 @@ func (t *transaction) chart() error {
 	if !extra.Empty() {
 		want = append(want, extra)
 	}
-	return t.make(&making{station: item.Cartography, times: 1, output: []item.Stack{out}, right: exactly(want...), paid: t.sound(protocol.LevelSoundEvent_BLOCK_CARTOGRAPHY_TABLE_USE)})
+	return t.make(&making{station: item.Cartography, times: 1, output: []item.Stack{out}, right: exactly(want...), paid: t.sound(types.LevelSoundEvent_BLOCK_CARTOGRAPHY_TABLE_USE)})
 }

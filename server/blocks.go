@@ -5,9 +5,12 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 func side(p world.BlockPos, f block.Face) world.BlockPos {
@@ -134,31 +137,31 @@ func (w *World) watching(p world.BlockPos) []*Player {
 
 func (w *World) particles(p world.BlockPos, id block.ID) {
 	at := middle(p)
-	w.s.sendFor(w.watching(p), func(proto int64) []protocol.Packet {
-		return []protocol.Packet{protocol.LevelEventPacket_Create(protocol.LevelEvent_PARTICLE_DESTROY, int64(block.ForProtocol(int32(proto)).Network(id)), &at)}
+	w.s.sendFor(w.watching(p), func(proto int64) []packet.Packet {
+		return []packet.Packet{packet.LevelEventPacket_Create(types.LevelEvent_PARTICLE_DESTROY, int64(block.ForProtocol(int32(proto)).Network(id)), &at)}
 	})
 }
 
-// Sound plays a sound of the game (one of protocol.LevelSoundEvent_...) at a block.
+// Sound plays a sound of the game (one of types.LevelSoundEvent_...) at a block.
 func (w *World) Sound(p world.BlockPos, sound string) {
 	at := middle(p)
-	w.s.send(w.watching(p), protocol.LevelSoundEventPacket_NonActorSound(sound, at, false, -1))
+	w.s.send(w.watching(p), packet.LevelSoundEventPacket_NonActorSound(sound, at, false, -1))
 }
 
 // PlaySound plays a sound of the game or a resource pack by its name, such as "random.levelup", for everyone near.
 func (w *World) PlaySound(at Vec3, name string, volume, pitch float64) {
-	w.s.send(w.watching(blockAt(at)), protocol.PlaySoundPacket_Create(name, at.X, at.Y, at.Z, volume, pitch, 0, false, nil, nil, nil, nil))
+	w.s.send(w.watching(blockAt(at)), packet.PlaySoundPacket_Create(name, at.X, at.Y, at.Z, volume, pitch, 0, false, nil, nil, nil, nil))
 }
 
 // Particle shows a particle of the game or a resource pack by its name, such as "minecraft:heart_particle", to everyone near.
 func (w *World) Particle(at Vec3, name string) {
-	w.s.send(w.watching(blockAt(at)), protocol.SpawnParticleEffectPacket_Create(0, -1, at, name, nil))
+	w.s.send(w.watching(blockAt(at)), packet.SpawnParticleEffectPacket_Create(0, -1, at, name, nil))
 }
 
 func (w *World) blockSound(p world.BlockPos, sound string, id block.ID) {
 	at := middle(p)
-	w.s.sendFor(w.watching(p), func(proto int64) []protocol.Packet {
-		return []protocol.Packet{protocol.LevelSoundEventPacket_NonActorSound(sound, at, false, int64(block.ForProtocol(int32(proto)).Network(id)))}
+	w.s.sendFor(w.watching(p), func(proto int64) []packet.Packet {
+		return []packet.Packet{packet.LevelSoundEventPacket_NonActorSound(sound, at, false, int64(block.ForProtocol(int32(proto)).Network(id)))}
 	})
 }
 
@@ -192,8 +195,8 @@ func (w *World) putTile(p world.BlockPos, t *nbt.Compound) {
 	c.Tiles[p] = t
 	c.OtherChanged = true
 	c.Version++
-	w.s.sendFor(c.watching(), func(proto int64) []protocol.Packet {
-		return []protocol.Packet{protocol.BlockActorDataPacket_Create(netPos(p), protocol.NewCacheableNbt(publicTile(t, proto)))}
+	w.s.sendFor(c.watching(), func(proto int64) []packet.Packet {
+		return []packet.Packet{packet.BlockActorDataPacket_Create(netPos(p), types.NewCacheableNbt(publicTile(t, proto)))}
 	})
 }
 

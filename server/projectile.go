@@ -8,9 +8,11 @@ import (
 	"corelight/block"
 	"corelight/effect"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // Kinds of projectiles, for World.Launch.
@@ -129,21 +131,21 @@ func (a *Projectile) aim() {
 	a.pitch = math.Atan2(m.Y, math.Hypot(m.X, m.Z)) * 180 / math.Pi
 }
 
-func (a *Projectile) metadata(proto int64) map[int64]protocol.MetadataProperty {
+func (a *Projectile) metadata(proto int64) map[int64]types.MetadataProperty {
 	m := a.body.metadata(proto)
 	f := a.flags()
 	switch a.kind {
 	case ArrowProjectile:
-		f |= number(a.Critical) << protocol.EntityMetadataFlags_CRITICAL
+		f |= number(a.Critical) << types.EntityMetadataFlags_CRITICAL
 	case TridentProjectile:
-		f |= number(a.item.NBT.GetListTag("ench").Len() > 0) << protocol.EntityMetadataFlags_ENCHANTED
+		f |= number(a.item.NBT.GetListTag("ench").Len() > 0) << types.EntityMetadataFlags_ENCHANTED
 	case PotionProjectile, LingeringProjectile:
-		f |= number(a.kind == LingeringProjectile) << protocol.EntityMetadataFlags_LINGER
-		m[protocol.EntityMetadataProperties_POTION_AUX_VALUE] = protocol.NewShortMetadataProperty(int64(a.item.Meta))
+		f |= number(a.kind == LingeringProjectile) << types.EntityMetadataFlags_LINGER
+		m[types.EntityMetadataProperties_POTION_AUX_VALUE] = types.NewShortMetadataProperty(int64(a.item.Meta))
 	}
-	m[protocol.EntityMetadataProperties_FLAGS] = protocol.NewLongMetadataProperty(f)
+	m[types.EntityMetadataProperties_FLAGS] = types.NewLongMetadataProperty(f)
 	if a.owner != nil {
-		m[protocol.EntityMetadataProperties_OWNER_EID] = protocol.NewLongMetadataProperty(a.owner.id)
+		m[types.EntityMetadataProperties_OWNER_EID] = types.NewLongMetadataProperty(a.owner.id)
 	}
 	return m
 }
@@ -253,7 +255,7 @@ func (a *Projectile) land(e *ProjectileHitEvent) {
 			return
 		}
 	}
-	near := func(pk ...protocol.Packet) { w.s.send(w.watching(at), pk...) }
+	near := func(pk ...packet.Packet) { w.s.send(w.watching(at), pk...) }
 	if !someone && e.Block.ID.Vanilla() == "bell" {
 		w.ringBell(e.Block.Pos, e.Block.Face, a.shooter())
 	}
@@ -262,19 +264,19 @@ func (a *Projectile) land(e *ProjectileHitEvent) {
 	}
 	switch a.kind {
 	case ArrowProjectile, TridentProjectile:
-		sound := protocol.LevelSoundEvent_BOW_HIT
+		sound := types.LevelSoundEvent_BOW_HIT
 		if a.kind == TridentProjectile {
-			if sound = protocol.LevelSoundEvent_ITEM_TRIDENT_HIT_GROUND; someone {
-				sound = protocol.LevelSoundEvent_ITEM_TRIDENT_HIT
+			if sound = types.LevelSoundEvent_ITEM_TRIDENT_HIT_GROUND; someone {
+				sound = types.LevelSoundEvent_ITEM_TRIDENT_HIT
 			}
 		}
-		near(protocol.LevelSoundEventPacket_NonActorSound(sound, a.pos, false, -1))
+		near(packet.LevelSoundEventPacket_NonActorSound(sound, a.pos, false, -1))
 		if !someone {
 			a.in, a.stuck, a.motion, a.spent = &stuckIn{e.Block.Pos, e.Block.ID}, 0, Vec3{}, false
 			if a.Critical {
 				a.Critical, a.dirty = false, true
 			}
-			near(protocol.ActorEventPacket_Create(a.id, protocol.ActorEvent_ARROW_SHAKE, 7, nil))
+			near(packet.ActorEventPacket_Create(a.id, types.ActorEvent_ARROW_SHAKE, 7, nil))
 			return
 		}
 		if a.kind == TridentProjectile { // it falls down in front of them
@@ -291,18 +293,18 @@ func (a *Projectile) land(e *ProjectileHitEvent) {
 			}
 		}
 	case SnowballProjectile:
-		w.s.sendFor(w.watching(at), func(proto int64) (out []protocol.Packet) {
+		w.s.sendFor(w.watching(at), func(proto int64) (out []packet.Packet) {
 			for range 6 {
-				out = append(out, protocol.LevelEventPacket_StandardParticle(protocol.ParticleIds_SNOWBALL_POOF, 0, a.pos, proto))
+				out = append(out, packet.LevelEventPacket_StandardParticle(types.ParticleIds_SNOWBALL_POOF, 0, a.pos, proto))
 			}
 			return out
 		})
 	case EggProjectile:
 		egg := item.Must("egg", 1)
-		w.s.sendFor(w.watching(at), func(proto int64) (out []protocol.Packet) {
+		w.s.sendFor(w.watching(at), func(proto int64) (out []packet.Packet) {
 			i := networkItem(proto, egg)
 			for range 6 {
-				out = append(out, protocol.LevelEventPacket_StandardParticle(protocol.ParticleIds_ITEM_BREAK, i.Id<<16|i.Meta, a.pos, proto))
+				out = append(out, packet.LevelEventPacket_StandardParticle(types.ParticleIds_ITEM_BREAK, i.Id<<16|i.Meta, a.pos, proto))
 			}
 			return out
 		})
@@ -380,8 +382,8 @@ func (a *Projectile) pearl(e *ProjectileHitEvent) {
 		}
 	}
 	show := func(at Vec3) {
-		a.w.s.send(a.w.watching(blockAt(at)), protocol.LevelEventPacket_Create(protocol.LevelEvent_PARTICLE_ENDERMAN_TELEPORT, 0, &at),
-			protocol.LevelEventPacket_Create(protocol.LevelEvent_SOUND_ENDERMAN_TELEPORT, 0, &at))
+		a.w.s.send(a.w.watching(blockAt(at)), packet.LevelEventPacket_Create(types.LevelEvent_PARTICLE_ENDERMAN_TELEPORT, 0, &at),
+			packet.LevelEventPacket_Create(types.LevelEvent_SOUND_ENDERMAN_TELEPORT, 0, &at))
 	}
 	from := p.loc.Pos
 	if !p.teleport(to, false) || !p.in(a.w) || p.closed.Load() {
@@ -394,8 +396,8 @@ func (a *Projectile) pearl(e *ProjectileHitEvent) {
 
 func (a *Projectile) splash(color uint32) {
 	at := a.pos
-	a.w.s.send(a.w.watching(blockAt(at)), protocol.LevelEventPacket_Create(protocol.LevelEvent_PARTICLE_SPLASH, int64(int32(0xff000000|color)), &at),
-		protocol.LevelSoundEventPacket_NonActorSound(protocol.LevelSoundEvent_GLASS, at, false, -1))
+	a.w.s.send(a.w.watching(blockAt(at)), packet.LevelEventPacket_Create(types.LevelEvent_PARTICLE_SPLASH, int64(int32(0xff000000|color)), &at),
+		packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_GLASS, at, false, -1))
 }
 
 // mix is the colour of some effects together.
@@ -422,7 +424,7 @@ func (a *Projectile) potion(e *ProjectileHitEvent) {
 		for _, q := range []world.BlockPos{at, at.Add(1, 0, 0), at.Add(-1, 0, 0), at.Add(0, 0, 1), at.Add(0, 0, -1)} {
 			if n := w.loaded(q).Name(); n == "minecraft:fire" || n == "minecraft:soul_fire" {
 				w.SetBlock(q, block.Air())
-				w.Sound(q, protocol.LevelSoundEvent_EXTINGUISH_FIRE)
+				w.Sound(q, types.LevelSoundEvent_EXTINGUISH_FIRE)
 			} else if (n == "minecraft:campfire" || n == "minecraft:soul_campfire") && !w.loaded(q).Bit("extinguished") {
 				w.lightCampfire(q, w.loaded(q), false)
 			}
@@ -502,7 +504,7 @@ func (a *Projectile) collect() {
 		if Call(p.s, e).Cancelled() || a.removed {
 			continue
 		}
-		p.s.send(a.col.watching(), protocol.TakeItemActorPacket_Create(p.id, a.id))
+		p.s.send(a.col.watching(), packet.TakeItemActorPacket_Create(p.id, a.id))
 		a.Remove()
 		if p.mode != Creative || a.kind == TridentProjectile {
 			into.Add(e.Item)
@@ -537,7 +539,7 @@ func (p *Player) throwHeld() (done bool) {
 		p.view.sendAll = true
 		return true
 	}
-	w.s.send(w.watching(blockAt(at)), protocol.LevelSoundEventPacket_Create(protocol.LevelSoundEvent_THROW, at, -1, "minecraft:player", false, false, -1, nil))
+	w.s.send(w.watching(blockAt(at)), packet.LevelSoundEventPacket_Create(types.LevelSoundEvent_THROW, at, -1, "minecraft:player", false, false, -1, nil))
 	if t.wait > 0 {
 		p.SetCooldown(s.Name, t.wait)
 	}
@@ -598,7 +600,7 @@ func (p *Player) release() {
 		if one.Empty() || !w.launch(a) {
 			return
 		}
-		w.s.send(w.watching(blockAt(at)), protocol.LevelSoundEventPacket_NonActorSound(protocol.LevelSoundEvent_ITEM_TRIDENT_THROW, at, false, -1))
+		w.s.send(w.watching(blockAt(at)), packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_ITEM_TRIDENT_THROW, at, false, -1))
 		if p.mode != Creative && p.HeldItem().Equal(s) {
 			p.SetHeldItem(s.WithCount(s.Count - 1))
 		}
@@ -624,7 +626,7 @@ func (p *Player) release() {
 	if Call(p.s, e).Cancelled() || p.closed.Load() || p.loc.World != w || !w.launch(a) {
 		return
 	}
-	w.s.send(w.watching(blockAt(at)), protocol.LevelSoundEventPacket_NonActorSound(protocol.LevelSoundEvent_BOW, at, false, -1))
+	w.s.send(w.watching(blockAt(at)), packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_BOW, at, false, -1))
 	if p.mode == Creative {
 		return
 	}
@@ -727,20 +729,20 @@ func (w *World) SpawnCloud(at Vec3, effects []effect.Effect, radius float64, tic
 	return c
 }
 
-func (c *Cloud) metadata(proto int64) map[int64]protocol.MetadataProperty {
+func (c *Cloud) metadata(proto int64) map[int64]types.MetadataProperty {
 	m := c.body.metadata(proto)
-	float := func(k int64, v float64) { m[k] = protocol.NewFloatMetadataProperty(v) }
-	int := func(k, v int64) { m[k] = protocol.NewIntMetadataProperty(v) }
-	float(protocol.EntityMetadataProperties_AREA_EFFECT_CLOUD_RADIUS, c.radius)
-	int(protocol.EntityMetadataProperties_POTION_COLOR, int64(int32(0xff000000|mix(c.Effects))))
-	m[protocol.EntityMetadataProperties_POTION_AMBIENT] = protocol.NewByteMetadataProperty(0)
+	float := func(k int64, v float64) { m[k] = types.NewFloatMetadataProperty(v) }
+	int := func(k, v int64) { m[k] = types.NewIntMetadataProperty(v) }
+	float(types.EntityMetadataProperties_AREA_EFFECT_CLOUD_RADIUS, c.radius)
+	int(types.EntityMetadataProperties_POTION_COLOR, int64(int32(0xff000000|mix(c.Effects))))
+	m[types.EntityMetadataProperties_POTION_AMBIENT] = types.NewByteMetadataProperty(0)
 	// The client would do things by itself with these.
-	int(protocol.EntityMetadataProperties_AREA_EFFECT_CLOUD_DURATION, -1)
-	float(protocol.EntityMetadataProperties_AREA_EFFECT_CLOUD_RADIUS_CHANGE_ON_PICKUP, 0)
-	float(protocol.EntityMetadataProperties_AREA_EFFECT_CLOUD_RADIUS_PER_TICK, 0)
-	int(protocol.EntityMetadataProperties_AREA_EFFECT_CLOUD_SPAWN_TIME, 0)
-	float(protocol.EntityMetadataProperties_AREA_EFFECT_CLOUD_PICKUP_COUNT, 0)
-	int(protocol.EntityMetadataProperties_AREA_EFFECT_CLOUD_WAITING, 0)
+	int(types.EntityMetadataProperties_AREA_EFFECT_CLOUD_DURATION, -1)
+	float(types.EntityMetadataProperties_AREA_EFFECT_CLOUD_RADIUS_CHANGE_ON_PICKUP, 0)
+	float(types.EntityMetadataProperties_AREA_EFFECT_CLOUD_RADIUS_PER_TICK, 0)
+	int(types.EntityMetadataProperties_AREA_EFFECT_CLOUD_SPAWN_TIME, 0)
+	float(types.EntityMetadataProperties_AREA_EFFECT_CLOUD_PICKUP_COUNT, 0)
+	int(types.EntityMetadataProperties_AREA_EFFECT_CLOUD_WAITING, 0)
 	return m
 }
 

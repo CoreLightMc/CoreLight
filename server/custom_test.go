@@ -17,9 +17,12 @@ import (
 	"corelight/block"
 	"corelight/effect"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 func picture(c color.Color) []byte {
@@ -119,7 +122,7 @@ func TestCustomPackets(t *testing.T) {
 		if found != 10 {
 			t.Errorf("%d: %d items in the list", proto, found)
 		}
-		menu := creativeFor(proto).packet.(*protocol.CreativeContentPacket)
+		menu := creativeFor(proto).packet.(*packet.CreativeContentPacket)
 		ours := 0
 		for _, e := range menu.Items {
 			if s := item.Creative()[e.EntryId-1].Item; s.Vanilla() == "" {
@@ -216,7 +219,7 @@ func testCustoms(t *testing.T, proto int64) {
 		}
 		w.set(pos(9, 64, 9), testOre)
 		p.SetHeldItem(testPick)
-		c.act(protocol.PlayerAction_START_BREAK, pos(9, 64, 9))
+		c.act(types.PlayerAction_START_BREAK, pos(9, 64, 9))
 		for range 12 { // the client says nothing more: the server ends it
 			p.tickBreaking()
 		}
@@ -258,7 +261,7 @@ func testCustoms(t *testing.T, proto int64) {
 		p.mode = Creative
 		i := slices.IndexFunc(item.Creative(), func(e item.CreativeEntry) bool { return e.Item.Name == "test:ruby_sword" })
 		p.inv.SetItem(3, item.Stack{})
-		if !c.ask(&protocol.CreativeCreateStackRequestAction{CreativeItemId: int64(i + 1)}, c.made(1, 3)) || p.inv.Item(3).Name != "test:ruby_sword" {
+		if !c.ask(&types.CreativeCreateStackRequestAction{CreativeItemId: int64(i + 1)}, c.made(1, 3)) || p.inv.Item(3).Name != "test:ruby_sword" {
 			t.Errorf("creative gave %v", p.inv.Item(3))
 		}
 	})

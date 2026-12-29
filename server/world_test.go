@@ -8,8 +8,9 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 type checker struct {
@@ -384,7 +385,7 @@ func TestPotsAndFrames(t *testing.T) {
 				if n := publicTile(tile, proto).GetCompoundTag("Item").GetString("Name"); n != "minecraft:diamond_sword" {
 					t.Error("the client sees", n)
 				}
-				c.act(protocol.PlayerAction_START_BREAK, frame)
+				c.act(types.PlayerAction_START_BREAK, frame)
 				k.is(frame, "frame")
 				if g := ground(w); g["minecraft:diamond_sword"] != 1 {
 					t.Error("dropped", g)

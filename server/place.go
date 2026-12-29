@@ -7,9 +7,10 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 func nbtText(t nbt.Tag) string { s, _ := t.(nbt.String); return string(s) }
@@ -23,21 +24,21 @@ type click struct {
 	hit  Vec3
 }
 
-func (p *Player) useItem(d *protocol.UseItemTransactionData) {
+func (p *Player) useItem(d *types.UseItemTransactionData) {
 	p.clientSelects(d.HotbarSlot)
 	switch d.ActionType {
-	case protocol.UseItemTransactionData_ACTION_CLICK_AIR:
+	case types.UseItemTransactionData_ACTION_CLICK_AIR:
 		if p.mode != Spectator {
 			p.useHeld()
 		}
-	case protocol.UseItemTransactionData_ACTION_CLICK_BLOCK:
+	case types.UseItemTransactionData_ACTION_CLICK_BLOCK:
 		p.clickBlock(d)
-	case protocol.UseItemTransactionData_ACTION_BREAK_BLOCK:
-		p.blockAction(protocol.PlayerAction_PREDICT_DESTROY_BLOCK, d.BlockPosition, d.Face)
+	case types.UseItemTransactionData_ACTION_BREAK_BLOCK:
+		p.blockAction(types.PlayerAction_PREDICT_DESTROY_BLOCK, d.BlockPosition, d.Face)
 	}
 }
 
-func (p *Player) clickBlock(d *protocol.UseItemTransactionData) {
+func (p *Player) clickBlock(d *types.UseItemTransactionData) {
 	pos, ok := p.reach(d.BlockPosition)
 	if d.Face < 0 || d.Face > 5 {
 		return
@@ -150,7 +151,7 @@ func (p *Player) place(clicked world.BlockPos, face block.Face, hit Vec3) bool {
 	}
 	w.pair(at)
 	w.Update(parts...)
-	w.blockSound(at, protocol.LevelSoundEvent_PLACE, changes[0].Block)
+	w.blockSound(at, types.LevelSoundEvent_PLACE, changes[0].Block)
 	if p.mode != Creative {
 		p.SetHeldItem(held.WithCount(held.Count - 1))
 	}

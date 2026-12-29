@@ -1,64 +1,38 @@
-// Package gamedata holds the vanilla data files (block palettes, item lists, recipes, upgrade rules)
-// the server is built with. tools/gamedata/build.py makes the archive.
+// Package gamedata reads the vanilla data files (block palettes, item lists, recipes, upgrade rules) of BedrockData.
+//
+// They are part of the program, so a missing or broken file is a mistake in it, and the functions here panic instead
+// of returning errors.
 package gamedata
 
-import (
-	"archive/zip"
-	"bytes"
-	_ "embed"
-	"encoding/json"
-	"fmt"
-	"io"
-	"io/fs"
-	"strings"
-	"sync"
-)
+import bedrockdata "github.com/CoreLightMc/BedrockData"
 
-//go:embed gamedata.zip
-var archive []byte
-
-var open = sync.OnceValue(func() *zip.Reader {
-	r, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
-	if err != nil {
-		panic(fmt.Errorf("gamedata.zip is damaged: %w", err))
-	}
-	return r
-})
-
-// Read returns a file of the archive. The files are part of the program, so a missing one is a bug and panics.
+// Read returns a file.
 func Read(name string) []byte {
-	f, err := open().Open(name)
+	b, err := bedrockdata.Read(name)
 	if err != nil {
-		panic(fmt.Errorf("game data %s: %w", name, err))
-	}
-	defer f.Close()
-	b, err := io.ReadAll(f)
-	if err != nil {
-		panic(fmt.Errorf("game data %s: %w", name, err))
+		panic(err)
 	}
 	return b
 }
 
-// JSON decodes a file of the archive into v.
+// JSON decodes a file into v.
 func JSON(name string, v any) {
-	if err := json.Unmarshal(Read(name), v); err != nil {
-		panic(fmt.Errorf("game data %s: %w", name, err))
+	if err := bedrockdata.DecodeJSON(name, v); err != nil {
+		panic(err)
 	}
 }
 
-// Exists reports whether the archive has the file.
-func Exists(name string) bool {
-	_, err := fs.Stat(open(), name)
-	return err == nil
-}
+// Exists reports whether there is a file with this name.
+func Exists(name string) bool { return bedrockdata.Exists(name) }
 
 // List returns the names of the files directly inside a folder, sorted.
-func List(dir string) []string {
-	var out []string
-	for _, f := range open().File {
-		if rest, ok := strings.CutPrefix(f.Name, dir+"/"); ok && !strings.Contains(rest, "/") {
-			out = append(out, f.Name)
-		}
+func List(dir string) []string { return bedrockdata.List(dir) }
+
+// ForProtocol returns which files a version of the game uses. It panics for versions that are too old.
+func ForProtocol(protocol int32) bedrockdata.Profile {
+	p, err := bedrockdata.ForProtocol(protocol)
+	if err != nil {
+		panic(err)
 	}
-	return out
+	return p
 }

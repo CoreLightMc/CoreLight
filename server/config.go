@@ -15,12 +15,13 @@ import (
 	"sync"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
-	"corelight/nbt"
 	"corelight/network"
-	"corelight/protocol"
 	"corelight/redis"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
+	"gopkg.in/yaml.v3"
 )
 
 // Config holds the settings. The first part is in server.properties with PocketMine's names, the second in server.yml.
@@ -427,13 +428,13 @@ func Clean(s string) string {
 	}, s)
 }
 
-func networkTag(c *nbt.Compound) *protocol.CacheableNbt {
+func networkTag(c *nbt.Compound) *types.CacheableNbt {
 	if c == nil {
 		c = &nbt.Compound{}
 	}
-	return protocol.NewCacheableNbt(c)
+	return types.NewCacheableNbt(c)
 }
 
-func packetBatch(p *Player, pk protocol.Packet) ([]byte, error) {
+func packetBatch(p *Player, pk packet.Packet) ([]byte, error) {
 	return network.Batch(p.Protocol(), network.Compression{Level: 1, Threshold: 1 << 30}, pk) // packs are compressed already
 }

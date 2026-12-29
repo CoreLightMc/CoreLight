@@ -4,8 +4,11 @@ import (
 	"slices"
 
 	"corelight/item"
-	"corelight/protocol"
 	"corelight/world"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // inventoryView keeps the inventories on the player's screen equal to those of the server.
@@ -50,25 +53,25 @@ type trackedInventory struct {
 	stop      func()
 	uiSlots   []int64 // the numbers of the slots, for those in the "UI" window
 	info      []slotInfo
-	predicted map[int]*protocol.ItemStack // what the client thinks to have
-	pending   map[int]struct{}            // slots to send
+	predicted map[int]*types.ItemStack // what the client thinks to have
+	pending   map[int]struct{}         // slots to send
 }
 
 type slotInfo struct{ id, request int64 }
 
 func newInventoryView(p *Player) *inventoryView {
 	v := &inventoryView{p: p, nextID: 1}
-	v.track(p.inv, protocol.ContainerIds_INVENTORY)
-	v.track(p.offHand, protocol.ContainerIds_OFFHAND)
-	v.track(p.armor, protocol.ContainerIds_ARMOR)
-	v.track(p.cursor, protocol.ContainerIds_UI, protocol.UIInventorySlotOffset_CURSOR)
-	v.track(p.grid, protocol.ContainerIds_UI, 28, 29, 30, 31)
+	v.track(p.inv, types.ContainerIds_INVENTORY)
+	v.track(p.offHand, types.ContainerIds_OFFHAND)
+	v.track(p.armor, types.ContainerIds_ARMOR)
+	v.track(p.cursor, types.ContainerIds_UI, types.UIInventorySlotOffset_CURSOR)
+	v.track(p.grid, types.ContainerIds_UI, 28, 29, 30, 31)
 	return v
 }
 
 func (v *inventoryView) track(inv *Inventory, window int64, uiSlots ...int64) *trackedInventory {
 	t := &trackedInventory{Inventory: inv, window: window, uiSlots: uiSlots, info: make([]slotInfo, inv.Size()),
-		predicted: map[int]*protocol.ItemStack{}, pending: map[int]struct{}{}}
+		predicted: map[int]*types.ItemStack{}, pending: map[int]struct{}{}}
 	v.tracked = append(v.tracked, t)
 	t.stop = inv.OnChange(func(slot int, _ item.Stack) { v.changed(t, slot) })
 	return t
@@ -112,23 +115,23 @@ func (v *inventoryView) locate(window, slot int64) (*trackedInventory, int, bool
 // locateUI is locate for the names of containers that requests use.
 func (v *inventoryView) locateUI(container, slot int64) (*trackedInventory, int, bool) {
 	switch container {
-	case protocol.ContainerUIIds_ARMOR:
-		return v.locate(protocol.ContainerIds_ARMOR, slot)
-	case protocol.ContainerUIIds_HOTBAR, protocol.ContainerUIIds_INVENTORY, protocol.ContainerUIIds_COMBINED_HOTBAR_AND_INVENTORY:
-		return v.locate(protocol.ContainerIds_INVENTORY, slot)
-	case protocol.ContainerUIIds_OFFHAND:
-		return v.locate(protocol.ContainerIds_OFFHAND, 0) // the client sends a wrong slot
-	case protocol.ContainerUIIds_CURSOR, protocol.ContainerUIIds_CRAFTING_INPUT, protocol.ContainerUIIds_ANVIL_INPUT, protocol.ContainerUIIds_ANVIL_MATERIAL,
-		protocol.ContainerUIIds_CARTOGRAPHY_INPUT, protocol.ContainerUIIds_CARTOGRAPHY_ADDITIONAL, protocol.ContainerUIIds_ENCHANTING_INPUT,
-		protocol.ContainerUIIds_ENCHANTING_MATERIAL, protocol.ContainerUIIds_GRINDSTONE_INPUT, protocol.ContainerUIIds_GRINDSTONE_ADDITIONAL,
-		protocol.ContainerUIIds_LOOM_INPUT, protocol.ContainerUIIds_LOOM_DYE, protocol.ContainerUIIds_LOOM_MATERIAL, protocol.ContainerUIIds_SMITHING_TABLE_INPUT,
-		protocol.ContainerUIIds_SMITHING_TABLE_MATERIAL, protocol.ContainerUIIds_SMITHING_TABLE_TEMPLATE, protocol.ContainerUIIds_STONECUTTER_INPUT,
-		protocol.ContainerUIIds_BEACON_PAYMENT:
-		return v.locate(protocol.ContainerIds_UI, slot)
-	case protocol.ContainerUIIds_LEVEL_ENTITY, protocol.ContainerUIIds_BARREL, protocol.ContainerUIIds_SHULKER_BOX, protocol.ContainerUIIds_FURNACE_INGREDIENT,
-		protocol.ContainerUIIds_FURNACE_FUEL, protocol.ContainerUIIds_FURNACE_RESULT, protocol.ContainerUIIds_BLAST_FURNACE_INGREDIENT,
-		protocol.ContainerUIIds_SMOKER_INGREDIENT, protocol.ContainerUIIds_BREWING_STAND_INPUT, protocol.ContainerUIIds_BREWING_STAND_RESULT,
-		protocol.ContainerUIIds_BREWING_STAND_FUEL:
+	case types.ContainerUIIds_ARMOR:
+		return v.locate(types.ContainerIds_ARMOR, slot)
+	case types.ContainerUIIds_HOTBAR, types.ContainerUIIds_INVENTORY, types.ContainerUIIds_COMBINED_HOTBAR_AND_INVENTORY:
+		return v.locate(types.ContainerIds_INVENTORY, slot)
+	case types.ContainerUIIds_OFFHAND:
+		return v.locate(types.ContainerIds_OFFHAND, 0) // the client sends a wrong slot
+	case types.ContainerUIIds_CURSOR, types.ContainerUIIds_CRAFTING_INPUT, types.ContainerUIIds_ANVIL_INPUT, types.ContainerUIIds_ANVIL_MATERIAL,
+		types.ContainerUIIds_CARTOGRAPHY_INPUT, types.ContainerUIIds_CARTOGRAPHY_ADDITIONAL, types.ContainerUIIds_ENCHANTING_INPUT,
+		types.ContainerUIIds_ENCHANTING_MATERIAL, types.ContainerUIIds_GRINDSTONE_INPUT, types.ContainerUIIds_GRINDSTONE_ADDITIONAL,
+		types.ContainerUIIds_LOOM_INPUT, types.ContainerUIIds_LOOM_DYE, types.ContainerUIIds_LOOM_MATERIAL, types.ContainerUIIds_SMITHING_TABLE_INPUT,
+		types.ContainerUIIds_SMITHING_TABLE_MATERIAL, types.ContainerUIIds_SMITHING_TABLE_TEMPLATE, types.ContainerUIIds_STONECUTTER_INPUT,
+		types.ContainerUIIds_BEACON_PAYMENT:
+		return v.locate(types.ContainerIds_UI, slot)
+	case types.ContainerUIIds_LEVEL_ENTITY, types.ContainerUIIds_BARREL, types.ContainerUIIds_SHULKER_BOX, types.ContainerUIIds_FURNACE_INGREDIENT,
+		types.ContainerUIIds_FURNACE_FUEL, types.ContainerUIIds_FURNACE_RESULT, types.ContainerUIIds_BLAST_FURNACE_INGREDIENT,
+		types.ContainerUIIds_SMOKER_INGREDIENT, types.ContainerUIIds_BREWING_STAND_INPUT, types.ContainerUIIds_BREWING_STAND_RESULT,
+		types.ContainerUIIds_BREWING_STAND_FUEL:
 		if (v.box != nil || v.menu != nil) && v.windowOpen {
 			return v.locate(v.window, slot)
 		}
@@ -136,7 +139,7 @@ func (v *inventoryView) locateUI(container, slot int64) (*trackedInventory, int,
 	return nil, 0, false
 }
 
-func (v *inventoryView) network(s item.Stack) *protocol.ItemStack {
+func (v *inventoryView) network(s item.Stack) *types.ItemStack {
 	return networkItem(v.p.Protocol(), s)
 }
 
@@ -183,9 +186,9 @@ func (v *inventoryView) flush() {
 	}
 	for _, t := range v.tracked {
 		for slot := range t.pending {
-			w := protocol.NewItemStackWrapper(t.info[slot].id, v.network(t.Item(slot)), 0)
-			if t.window == protocol.ContainerIds_OFFHAND { // the client sometimes ignores single slots there
-				v.sendContents(t.window, []*protocol.ItemStackWrapper{w})
+			w := types.NewItemStackWrapper(t.info[slot].id, v.network(t.Item(slot)), 0)
+			if t.window == types.ContainerIds_OFFHAND { // the client sometimes ignores single slots there
+				v.sendContents(t.window, []*types.ItemStackWrapper{w})
 			} else {
 				v.sendSlot(t, slot, w)
 			}
@@ -201,14 +204,14 @@ func (v *inventoryView) sync() {
 }
 
 func (v *inventoryView) syncThese(list []*trackedInventory) {
-	var parts []*protocol.ItemStackWrapper
+	var parts []*types.ItemStackWrapper
 	for i, t := range list {
 		clear(t.predicted)
 		clear(t.pending)
-		var all []*protocol.ItemStackWrapper
+		var all []*types.ItemStackWrapper
 		for slot, s := range t.Items() {
 			v.renew(t, slot, 0)
-			w := protocol.NewItemStackWrapper(t.info[slot].id, v.network(s), 0)
+			w := types.NewItemStackWrapper(t.info[slot].id, v.network(s), 0)
 			if t.uiSlots != nil {
 				v.sendSlot(t, slot, w)
 			}
@@ -226,37 +229,37 @@ func (v *inventoryView) syncThese(list []*trackedInventory) {
 	}
 }
 
-func emptyWrapper() *protocol.ItemStackWrapper {
-	return protocol.NewItemStackWrapper(0, protocol.ItemStack_Null(), 0)
+func emptyWrapper() *types.ItemStackWrapper {
+	return types.NewItemStackWrapper(0, types.ItemStack_Null(), 0)
 }
 
-func (v *inventoryView) sendSlot(t *trackedInventory, slot int, w *protocol.ItemStackWrapper) {
+func (v *inventoryView) sendSlot(t *trackedInventory, slot int, w *types.ItemStackWrapper) {
 	n := t.first + int64(slot)
 	if t.uiSlots != nil {
 		n = t.uiSlots[slot]
 	}
-	var name *protocol.FullContainerName
+	var name *types.FullContainerName
 	if v.p.Protocol() < protocol.PROTOCOL_1_26_20 {
-		name = protocol.NewFullContainerName(v.window, nil)
+		name = types.NewFullContainerName(v.window, nil)
 	}
 	if w.StackId != 0 {
 		// The client may ignore a new number for an equal item, so the slot is emptied first.
-		v.p.Send(protocol.InventorySlotPacket_Create(t.window, n, name, 0, nil, emptyWrapper()))
+		v.p.Send(packet.InventorySlotPacket_Create(t.window, n, name, 0, nil, emptyWrapper()))
 	}
-	v.p.Send(protocol.InventorySlotPacket_Create(t.window, n, name, 0, nil, w))
+	v.p.Send(packet.InventorySlotPacket_Create(t.window, n, name, 0, nil, w))
 }
 
-func (v *inventoryView) sendContents(window int64, items []*protocol.ItemStackWrapper) {
-	name := protocol.NewFullContainerName(0, nil)
+func (v *inventoryView) sendContents(window int64, items []*types.ItemStackWrapper) {
+	name := types.NewFullContainerName(0, nil)
 	if v.p.Protocol() < protocol.PROTOCOL_1_26_20 {
-		name = protocol.NewFullContainerName(v.window, nil)
+		name = types.NewFullContainerName(v.window, nil)
 	}
-	empty := make([]*protocol.ItemStackWrapper, len(items))
+	empty := make([]*types.ItemStackWrapper, len(items))
 	for i := range empty {
 		empty[i] = emptyWrapper()
 	}
-	v.p.Send(protocol.InventoryContentPacket_Create(window, empty, name, 0, emptyWrapper()))
-	v.p.Send(protocol.InventoryContentPacket_Create(window, items, name, 0, emptyWrapper()))
+	v.p.Send(packet.InventoryContentPacket_Create(window, empty, name, 0, emptyWrapper()))
+	v.p.Send(packet.InventoryContentPacket_Create(window, items, name, 0, emptyWrapper()))
 }
 
 // sendHeld selects the right slot of the hotbar on the client.
@@ -266,8 +269,8 @@ func (v *inventoryView) sendHeld() {
 		return
 	}
 	v.selected = held
-	w := protocol.NewItemStackWrapper(v.of(v.p.inv).info[held].id, v.network(v.p.HeldItem()), 0)
-	v.p.Send(protocol.MobEquipmentPacket_Create(v.p.id, w, int64(held), int64(held), protocol.ContainerIds_INVENTORY))
+	w := types.NewItemStackWrapper(v.of(v.p.inv).info[held].id, v.network(v.p.HeldItem()), 0)
+	v.p.Send(packet.MobEquipmentPacket_Create(v.p.id, w, int64(held), int64(held), types.ContainerIds_INVENTORY))
 }
 
 // ---- windows
@@ -284,15 +287,15 @@ func (v *inventoryView) open(show func()) {
 }
 
 func (v *inventoryView) nextWindow(kind int64) {
-	v.window = max(protocol.ContainerIds_FIRST, (v.window+1)%protocol.ContainerIds_LAST)
+	v.window = max(types.ContainerIds_FIRST, (v.window+1)%types.ContainerIds_LAST)
 	v.windowOpen, v.windowType = true, kind
 }
 
 // openMain answers the inventory key.
 func (v *inventoryView) openMain() {
 	v.open(func() {
-		v.nextWindow(protocol.WindowTypes_INVENTORY)
-		v.p.Send(protocol.ContainerOpenPacket_EntityInv(v.window, protocol.WindowTypes_INVENTORY, v.p.id))
+		v.nextWindow(types.WindowTypes_INVENTORY)
+		v.p.Send(packet.ContainerOpenPacket_EntityInv(v.window, types.WindowTypes_INVENTORY, v.p.id))
 	})
 }
 
@@ -313,7 +316,7 @@ func (v *inventoryView) openBlock(kind int64, at world.BlockPos, parts []*blockI
 			first += int64(b.Size())
 			v.box.views = append(v.box.views, t)
 		}
-		v.p.Send(protocol.ContainerOpenPacket_BlockInv(v.window, kind, netPos(at)))
+		v.p.Send(packet.ContainerOpenPacket_BlockInv(v.window, kind, netPos(at)))
 		v.syncThese(v.box.views)
 		for _, b := range parts {
 			b.look(v.p, true)
@@ -356,30 +359,30 @@ func (v *inventoryView) close() {
 	}
 	v.windowOpen = false
 	v.setClosing(true)
-	v.p.Send(protocol.ContainerClosePacket_Create(v.window, v.windowType, true))
+	v.p.Send(packet.ContainerClosePacket_Create(v.window, v.windowType, true))
 	v.forgetBox()
 	v.p.emptyHands()
 }
 
 func (v *inventoryView) clientClosed(id int64) {
-	refused := id == protocol.ContainerIds_NONE || id == 0xff // it couldn't show the window
+	refused := id == types.ContainerIds_NONE || id == 0xff // it couldn't show the window
 	if refused {
 		id = v.window
 	}
-	kind := protocol.WindowTypes_INVENTORY
+	kind := types.WindowTypes_INVENTORY
 	if id == v.window {
 		kind = v.windowType
 	}
 	if id == v.window && v.windowOpen {
 		v.windowOpen = false
 		if refused && v.retryMenu() {
-			v.p.Send(protocol.ContainerClosePacket_Create(id&0xff, kind, false))
+			v.p.Send(packet.ContainerClosePacket_Create(id&0xff, kind, false))
 			return
 		}
 		v.forgetBox()
 		v.p.emptyHands()
 	}
-	v.p.Send(protocol.ContainerClosePacket_Create(id&0xff, kind, false)) // it always waits for this
+	v.p.Send(packet.ContainerClosePacket_Create(id&0xff, kind, false)) // it always waits for this
 	if v.closing && id == v.window {
 		v.setClosing(false)
 		if show := v.openLater; show != nil {

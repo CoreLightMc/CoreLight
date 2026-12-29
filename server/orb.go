@@ -7,8 +7,10 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 const (
@@ -47,9 +49,9 @@ func (w *World) newOrb(at Vec3, points int) *Orb {
 // Points is how much experience is in it.
 func (o *Orb) Points() int { return o.points }
 
-func (o *Orb) metadata(proto int64) map[int64]protocol.MetadataProperty {
+func (o *Orb) metadata(proto int64) map[int64]types.MetadataProperty {
 	m := o.body.metadata(proto)
-	m[protocol.EntityMetadataProperties_EXPERIENCE_VALUE] = protocol.NewIntMetadataProperty(int64(o.points))
+	m[types.EntityMetadataProperties_EXPERIENCE_VALUE] = types.NewIntMetadataProperty(int64(o.points))
 	return m
 }
 
@@ -89,7 +91,7 @@ func (o *Orb) tick() {
 	}
 	if p := o.target; p != nil && p.now >= p.nextOrb && p.box().grow(0.2, 0.5, 0.2).touches(o.box()) {
 		points := o.points
-		p.s.send(o.col.watching(), protocol.TakeItemActorPacket_Create(p.id, o.id))
+		p.s.send(o.col.watching(), packet.TakeItemActorPacket_Create(p.id, o.id))
 		o.Remove()
 		p.nextOrb = p.now + 2
 		p.takeXP(points)

@@ -7,14 +7,17 @@ import (
 	"corelight/block"
 	"corelight/effect"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // duel makes two players next to each other. sent gets the packets of both.
-func duel(t *testing.T, proto int64) (s *Server, a, b *Player, sent *[]protocol.Packet) {
-	sent = &[]protocol.Packet{}
+func duel(t *testing.T, proto int64) (s *Server, a, b *Player, sent *[]packet.Packet) {
+	sent = &[]packet.Packet{}
 	s, c := setup(t, proto)
 	s.defaultWorld.Wait(func() {
 		a = c.p
@@ -60,8 +63,8 @@ func pass(ticks int, ps ...*Player) {
 }
 
 func hit(a, b *Player) {
-	a.handle(&protocol.InventoryTransactionPacket{TrData: &protocol.UseItemOnEntityTransactionData{ActorRuntimeId: b.id, HotbarSlot: int64(a.held),
-		ActionType: protocol.UseItemOnEntityTransactionData_ACTION_ATTACK}})
+	a.handle(&packet.InventoryTransactionPacket{TrData: &types.UseItemOnEntityTransactionData{ActorRuntimeId: b.id, HotbarSlot: int64(a.held),
+		ActionType: types.UseItemOnEntityTransactionData_ACTION_ATTACK}})
 }
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
@@ -104,7 +107,7 @@ func TestFight(t *testing.T) {
 			}
 			crit := false
 			for _, pk := range *sent {
-				if x, ok := pk.(*protocol.AnimatePacket); ok && x.Action == protocol.AnimatePacket_ACTION_CRITICAL_HIT && x.ActorRuntimeId == b.id {
+				if x, ok := pk.(*packet.AnimatePacket); ok && x.Action == packet.AnimatePacket_ACTION_CRITICAL_HIT && x.ActorRuntimeId == b.id {
 					crit = true
 				}
 			}
@@ -188,10 +191,10 @@ func TestDeath(t *testing.T) {
 		var died, screen bool
 		for _, pk := range *sent {
 			switch pk := pk.(type) {
-			case *protocol.ActorEventPacket:
-				died = died || pk.EventId == protocol.ActorEvent_DEATH_ANIMATION
-			case *protocol.RespawnPacket:
-				screen = pk.RespawnState == protocol.RespawnPacket_SEARCHING_FOR_SPAWN
+			case *packet.ActorEventPacket:
+				died = died || pk.EventId == types.ActorEvent_DEATH_ANIMATION
+			case *packet.RespawnPacket:
+				screen = pk.RespawnState == packet.RespawnPacket_SEARCHING_FOR_SPAWN
 			}
 		}
 		if !died || !screen {
@@ -200,7 +203,7 @@ func TestDeath(t *testing.T) {
 
 		// A dead player can't do anything, and dies only once.
 		before := b.loc
-		b.handle(&protocol.PlayerAuthInputPacket{Position: Vec3{X: before.Pos.X + 1, Y: before.Pos.Y + eyeHeight, Z: before.Pos.Z}})
+		b.handle(&packet.PlayerAuthInputPacket{Position: Vec3{X: before.Pos.X + 1, Y: before.Pos.Y + eyeHeight, Z: before.Pos.Z}})
 		hit(b, a)
 		b.Damage(5, ByFire)
 		b.SetHealth(20)
@@ -222,11 +225,11 @@ func TestDeath(t *testing.T) {
 		}
 
 		*sent = nil
-		b.handle(&protocol.RespawnPacket{RespawnState: protocol.RespawnPacket_CLIENT_READY_TO_SPAWN})
-		if r, ok := (*sent)[0].(*protocol.RespawnPacket); !ok || r.RespawnState != protocol.RespawnPacket_READY_TO_SPAWN {
+		b.handle(&packet.RespawnPacket{RespawnState: packet.RespawnPacket_CLIENT_READY_TO_SPAWN})
+		if r, ok := (*sent)[0].(*packet.RespawnPacket); !ok || r.RespawnState != packet.RespawnPacket_READY_TO_SPAWN {
 			t.Error("no answer to the respawn packet")
 		}
-		b.handle(&protocol.PlayerActionPacket{Action: protocol.PlayerAction_RESPAWN})
+		b.handle(&packet.PlayerActionPacket{Action: types.PlayerAction_RESPAWN})
 		if !b.Alive() || b.health != 20 || b.food != 20 || len(b.Viewers()) != 1 {
 			t.Errorf("came back with %v, %d; seen by %d", b.health, b.food, len(b.Viewers()))
 		}
@@ -378,7 +381,7 @@ func TestHungerAndEffects(t *testing.T) {
 	s.defaultWorld.Wait(func() {
 		a.loc.World.SetDifficulty(2)
 		use := func() {
-			a.handle(&protocol.InventoryTransactionPacket{TrData: &protocol.UseItemTransactionData{ActionType: protocol.UseItemTransactionData_ACTION_CLICK_AIR,
+			a.handle(&packet.InventoryTransactionPacket{TrData: &types.UseItemTransactionData{ActionType: types.UseItemTransactionData_ACTION_CLICK_AIR,
 				HotbarSlot: int64(a.held)}})
 		}
 		a.food, a.saturation = 10, 0

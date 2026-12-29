@@ -10,14 +10,15 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 	"github.com/google/uuid"
 )
 
 // Skin is how a player or an NPC looks.
-type Skin = protocol.SkinData
+type Skin = types.SkinData
 
 // Skin returns the player's skin. Don't change it.
 func (p *Player) Skin() *Skin { return p.login.Skin }
@@ -32,12 +33,12 @@ func NewSkin(id string, width, height int, pixels []byte, geometryName, geometry
 		geometryName = "geometry.humanoid.custom"
 	}
 	if geometry == "" {
-		geometry = protocol.SkinData_GEOMETRY_DATA_NONE // the client leaves if it's empty
+		geometry = types.SkinData_GEOMETRY_DATA_NONE // the client leaves if it's empty
 	}
 	patch := toJSON(map[string]any{"geometry": map[string]string{"default": geometryName}})
-	white := protocol.Color{R: 255, G: 255, B: 255, A: 255}
-	return protocol.NewSkinData(id, "", patch, protocol.NewSkinImage(int64(height), int64(width), string(pixels)), nil, protocol.NewSkinImage(0, 0, ""), geometry, "", "", "", nil,
-		protocol.SkinArmSizeType_WIDE, &white, nil, nil, protocol.SkinData_TRUSTED_SKIN_TRUE, false, false, false, true, true, ""), nil
+	white := types.Color{R: 255, G: 255, B: 255, A: 255}
+	return types.NewSkinData(id, "", patch, types.NewSkinImage(int64(height), int64(width), string(pixels)), nil, types.NewSkinImage(0, 0, ""), geometry, "", "", "", nil,
+		types.SkinArmSizeType_WIDE, &white, nil, nil, types.SkinData_TRUSTED_SKIN_TRUE, false, false, false, true, true, ""), nil
 }
 
 // LoadSkin reads a skin from a PNG file of the usual form: 64 x 64, 64 x 32 or 128 x 128.
@@ -106,7 +107,7 @@ func (n *NPC) SetSkin(s *Skin) {
 // again shows it anew.
 func (n *NPC) again() {
 	if n.col != nil && !n.removed {
-		n.w.s.send(n.col.watching(), protocol.RemoveActorPacket_Create(n.id))
+		n.w.s.send(n.col.watching(), packet.RemoveActorPacket_Create(n.id))
 		n.w.show(n, n.col.watching())
 	}
 }
@@ -128,26 +129,26 @@ func (n *NPC) SetArmor(helmet, chestplate, leggings, boots item.Stack) {
 func (n *NPC) dress() {
 	n.changed()
 	if n.col != nil && !n.removed {
-		n.w.s.sendFor(n.col.watching(), func(proto int64) []protocol.Packet {
-			return append(n.equipment(proto), protocol.MobEquipmentPacket_Create(n.id, looseItem(proto, n.held), 0, 0, protocol.ContainerIds_INVENTORY))
+		n.w.s.sendFor(n.col.watching(), func(proto int64) []packet.Packet {
+			return append(n.equipment(proto), packet.MobEquipmentPacket_Create(n.id, looseItem(proto, n.held), 0, 0, types.ContainerIds_INVENTORY))
 		})
 	}
 }
 
-func (n *NPC) equipment(proto int64) []protocol.Packet {
-	at := func(i int) *protocol.ItemStackWrapper { return looseItem(proto, n.armor[i]) }
-	return []protocol.Packet{protocol.MobEquipmentPacket_Create(n.id, looseItem(proto, n.offHand), 0, 0, protocol.ContainerIds_OFFHAND),
-		protocol.MobArmorEquipmentPacket_Create(n.id, at(0), at(1), at(2), at(3), looseItem(proto, item.Stack{}))}
+func (n *NPC) equipment(proto int64) []packet.Packet {
+	at := func(i int) *types.ItemStackWrapper { return looseItem(proto, n.armor[i]) }
+	return []packet.Packet{packet.MobEquipmentPacket_Create(n.id, looseItem(proto, n.offHand), 0, 0, types.ContainerIds_OFFHAND),
+		packet.MobArmorEquipmentPacket_Create(n.id, at(0), at(1), at(2), at(3), looseItem(proto, item.Stack{}))}
 }
 
 // Emote lets it play an emote, by the ID that the game has for it.
 func (n *NPC) Emote(id string) {
-	n.w.s.send(n.col.watching(), protocol.EmotePacket_Create(n.id, id, 0, "", "", 3))
+	n.w.s.send(n.col.watching(), packet.EmotePacket_Create(n.id, id, 0, "", "", 3))
 }
 
 // Swing moves its arm.
 func (n *NPC) Swing() {
-	n.w.s.send(n.col.watching(), protocol.AnimatePacket_Create(n.id, protocol.AnimatePacket_ACTION_SWING_ARM, 0, nil, protocol.HandSlot_MAINHAND))
+	n.w.s.send(n.col.watching(), packet.AnimatePacket_Create(n.id, packet.AnimatePacket_ACTION_SWING_ARM, 0, nil, types.HandSlot_MAINHAND))
 }
 
 // SetMotion does nothing: an NPC stays where it is. Use Teleport.
@@ -156,21 +157,21 @@ func (n *NPC) SetMotion(Vec3) {}
 // LookAt turns it to a point, for everyone.
 func (n *NPC) LookAt(at Vec3) { n.yaw, n.pitch = lookAt(n.shown(n.pos), at); n.changed() }
 
-func (n *NPC) addPackets(proto int64) []protocol.Packet {
+func (n *NPC) addPackets(proto int64) []packet.Packet {
 	off := map[int64]bool{}
-	for i := range protocol.AbilitiesLayer_NUMBER_OF_ABILITIES {
+	for i := range types.AbilitiesLayer_NUMBER_OF_ABILITIES {
 		off[i] = false
 	}
 	zero := 0.0
-	abilities := protocol.NewAbilitiesData(protocol.CommandPermissions_NORMAL, protocol.PlayerPermissions_VISITOR, n.id,
-		map[int64]*protocol.AbilitiesLayer{0: protocol.NewAbilitiesLayer(protocol.AbilitiesLayer_LAYER_BASE, off, &zero, &zero, &zero)})
+	abilities := types.NewAbilitiesData(types.CommandPermissions_NORMAL, types.PlayerPermissions_VISITOR, n.id,
+		map[int64]*types.AbilitiesLayer{0: types.NewAbilitiesLayer(types.AbilitiesLayer_LAYER_BASE, off, &zero, &zero, &zero)})
 	// The client takes the skin from the list of players, so it's there for a moment.
-	return append(append([]protocol.Packet{
-		protocol.PlayerListPacket_Create([]*protocol.PlayerListEntry{protocol.PlayerListEntry_CreateAdditionEntry(n.uuid, n.id, n.name, n.skin, "", "", "", 0, false, false, false,
-			&protocol.Color{R: 255, G: 255, B: 255, A: 255})}),
-		protocol.AddPlayerPacket_Create(n.uuid, n.name, n.id, "", n.pos, nil, n.pitch, n.yaw, n.yaw, looseItem(proto, n.held), protocol.GameMode_SURVIVAL, n.metadata(proto),
-			protocol.NewPropertySyncData(nil, nil), abilities, nil, nil, "", 0),
-	}, n.equipment(proto)...), protocol.PlayerListPacket_Create([]*protocol.PlayerListEntry{protocol.PlayerListEntry_CreateRemovalEntry(n.uuid)}))
+	return append(append([]packet.Packet{
+		packet.PlayerListPacket_Create([]*types.PlayerListEntry{types.PlayerListEntry_CreateAdditionEntry(n.uuid, n.id, n.name, n.skin, "", "", "", 0, false, false, false,
+			&types.Color{R: 255, G: 255, B: 255, A: 255})}),
+		packet.AddPlayerPacket_Create(n.uuid, n.name, n.id, "", n.pos, nil, n.pitch, n.yaw, n.yaw, looseItem(proto, n.held), types.GameMode_SURVIVAL, n.metadata(proto),
+			types.NewPropertySyncData(nil, nil), abilities, nil, nil, "", 0),
+	}, n.equipment(proto)...), packet.PlayerListPacket_Create([]*types.PlayerListEntry{types.PlayerListEntry_CreateRemovalEntry(n.uuid)}))
 }
 
 func (n *NPC) tick() {
@@ -238,7 +239,7 @@ func loadNPC(w *World, t *nbt.Compound, at Location) Entity {
 		return nil // it stays in the file
 	}
 	if cape := bytesTag(s, "CapeData"); len(cape) == 64*32*4 {
-		skin.CapeImage = protocol.NewSkinImage(32, 64, cape)
+		skin.CapeImage = types.NewSkinImage(32, 64, cape)
 	}
 	n := w.newNPC(at, t.GetString("CustomName"), skin)
 	n.saveAs, n.Watches = "Human", t.GetFloat("Watches")
@@ -279,7 +280,7 @@ func (n *NPC) save() *nbt.Compound {
 	}
 	_ = json.Unmarshal([]byte(n.skin.ResourcePatch), &patch)
 	geometry := n.skin.GeometryDataJson
-	if geometry == protocol.SkinData_GEOMETRY_DATA_NONE {
+	if geometry == types.SkinData_GEOMETRY_DATA_NONE {
 		geometry = ""
 	}
 	i := n.skin.SkinImage
@@ -338,10 +339,10 @@ func (t *FloatingText) SetText(s string) {
 // SetMotion does nothing: a text stays where it is. Use Teleport.
 func (t *FloatingText) SetMotion(Vec3) {}
 
-func (t *FloatingText) metadata(proto int64) map[int64]protocol.MetadataProperty {
+func (t *FloatingText) metadata(proto int64) map[int64]types.MetadataProperty {
 	m := t.body.metadata(proto)
 	// It's a falling block of air, which nobody sees.
-	m[protocol.EntityMetadataProperties_VARIANT] = protocol.NewIntMetadataProperty(int64(block.ForProtocol(int32(proto)).Network(block.Air())))
+	m[types.EntityMetadataProperties_VARIANT] = types.NewIntMetadataProperty(int64(block.ForProtocol(int32(proto)).Network(block.Air())))
 	return m
 }
 

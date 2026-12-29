@@ -11,8 +11,9 @@ import (
 	"corelight/effect"
 	"corelight/item"
 	"corelight/network"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/packet"
 )
 
 // Priority orders the handlers of an event. Lowest runs first; the last to run has the final word.
@@ -545,13 +546,13 @@ type (
 	PacketReceiveEvent struct {
 		Cancellable
 		Player *Player
-		Packet protocol.Packet
+		Packet packet.Packet
 	}
 	// PacketSendEvent is called for packets to a player, except for chunks.
 	PacketSendEvent struct {
 		Cancellable
 		Player *Player
-		Packet protocol.Packet
+		Packet packet.Packet
 	}
 	// WorldLoadEvent is called when a world was opened.
 	WorldLoadEvent struct{ World *World }

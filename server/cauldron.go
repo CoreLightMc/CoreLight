@@ -5,9 +5,10 @@ import (
 
 	"corelight/block"
 	"corelight/item"
-	"corelight/nbt"
-	"corelight/protocol"
 	"corelight/world"
+
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // CauldronUseEvent is called before a player changes what is in a cauldron, or uses it on the held item.
@@ -125,7 +126,7 @@ func (p *Player) useCauldron(pos world.BlockPos, id block.ID) bool {
 		return true
 	}
 	empty := func(result item.Stack) bool {
-		return do(result, "water", 0, protocol.LevelEvent_CAULDRON_EXPLODE, nil)
+		return do(result, "water", 0, types.LevelEvent_CAULDRON_EXPLODE, nil)
 	}
 	plain := func(t *nbt.Compound) { t.SetShort("PotionId", -1).SetShort("PotionType", -1).Remove("CustomColor") }
 	bucket, bottle := item.Must("bucket", 1), item.Must("glass_bottle", 1)
@@ -133,16 +134,16 @@ func (p *Player) useCauldron(pos world.BlockPos, id block.ID) bool {
 	switch held.Name {
 	case "minecraft:water_bucket", "minecraft:lava_bucket", "minecraft:powder_snow_bucket":
 		what := strings.TrimSuffix(strings.TrimPrefix(held.Name, "minecraft:"), "_bucket")
-		event := map[string]int64{"water": protocol.LevelEvent_CAULDRON_FILL_WATER, "lava": protocol.LevelEvent_SOUND_CAULDRON_FILL_LAVA,
-			"powder_snow": protocol.LevelEvent_SOUND_CAULDRON_FILL_POWDER_SNOW}[what]
+		event := map[string]int64{"water": types.LevelEvent_CAULDRON_FILL_WATER, "lava": types.LevelEvent_SOUND_CAULDRON_FILL_LAVA,
+			"powder_snow": types.LevelEvent_SOUND_CAULDRON_FILL_POWDER_SNOW}[what]
 		if level > 0 && (potion >= 0 || liquid != what) {
 			return empty(bucket)
 		}
 		return do(bucket, what, 6, event, plain)
 	case "minecraft:bucket":
 		if level == 6 && potion < 0 {
-			event := map[string]int64{"water": protocol.LevelEvent_CAULDRON_TAKE_WATER, "lava": protocol.LevelEvent_SOUND_CAULDRON_TAKE_LAVA,
-				"powder_snow": protocol.LevelEvent_SOUND_CAULDRON_TAKE_POWDER_SNOW}[liquid]
+			event := map[string]int64{"water": types.LevelEvent_CAULDRON_TAKE_WATER, "lava": types.LevelEvent_SOUND_CAULDRON_TAKE_LAVA,
+				"powder_snow": types.LevelEvent_SOUND_CAULDRON_TAKE_POWDER_SNOW}[liquid]
 			return do(item.Must(liquid+"_bucket", 1), "water", 0, event, nil)
 		}
 		return true
@@ -150,9 +151,9 @@ func (p *Player) useCauldron(pos world.BlockPos, id block.ID) bool {
 		if liquid != "water" || level < 2 {
 			return true
 		}
-		s, event := item.Must("potion", 1), int64(protocol.LevelEvent_CAULDRON_TAKE_WATER)
+		s, event := item.Must("potion", 1), int64(types.LevelEvent_CAULDRON_TAKE_WATER)
 		if potion >= 0 {
-			s, event = item.Must(potionKinds[max(0, min(2, kind))], 1), protocol.LevelEvent_CAULDRON_TAKE_POTION
+			s, event = item.Must(potionKinds[max(0, min(2, kind))], 1), types.LevelEvent_CAULDRON_TAKE_POTION
 			s.Meta = potion
 		}
 		return do(s, liquid, level-2, event, func(*nbt.Compound) {})
@@ -166,11 +167,11 @@ func (p *Player) useCauldron(pos world.BlockPos, id block.ID) bool {
 		switch {
 		case held.Meta == 0 && what == 0 && (level == 0 || water):
 			if level < 6 {
-				return do(bottle, "water", level+2, protocol.LevelEvent_CAULDRON_FILL_WATER, func(*nbt.Compound) {})
+				return do(bottle, "water", level+2, types.LevelEvent_CAULDRON_FILL_WATER, func(*nbt.Compound) {})
 			}
 		case level == 0 || potion == held.Meta && kind == what:
 			if level < 6 {
-				return do(bottle, "water", level+2, protocol.LevelEvent_CAULDRON_FILL_POTION, func(t *nbt.Compound) {
+				return do(bottle, "water", level+2, types.LevelEvent_CAULDRON_FILL_POTION, func(t *nbt.Compound) {
 					t.SetShort("PotionId", int64(held.Meta)).SetShort("PotionType", int64(what)).Remove("CustomColor")
 				})
 			}
@@ -187,26 +188,26 @@ func (p *Player) useCauldron(pos world.BlockPos, id block.ID) bool {
 		if colored {
 			now = mixColors(color, now)
 		}
-		return do(item.Stack{}, liquid, level, protocol.LevelEvent_CAULDRON_ADD_DYE, func(t *nbt.Compound) { t.SetInt("CustomColor", int64(int32(0xff000000|now))) })
+		return do(item.Stack{}, liquid, level, types.LevelEvent_CAULDRON_ADD_DYE, func(t *nbt.Compound) { t.SetInt("CustomColor", int64(int32(0xff000000|now))) })
 	}
 	keep := func(*nbt.Compound) {}
 	switch {
 	case colorable(held) && colored:
-		return do(held.WithTag(leatherColor, nbt.Int(int32(0xff000000|color))), liquid, level-1, protocol.LevelEvent_CAULDRON_DYE_ARMOR, keep)
+		return do(held.WithTag(leatherColor, nbt.Int(int32(0xff000000|color))), liquid, level-1, types.LevelEvent_CAULDRON_DYE_ARMOR, keep)
 	case colorable(held) && held.NBT.Has(leatherColor):
-		return do(held.WithTag(leatherColor, nil), liquid, level-1, protocol.LevelEvent_CAULDRON_CLEAN_ARMOR, keep)
+		return do(held.WithTag(leatherColor, nil), liquid, level-1, types.LevelEvent_CAULDRON_CLEAN_ARMOR, keep)
 	case held.Name == "minecraft:banner" && !colored:
 		if l := held.NBT.GetListTag("Patterns"); l.Len() > 0 {
 			var left nbt.Tag
 			if l.Len() > 1 {
 				left = nbt.NewList(l.Values[:l.Len()-1]...)
 			}
-			return do(held.WithCount(1).WithTag("Patterns", left), liquid, level-1, protocol.LevelEvent_CAULDRON_CLEAN_BANNER, keep)
+			return do(held.WithCount(1).WithTag("Patterns", left), liquid, level-1, types.LevelEvent_CAULDRON_CLEAN_BANNER, keep)
 		}
 	case isShulker(held.Name) && held.Name != "minecraft:undyed_shulker_box" && !colored:
 		clean := item.Must("undyed_shulker_box", 1)
 		clean.NBT = held.NBT.Clone()
-		return do(clean, liquid, level-1, protocol.LevelEvent_CAULDRON_CLEAN_ARMOR, keep)
+		return do(clean, liquid, level-1, types.LevelEvent_CAULDRON_CLEAN_ARMOR, keep)
 	}
 	return false
 }

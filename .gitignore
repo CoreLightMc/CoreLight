@@ -6,3 +6,6 @@ nethernet.key
 # your own plugins, see GUIDE.md
 /plugins/local/
 /plugins/local.go
+# local copies of the other modules, see docs/19-develop.md
+/go.work
+/go.work.sum

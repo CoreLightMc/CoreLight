@@ -8,7 +8,9 @@ import (
 
 	"corelight/block"
 	"corelight/gamedata"
-	"corelight/nbt"
+
+	bedrockdata "github.com/CoreLightMc/BedrockData"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 // Stack is a number of the same item. The zero value is an empty slot.
@@ -24,14 +26,14 @@ type Stack struct {
 	NBT *nbt.Compound
 }
 
-var blockItems = again(func() *blockMap { return loadBlockMap("") })
+var blockItems = again(func() *blockMap { return loadBlockMap(bedrockdata.Latest().BlockItems()) })
 
 // blockMap links blocks to the items they drop as, for one version.
 type blockMap struct{ toItem, toBlock map[string]string }
 
-func loadBlockMap(suffix string) *blockMap {
+func loadBlockMap(file string) *blockMap {
 	m := &blockMap{toBlock: map[string]string{}}
-	gamedata.JSON("block_id_to_item_id_map"+suffix+".json", &m.toItem)
+	gamedata.JSON(file, &m.toItem)
 	for b, i := range m.toItem {
 		// Several blocks can share an item (such as a lit and an unlit lamp): prefer the one with its name.
 		if old, ok := m.toBlock[i]; !ok || b == i || (old != i && b < old) {

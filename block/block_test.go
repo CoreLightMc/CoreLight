@@ -3,7 +3,8 @@ package block
 import (
 	"testing"
 
-	"corelight/nbt"
+	bedrockdata "github.com/CoreLightMc/BedrockData"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
 func TestRegistry(t *testing.T) {
@@ -58,10 +59,15 @@ func TestOldWorldBlocks(t *testing.T) {
 }
 
 func TestPalettes(t *testing.T) {
-	for _, v := range dataVersions {
-		t.Run(v.suffix, func(t *testing.T) {
+	done := map[string]bool{}
+	for _, v := range bedrockdata.Profiles() {
+		if done[v.BlockStates()] {
+			continue // shares the palette of a newer version
+		}
+		done[v.BlockStates()] = true
+		t.Run(v.GameVersion, func(t *testing.T) {
 			t.Parallel()
-			p := ForProtocol(v.protocol)
+			p := ForProtocol(v.Protocol)
 			unknown := 0
 			for net, id := range p.toServer {
 				if id == Unknown() && uint32(net) != p.fallback {
@@ -72,7 +78,7 @@ func TestPalettes(t *testing.T) {
 			}
 			for _, n := range []string{"air", "stone", "oak_planks", "oak_stairs", "red_wool", "water", "player_head", "chest", "white_stained_glass"} {
 				if p.Network(Of(n)) == p.fallback {
-					t.Errorf("%s has no %s", v.suffix, n)
+					t.Errorf("%s has no %s", v.GameVersion, n)
 				}
 			}
 			t.Logf("%d states, %d of the client's unknown to the server, %d of the server's shown as info_update", len(p.toServer), unknown, p.missing)
