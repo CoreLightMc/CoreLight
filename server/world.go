@@ -90,6 +90,7 @@ type column struct {
 	saving   int   // how often it's waiting for the disk
 	damaged  bool  // couldn't be read, so it must not be written either
 	encoded  map[int64]encodedChunk
+	encoding map[int64]*chunkWait               // by version
 	boxes    map[world.BlockPos]*blockInventory // what is in the chests that were opened
 	at       world.ChunkPos
 	sky      *[256]int16 // see skyAt
@@ -297,12 +298,17 @@ func (w *World) ReadOnly() bool { return w.readOnly.Load() }
 // after unloading and loading, the map is as new. It works from everywhere.
 func (w *World) SetReadOnly(on bool) { w.readOnly.Store(on) }
 
-// read loads or makes a chunk. It runs outside the loop.
+// read loads or makes a chunk.
 func (w *World) read(pos world.ChunkPos) (*world.Chunk, error) {
-	c, err := w.storage.Load(pos)
+	c, err := w.load(pos)
 	if errors.Is(err, world.ErrNoChunk) {
 		return w.gen.chunk(pos), nil
 	}
+	return c, err
+}
+
+func (w *World) load(pos world.ChunkPos) (*world.Chunk, error) {
+	c, err := w.storage.Load(pos)
 	if err == nil {
 		joinInside(c)
 	}
@@ -318,7 +324,7 @@ func (w *World) add(pos world.ChunkPos, c *world.Chunk, err error) *column {
 		w.s.Log.Error("chunk couldn't be loaded", "world", w.folder, "err", err)
 		c = world.NewChunk(world.Ocean)
 	}
-	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, entities: map[int64]Entity{}, idle: w.now, encoded: map[int64]encodedChunk{}, damaged: err != nil, boxes: map[world.BlockPos]*blockInventory{}}
+	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, entities: map[int64]Entity{}, idle: w.now, encoded: map[int64]encodedChunk{}, encoding: map[int64]*chunkWait{}, damaged: err != nil, boxes: map[world.BlockPos]*blockInventory{}}
 	w.chunks[pos] = col
 	w.takeEntities(col)
 	w.joinBorders(pos)
@@ -349,13 +355,7 @@ func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 	if coming {
 		return
 	}
-	w.disk.Add(1)
-	w.s.disk.add(soon, func() {
-		c, err := (*world.Chunk)(nil), errors.New("it's damaged")
-		func() {
-			defer w.disk.Done()
-			w.s.protect("reading a chunk", func() { c, err = w.read(pos) })
-		}()
+	arrive := func(c *world.Chunk, err error) {
 		w.Do(func() {
 			fs := w.coming[pos]
 			delete(w.coming, pos)
@@ -363,6 +363,26 @@ func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 			for _, f := range fs {
 				w.s.protect("a new chunk", func() { f(col) })
 			}
+		})
+	}
+	w.disk.Add(1)
+	w.s.disk.add(soon, func() {
+		c, err := (*world.Chunk)(nil), errors.New("reading it failed")
+		func() {
+			defer w.disk.Done()
+			w.s.protect("reading a chunk", func() { c, err = w.load(pos) })
+		}()
+		if !errors.Is(err, world.ErrNoChunk) {
+			arrive(c, err)
+			return
+		}
+		w.s.workers.add(later, func() {
+			if w.closed.Load() {
+				return
+			}
+			c, err := (*world.Chunk)(nil), errors.New("making it failed")
+			w.s.protect("making a chunk", func() { c, err = w.gen.chunk(pos), nil })
+			arrive(c, err)
 		})
 	})
 }

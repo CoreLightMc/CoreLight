@@ -1,7 +1,7 @@
 package server
 
 import (
-	"errors"
+	"container/heap"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -11,13 +11,18 @@ import (
 type Task struct {
 	ctx    *Context
 	next   int64
+	number int64 // those of the same tick run in the order in which they were made
 	period int64
 	run    func()
 	done   atomic.Bool
 }
 
 // Cancel stops the task from running (again).
-func (t *Task) Cancel() { t.done.Store(true) }
+func (t *Task) Cancel() {
+	if !t.done.Swap(true) {
+		t.ctx.Server.cancelled.Add(1)
+	}
+}
 
 // TicksPerSecond is how often the server does its work.
 const TicksPerSecond = 20
@@ -69,51 +74,16 @@ func (c *Context) schedule(delay, period int64, f func()) *Task {
 }
 
 func (c *Context) add(t *Task, delay int64) {
-	t.next = c.Server.tick.Load() + max(1, delay)
-	c.Server.mu.Lock()
-	defer c.Server.mu.Unlock()
-	c.Server.tasks = append(c.Server.tasks, t)
+	s := c.Server
+	t.next = s.tick.Load() + max(1, delay)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.taskNumber++
+	t.number = s.taskNumber
+	heap.Push(&s.tasks, t)
 }
 
-// Async runs work outside all loops, for slow things such as databases and the web, and then passes its
-// result to done in the server's loop. work must not touch players or worlds; done may be nil.
-func Async[T any](c *Context, work func() T, done func(T)) {
-	c.working.Add(1)
-	go func() {
-		defer c.working.Add(-1)
-		var v T
-		ok := false
-		c.protect("async task", func() { v = work(); ok = true })
-		if ok && done != nil {
-			c.Server.Do(func() {
-				if c.enabled.Load() {
-					c.protect("async task", func() { done(v) })
-				}
-			})
-		}
-	}()
-}
-
-// AsyncFor is Async for work with a player or world: done runs in the right loop, wherever the player is by then. If the player
-// has left or the world is closed, it doesn't run. Without done, an error is written to the log.
-func AsyncFor[T any](c *Context, at Place, work func() (T, error), done func(T, error)) {
-	c.working.Add(1)
-	go func() {
-		defer c.working.Add(-1)
-		var v T
-		err := errors.New("the plugin crashed")
-		c.protect("async task", func() { v, err = work() })
-		if done == nil {
-			if err != nil {
-				c.Log.Error("async task failed", "err", err)
-			}
-			return
-		}
-		at.Do(c.guarded(func() { done(v, err) }))
-	}()
-}
-
-// finishWork waits for the Async work of all plugins.
+// finishWork waits for the Async and Compute work of all plugins.
 func (s *Server) finishWork(plugins []*Context) {
 	late := time.Now().Add(15 * time.Second)
 	for _, c := range plugins {
@@ -127,23 +97,53 @@ func (s *Server) finishWork(plugins []*Context) {
 	}
 }
 
+// taskHeap has the task that is due first at the front.
+type taskHeap []*Task
+
+func (h taskHeap) Len() int      { return len(h) }
+func (h taskHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
+func (h taskHeap) Less(i, j int) bool {
+	return h[i].next < h[j].next || h[i].next == h[j].next && h[i].number < h[j].number
+}
+func (h *taskHeap) Push(t any) { *h = append(*h, t.(*Task)) }
+func (h *taskHeap) Pop() any {
+	n := len(*h) - 1
+	t := (*h)[n]
+	(*h)[n] = nil
+	*h = (*h)[:n]
+	return t
+}
+
 func (s *Server) runTasks() {
 	now := s.tick.Load()
 	s.mu.Lock()
-	due := slices.Clone(s.tasks)
+	if n := s.cancelled.Load(); n > 100 && n > int64(len(s.tasks)/2) { // or they would stay in memory until they are due
+		s.tasks = slices.DeleteFunc(s.tasks, func(t *Task) bool { return t.done.Load() })
+		heap.Init(&s.tasks)
+		s.cancelled.Store(0)
+	}
+	due := s.due[:0]
+	for len(s.tasks) > 0 && s.tasks[0].next <= now {
+		due = append(due, heap.Pop(&s.tasks).(*Task))
+	}
 	s.mu.Unlock()
 	for _, t := range due {
-		if t.done.Load() || t.next > now {
+		if t.done.Load() {
 			continue
 		}
-		if t.period > 0 {
-			t.next = now + t.period
-		} else {
+		if t.period == 0 {
 			t.done.Store(true)
 		}
 		t.ctx.protect("task", t.run)
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.tasks = slices.DeleteFunc(s.tasks, func(t *Task) bool { return t.done.Load() })
+	for _, t := range due {
+		if !t.done.Load() {
+			t.next = now + t.period
+			heap.Push(&s.tasks, t)
+		}
+	}
+	s.mu.Unlock()
+	clear(due)
+	s.due = due
 }

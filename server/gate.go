@@ -10,7 +10,8 @@ import (
 // gate lets only as many worlds work at the same time as there are CPUs, and those first whose tick is due the longest.
 //
 // Without it, all worlds that have something to do would share the CPUs in small pieces, so that all of them end late, and Go
-// would choose by chance who comes next. It doesn't matter as long as there are enough CPUs.
+// would choose by chance who comes next. It doesn't matter as long as there are enough CPUs. Calculations in the background need
+// a place as well, and come after the ticks that are due.
 //
 // A place is only lent. Who keeps it for longer than lendAfter while others wait goes on working, but no longer counts: maybe it
 // doesn't work at all, but waits for something, even for another world. So worlds can never block each other here.

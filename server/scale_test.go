@@ -5,6 +5,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -81,6 +82,12 @@ func (g *gauge) start() {
 	g.ticks = map[*World][]time.Time{}
 	g.s = start(g.t, g.t.TempDir())
 	g.s.Conf.SavePlayerData = false
+	if n, _ := strconv.Atoi(os.Getenv("SCALE_WORKERS")); n > 0 {
+		g.s.workers.limit = n
+	}
+	if os.Getenv("SCALE_NOGATE") != "" {
+		g.s.workers.gate = nil
+	}
 }
 
 func (g *gauge) player(w *World, i int, at Vec3, view int) *Player {

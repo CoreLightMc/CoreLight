@@ -167,7 +167,7 @@ func (c *Context) remove() {
 	defer c.Server.mu.Unlock()
 	for _, t := range c.Server.tasks {
 		if t.ctx == c {
-			t.done.Store(true)
+			t.Cancel()
 		}
 	}
 }

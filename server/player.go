@@ -591,6 +591,12 @@ func (p *Player) wants(w *World, pos world.ChunkPos) bool {
 	return !p.closed.Load() && p.loc.World == w && loading
 }
 
+// chunkWait are the players who wait for a chunk to be encoded for their version.
+type chunkWait struct {
+	players []*Player
+	tries   int
+}
+
 func (p *Player) encodeAndSend(w *World, pos world.ChunkPos, c *column) {
 	if !p.wants(w, pos) {
 		return
@@ -601,26 +607,48 @@ func (p *Player) encodeAndSend(w *World, pos world.ChunkPos, c *column) {
 		p.sendChunk(w, pos, c, e.batch)
 		return
 	}
+	if ps := c.encoding[proto]; ps != nil {
+		ps.players = append(ps.players, p)
+		return
+	}
+	ps := &chunkWait{players: []*Player{p}}
+	c.encoding[proto] = ps
+	w.encode(pos, c, proto, ps)
+}
+
+// encode has a chunk encoded, once for all who need it.
+func (w *World) encode(pos world.ChunkPos, c *column, proto int64, ps *chunkWait) {
 	snapshot, comp := c.Clone(), w.s.compression()
-	go func() {
-		w.s.encoding <- struct{}{}
-		b, err := encodeChunk(pos, snapshot, proto, comp)
-		<-w.s.encoding
-		w.Do(func() {
-			if err != nil {
-				w.s.Log.Error("chunk couldn't be sent", "world", w.folder, "x", pos.X, "z", pos.Z, "err", err)
+	work := func() (b []byte) {
+		err := errors.New("encoding it failed")
+		w.s.protect("encoding a chunk", func() { b, err = encodeChunk(pos, snapshot, proto, comp) })
+		if err != nil {
+			w.s.Log.Error("chunk couldn't be sent", "world", w.folder, "x", pos.X, "z", pos.Z, "err", err)
+		}
+		return b
+	}
+	done := func(b []byte) {
+		c.encoded[proto] = encodedChunk{snapshot.Version, b}
+		if ps.players = slices.DeleteFunc(ps.players, func(p *Player) bool { return !p.wants(w, pos) }); len(ps.players) > 0 && c.Version != snapshot.Version { // changed meanwhile
+			ps.tries++
+			w.encode(pos, c, proto, ps)
+			return
+		}
+		delete(c.encoding, proto)
+		for _, p := range ps.players {
+			if p.wants(w, pos) { // one may be there twice
+				w.s.protect("sending a chunk", func() { p.sendChunk(w, pos, c, b) })
 			}
-			c.encoded[proto] = encodedChunk{snapshot.Version, b}
-			if !p.wants(w, pos) {
-				return
-			}
-			if c.Version != snapshot.Version { // changed meanwhile
-				p.encodeAndSend(w, pos, c)
-				return
-			}
-			p.sendChunk(w, pos, c, b)
-		})
-	}()
+		}
+	}
+	if ps.tries >= 3 { // it changes all the time, and nobody would ever get it
+		done(work())
+		return
+	}
+	w.s.workers.add(soon, func() {
+		b := work()
+		w.Do(func() { done(b) })
+	})
 }
 
 func (p *Player) sendChunk(w *World, pos world.ChunkPos, c *column, b []byte) {

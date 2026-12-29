@@ -32,7 +32,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.6.3"
+	Version = "0.6.4"
 )
 
 // Server is a running server.
@@ -54,7 +54,11 @@ type Server struct {
 	stopping     atomic.Bool
 	whitelist    atomic.Bool
 	pong         atomic.Pointer[string]
-	encoding     chan struct{}              // limits the goroutines that encode chunks
+	workers      *pool // makes and encodes chunks
+	calculations *pool // of plugins
+	async        *asyncQueue
+	cancelled    atomic.Int64               // tasks that are still in tasks
+	due          []*Task                    // for runTasks
 	loading      sync.Mutex                 // held while a world is opened
 	open         sync.WaitGroup             // the worlds whose loop hasn't ended
 	roster       sync.Mutex                 // held while the clients' lists of players are changed
@@ -74,7 +78,8 @@ type Server struct {
 	worlds      map[string]*World
 	players     map[string]*Player // everyone who has logged in, by lower-case name
 	online      []*Player          // those who have joined, in that order. It's replaced, never changed.
-	tasks       []*Task
+	tasks       taskHeap
+	taskNumber  int64
 	plugins     []*Context
 	permissions map[string]Default
 }
@@ -91,8 +96,17 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	}
 	budget := cpus.Use(int(conf.Performance.CPU))
 	s := &Server{budget: budget, worldGate: newGate(budget.CPUs), Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, players: map[string]*Player{},
-		permissions: map[string]Default{}, encoding: make(chan struct{}, max(1, runtime.NumCPU()-1))}
-	log.Info("CPUs", "use", budget.CPUs, "because of", budget.Reason)
+		permissions: map[string]Default{}}
+	workers := int(conf.Performance.Workers)
+	if workers == 0 {
+		// A quarter is left for the worlds and the network. The gate sees to it that there aren't too many with few CPUs; the second
+		// one is ready when the first one ends, or else Go would turn to something else in between.
+		workers = max(2, budget.CPUs*3/4)
+	}
+	s.workers = &pool{s: s, gate: s.worldGate, limit: workers}
+	s.calculations = &pool{s: s, gate: s.worldGate, limit: max(1, budget.CPUs/2)}
+	s.async = newAsyncQueue(max(1, budget.CPUs/2), max(1, budget.CPUs*3/4))
+	log.Info("CPUs", "use", budget.CPUs, "because of", budget.Reason, "workers", s.workers.limit)
 	s.disk = &pool{s: s, limit: max(2, min(8, budget.CPUs))}
 	s.files = playerFiles{pool: s.disk, waiting: map[string]*playerFile{}}
 	s.loop.main = true

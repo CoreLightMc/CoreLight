@@ -1,10 +1,14 @@
 package server
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 // pool does work outside the loops with a limited number of goroutines. They only exist while there is something to do.
 type pool struct {
 	s       *Server
+	gate    *gate // for calculations: worlds whose tick is due go first
 	mu      sync.Mutex
 	limit   int
 	running int
@@ -33,6 +37,7 @@ func (p *pool) add(kind int, f func()) {
 }
 
 func (p *pool) work() {
+	at := newPlace()
 	for {
 		p.mu.Lock()
 		kind := soon
@@ -51,7 +56,13 @@ func (p *pool) work() {
 			p.queues[kind] = nil
 		}
 		p.mu.Unlock()
+		if p.gate == nil {
+			p.s.protect("background work", f)
+			continue
+		}
+		p.gate.enter(at, time.Now().Add(tickTime)) // after so long it's as important as a tick
 		p.s.protect("background work", f)
+		p.gate.leave(at)
 	}
 }
 

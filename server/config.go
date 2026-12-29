@@ -56,7 +56,8 @@ type Config struct {
 	Debug                bool     `yaml:"debug"`
 
 	Performance struct {
-		CPU autoNumber `yaml:"cpu"`
+		CPU     autoNumber `yaml:"cpu"`
+		Workers autoNumber `yaml:"workers"`
 	} `yaml:"performance"`
 
 	Ticking struct {
@@ -137,6 +138,8 @@ performance:
   # How many logical CPUs the server may use at the same time. auto takes all that the system or the container allows.
   # The server works with one as well; more CPUs help when several worlds are busy or many new chunks are needed.
   cpu: auto
+  # How many chunks are made and encoded at the same time. auto is three quarters of the CPUs, at least 2.
+  workers: auto
 # Databases for plugins that need one. Leave user or host empty if you have none.
 mysql:
   host: 127.0.0.1
