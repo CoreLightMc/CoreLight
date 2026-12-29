@@ -179,7 +179,7 @@ Ask another player to join, preferably using a different game version.
 
 ## 11. Example Plugins
 
-1. Run `stop`. Copy the `ruby` and `shop` directories from `examples` into `plugins/local` (create `local` if it does not exist), then run `start.bat`.
+1. Run `stop`. Copy the `ruby`, `shop`, and `furniture` directories from `examples` into `plugins/local` (create `local` if it does not exist), then run `start.bat`.
 2. Join the server and accept the resource pack. Then run:
 
 ```
@@ -198,6 +198,11 @@ Ask another player to join, preferably using a different game version.
 | 11-3 | Click the lamp | It turns on and off |
 | 11-4 | Equip the crown | It is visible on your head |
 | 11-5 | Buy something in the shop and attempt to take the menu buttons themselves | The purchase succeeds, but the buttons cannot be taken |
+| 11-6 | Run `/furniture` and place the chair, table, and lamp | They have their models, and the front of the chair faces you |
+| 11-7 | Right-click the chair and the lamp several times | The cushion changes between red, blue, and green; the lamp turns on and off and lights its surroundings |
+| 11-8 | Place the colored window and look through it | It is translucent |
+| 11-9 | In Survival, jump on the trampoline from a height | It throws you up again without damage; it does not when you sneak |
+| 11-10 | Right-click the present | It disappears and you get a diamond |
 
 ## 12. Before Opening to the Public
 

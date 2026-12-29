@@ -2,7 +2,7 @@
 
 [Guide Contents](GUIDE.md)
 
-Registration and texture rules are the same as for [custom items](15-custom-items.md). Complete example: [examples/ruby](../examples/ruby/ruby.go).
+Registration and texture rules are the same as for [custom items](15-custom-items.md). Complete examples: [examples/ruby](../examples/ruby/ruby.go), and [examples/furniture](../examples/furniture/furniture.go) for models, several looks, and translucent blocks.
 
 ```go
 //go:embed images/ruby_ore.png

@@ -47,7 +47,7 @@ var (
 	makes   = flag.Bool("craft", false, "test crafting, a furnace, an anvil and other tables in a flat world; needs -stay 26s and the same permissions")
 	nature  = flag.Bool("world", false, "test water, pots, frames, bone meal, sand and TNT in a flat world; needs -stay 20s and the same permissions")
 	little  = flag.Bool("small", false, "test a book, a beacon, a painting, a rocket, a map and sleeping in a flat world; needs -stay 26s and the same permissions")
-	addons  = flag.Bool("plugins", false, "test custom blocks and items and a chest menu in a flat world with the example plugins; needs -stay 14s and the same permissions")
+	addons  = flag.Bool("plugins", false, "test custom blocks and items and a chest menu in a flat world with the example plugins; needs -stay 24s and the same permissions")
 	enemy   = flag.String("foe", "", "with -fight: the game version of the opponents, empty for the same one. A proxy takes two new bots without an account for one player")
 	saved   = flag.Bool("saved", false, "with -items: the inventory of the last time must be there")
 	tour    = flag.String("tour", "", "comma separated worlds between which the bots go all the time; they need the permission for /world")
@@ -158,6 +158,7 @@ type bot struct {
 	nature  worldTest
 	smalls  smallTest
 	goods   protocol.ItemInstance // the first slot of a menu
+	thrown  float32               // the fastest speed upwards that the server gave the bot
 }
 
 func (b *bot) report(format string, a ...any) {

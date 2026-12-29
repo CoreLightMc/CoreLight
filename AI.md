@@ -29,7 +29,7 @@ lists all methods of a player). If you can't look, tell the user which file you 
 | `plugins/local/<name>/<name>.go` | the user's plugins; one folder each, not part of the project's git |
 | `run/` | the server's folder: settings, worlds, players, `plugin_data/<Plugin>/` |
 | `run/server.properties`, `run/server.yml` | settings |
-| `examples/` | four complete plugins to learn from |
+| `examples/` | five complete plugins to learn from |
 | `docs/` | a guide for every part, in Persian, with code |
 
 Build and run on Windows: double-click `start.bat`. Or by hand, in the project's folder:
@@ -501,4 +501,5 @@ Ask the user for the lines of the log around the error, but never for `server.ym
 | [examples/shop](examples/shop/shop.go) | a shop in a chest menu |
 | [examples/homes](examples/homes/homes.go) | homes in MySQL |
 | [examples/ruby](examples/ruby/ruby.go) | custom items, armour, food, blocks |
+| [examples/furniture](examples/furniture/furniture.go) | custom blocks with models |
 | [ROADMAP.md](docs/ROADMAP.md) | what works, what is missing, what hasn't been tried in the real game |

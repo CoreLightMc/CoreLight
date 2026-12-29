@@ -13,18 +13,21 @@ import (
 )
 
 // The test of what plugins add, for a flat world on a server with the example plugins (go build -tags examples): a bot mines
-// a custom ore, switches on a custom lamp and buys bread in a chest menu.
+// a custom ore, switches on a custom lamp, buys bread in a chest menu, and places furniture and jumps on it.
 
 type customBlock struct {
 	name   string
 	states int
 }
 
-// The custom things of examples/ruby. The game numbers blocks by a hash of their names, items by their names.
+// The custom things of examples/ruby and examples/furniture. The game numbers blocks by a hash of their names, items by their names.
 var (
-	customBlocks = []customBlock{{"example:ruby_lamp", 8}, {"example:ruby_ore", 1}}
-	customItems  = []string{"example:ruby", "example:ruby_apple", "example:ruby_crown", "example:ruby_pickaxe", "example:ruby_sword"}
+	customBlocks = []customBlock{{"example:ruby_lamp", 8}, {"example:ruby_ore", 1},
+		{"furniture:chair", 12}, {"furniture:table", 1}, {"furniture:lamp", 2}, {"furniture:window", 1}, {"furniture:trampoline", 1}, {"furniture:present", 1}}
+	customItems = []string{"example:ruby", "example:ruby_apple", "example:ruby_crown", "example:ruby_pickaxe", "example:ruby_sword"}
 )
+
+var furniture = []string{"furniture:chair", "furniture:table", "furniture:lamp", "furniture:window", "furniture:trampoline", "furniture:present"}
 
 func nameHash(s string) uint64 {
 	h := fnv.New64()
@@ -57,6 +60,12 @@ func (b *bot) handlePlugins(pk packet.Packet) {
 		if pk.NeedsResponse {
 			_ = b.conn.WritePacket(&packet.NetworkStackLatency{Timestamp: pk.Timestamp})
 		}
+	case *packet.SetActorMotion:
+		b.mu.Lock()
+		if pk.EntityRuntimeID == b.me() {
+			b.thrown = max(b.thrown, pk.Velocity.Y())
+		}
+		b.mu.Unlock()
 	case *packet.InventoryContent:
 		b.mu.Lock()
 		if int(pk.WindowID) == b.build.window && len(pk.Content) > 0 {
@@ -71,6 +80,7 @@ func (b *bot) actPlugins(tick uint64) packet.Packet {
 	defer b.mu.Unlock()
 	t, it := &b.build, &b.items
 	at := func(dx, y int32) protocol.BlockPos { return protocol.BlockPos{t.x + dx, y, t.z + 3} }
+	row := func(n, y int32) protocol.BlockPos { return protocol.BlockPos{t.x + n - 2, y, t.z + 2} }
 	top, front := mgl32.Vec3{0.5, 1, 0.5}, mgl32.Vec3{0.5, 0.5, 0}
 	feet := mgl32.Vec3{float32(t.x) + 0.5, 4 + 1.62, float32(t.z) + 0.5}
 	var acts []protocol.PlayerBlockAction
@@ -93,7 +103,7 @@ func (b *bot) actPlugins(tick uint64) packet.Packet {
 		game := b.conn.GameData()
 		ours := 0
 		for _, c := range game.CustomBlocks { // the newest versions get some of the game's own this way too
-			if strings.HasPrefix(c.Name, "example:") {
+			if strings.HasPrefix(c.Name, "example:") || strings.HasPrefix(c.Name, "furniture:") {
 				ours++
 			}
 		}
@@ -156,10 +166,45 @@ func (b *bot) actPlugins(tick uint64) packet.Packet {
 		if !t.closed {
 			b.wrong("the menu wasn't closed")
 		}
+		b.command("/clear")
+	case 205:
+		b.command("/furniture")
+	case 225, 228, 231, 234, 237, 240:
+		n := int32(tick-225) / 3
+		b.click(int(n), row(n, 3), 1, top)
+	case 255:
+		for n, name := range furniture {
+			b.is(row(int32(n), 4), name)
+			t.updates[row(int32(n), 4)] = 0
+		}
+		for _, n := range []int32{0, 2, 5} { // the chair, the lamp and the present
+			b.click(8, row(n, 4), 2, front)
+		}
+	case 270:
+		b.is(row(0, 4), "furniture:chair")
+		b.is(row(2, 4), "furniture:lamp")
+		b.is(row(5, 4), "air")
+		if t.updates[row(0, 4)] == 0 || t.updates[row(2, 4)] == 0 {
+			b.wrong("a click doesn't change the chair and the lamp")
+		}
+		if n := has("minecraft:diamond"); n != 1 {
+			b.wrong("%d diamonds from the present", n)
+		}
+		b.thrown = 0
+		p := row(4, 13)
+		b.command(fmt.Sprintf("/tp %d.5 13 %d.5", p[0], p[2]))
+	case 330:
+		if b.thrown < 0.9 {
+			b.wrong("the trampoline throws with %.2f", b.thrown)
+		}
 		t.finished = true
 	}
-	if tick < 44 {
+	switch {
+	case tick < 44, tick >= 270 && tick < 290:
 		feet = b.at
+	case tick >= 290: // falling on the trampoline and staying there
+		p := row(4, 0)
+		feet = mgl32.Vec3{float32(p[0]) + 0.5, max(5, 13-0.5*float32(tick-289)) + 1.62, float32(p[2]) + 0.5}
 	}
 	return b.input(feet, 0, tick, acts...)
 }

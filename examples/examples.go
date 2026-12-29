@@ -4,6 +4,7 @@
 package examples
 
 import (
+	_ "corelight/examples/furniture"
 	_ "corelight/examples/hello"
 	_ "corelight/examples/homes"
 	_ "corelight/examples/ruby"

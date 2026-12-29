@@ -24,7 +24,7 @@ This chapter is not required for plugin development.
 - `tools/bot` with `-craft -stay 26s` crafts items, smelts iron, and tests anvils, enchanting tables, and smithing tables in a flat world.
 - `tools/bot` with `-world -stay 20s` tests water, flower pots, item frames, bone meal, falling sand, and TNT in a flat world.
 - `tools/bot` with `-small -stay 26s` writes books, places beacons and paintings, tests rockets and maps, and sleeps until morning in a flat world.
-- `tools/bot` with `-plugins -stay 14s` tests blocks, items, and menus from sample plugins; the server must be built with `-tags examples`.
+- `tools/bot` with `-plugins -stay 24s` tests blocks, items, and menus from sample plugins; the server must be built with `-tags examples`.
 - `tools/bot` with `-nethernet` connects using NetherNet instead of RakNet and works with all other tests; the server must have `xbox-auth=off`.
 - `tools/bot` with `-tour home,a,b -copies 10` sends bots to another world every two seconds. A single bot process cannot support much more than 150 players; for heavier loads, run multiple processes with separate `-versions`. Behind a proxy, `-fight` requires `-foe 1.21.50`.
 - The `server` tests detect improper access to a player or world from another loop.

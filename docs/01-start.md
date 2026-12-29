@@ -40,7 +40,7 @@ go build -o bin/corelight.exe .
 
 ## Trying the examples
 
-There are four example plugins in the `examples` directory:
+There are five example plugins in the `examples` directory:
 
 | Directory | What it demonstrates |
 |---|---|
@@ -48,6 +48,7 @@ There are four example plugins in the `examples` directory:
 | `examples/shop` | Chest menu and item-based purchases |
 | `examples/homes` | MySQL database |
 | `examples/ruby` | Custom items, armor, food and blocks with textures |
+| `examples/furniture` | Custom blocks with Blockbench models |
 
 Copy one example directory into `plugins/local/`, or build all examples together:
 
