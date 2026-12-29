@@ -78,12 +78,18 @@ func readLevel(path string) (*Level, error) {
 	return l, nil
 }
 
-func (l *Level) save(path string) error {
+func (l *Level) save(path string) error { return writeLevel(path, l.Encode()) }
+
+// Encode returns the content of level.dat.
+func (l *Level) Encode() []byte {
 	l.Tag.SetInt("StorageVersion", storageVersion)
 	l.Tag.SetInt("NetworkVersion", max(networkVersion, l.Tag.GetInt("NetworkVersion")))
 	raw := nbt.Write(l.Tag, nbt.LittleEndian)
 	b := binary.LittleEndian.AppendUint32(nil, storageVersion)
-	b = append(binary.LittleEndian.AppendUint32(b, uint32(len(raw))), raw...)
+	return append(binary.LittleEndian.AppendUint32(b, uint32(len(raw))), raw...)
+}
+
+func writeLevel(path string, b []byte) error {
 	if err := os.MkdirAll(path, 0o755); err != nil {
 		return err
 	}

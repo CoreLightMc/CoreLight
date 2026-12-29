@@ -27,7 +27,7 @@ func wanderer(t *testing.T, s *Server, name string) *Player {
 		s.mu.Unlock()
 		p.SetDisplayName(name)
 		var err error
-		if p.data, err = loadPlayerData(s.Path, name); err != nil {
+		if p.data, err = s.files.load(s.Path, name); err != nil {
 			t.Error(err)
 		}
 	})

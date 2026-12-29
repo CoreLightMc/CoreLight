@@ -503,6 +503,9 @@ func (s *Storage) Save(pos ChunkPos, c *Chunk, all bool) error {
 // SaveLevel writes level.dat.
 func (s *Storage) SaveLevel() error { return s.Level.save(s.Path) }
 
+// WriteLevel writes what Level.Encode returned to level.dat. Unlike SaveLevel it doesn't use the Level.
+func (s *Storage) WriteLevel(b []byte) error { return writeLevel(s.Path, b) }
+
 // Map reads the data of a map, as it's saved, or nil if the world doesn't have it.
 func (s *Storage) Map(id int64) ([]byte, error) { return s.get(fmt.Appendf(nil, "map_%d", id)) }
 

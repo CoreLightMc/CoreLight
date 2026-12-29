@@ -155,12 +155,11 @@ func (w *World) saveMaps(closing bool) {
 		m.changed = false
 		m.mu.Unlock()
 		if changed && !w.ReadOnly() {
-			b := m.encode()
-			w.io <- func() {
-				if err := w.storage.SaveMap(m.id, b); err != nil {
+			w.write(func() {
+				if err := w.storage.SaveMap(m.id, m.encode()); err != nil {
 					w.s.Log.Error("a map couldn't be saved", "world", w.folder, "err", err)
 				}
-			}
+			})
 		}
 		return true
 	})
@@ -180,8 +179,12 @@ func (p *Player) findMap(id int64, in string, f func(*Map)) {
 	}
 	for _, w := range worlds {
 		w.Do(func() { // so that the world isn't closed meanwhile
-			select {
-			case w.io <- func() {
+			if w.s.disk.waiting() > 1024 {
+				return // the disk is far behind; the player's client asks again
+			}
+			w.disk.Add(1)
+			w.s.disk.add(soon, func() {
+				defer w.disk.Done()
 				b, err := w.storage.Map(id)
 				if err != nil || b == nil {
 					return
@@ -190,9 +193,7 @@ func (p *Player) findMap(id int64, in string, f func(*Map)) {
 					v, _ := s.maps.LoadOrStore(id, m)
 					p.Do(func() { f(v.(*Map)) })
 				}
-			}:
-			default: // the disk is far behind; the player's client asks again
-			}
+			})
 		})
 	}
 }

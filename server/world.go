@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"corelight/block"
@@ -58,8 +59,11 @@ type World struct {
 	gen      generator
 	chunks   map[world.ChunkPos]*column
 	entities map[int64]Entity
-	io       chan func() // the world's reads and writes, in order
-	ioDone   chan struct{}
+	writes   serial
+	disk     sync.WaitGroup                     // reads and writes that aren't done
+	coming   map[world.ChunkPos][]func(*column) // chunks that are being read or made, and who waits for them
+	unsaved  unsaved
+	saveAt   int64 // so that not all worlds save in the same tick
 	time     int64
 	readOnly atomic.Bool
 	// TimeStopped keeps the time as it is.
@@ -83,8 +87,8 @@ type column struct {
 	viewers  map[*Player]struct{}
 	entities map[int64]Entity
 	idle     int64 // the tick since when nobody has used it
-	saving   bool
-	damaged  bool // couldn't be read, so it must not be written either
+	saving   int   // how often it's waiting for the disk
+	damaged  bool  // couldn't be read, so it must not be written either
 	encoded  map[int64]encodedChunk
 	boxes    map[world.BlockPos]*blockInventory // what is in the chests that were opened
 	at       world.ChunkPos
@@ -171,7 +175,7 @@ func (s *Server) makeWorld(name, kind, options string, seed int64) (*World, erro
 }
 
 func (s *Server) addWorld(name string, st *world.Storage) *World {
-	w := &World{VoidY: world.MinY - 16, NothingGrows: !slices.Contains(s.Conf.Ticking.Worlds, name) && !slices.Contains(s.Conf.Ticking.Worlds, "*"), s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, entities: map[int64]Entity{}, machines: map[world.BlockPos]struct{}{}, io: make(chan func(), 1024), ioDone: make(chan struct{}),
+	w := &World{VoidY: world.MinY - 16, NothingGrows: !slices.Contains(s.Conf.Ticking.Worlds, name) && !slices.Contains(s.Conf.Ticking.Worlds, "*"), s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, entities: map[int64]Entity{}, machines: map[world.BlockPos]struct{}{}, coming: map[world.ChunkPos][]func(*column){}, writes: serial{pool: s.disk},
 		time: st.Level.Time()}
 	log := s.Log.With("world", name)
 	st.Report = func(problem string) { log.Warn("problem in the map", "problem", problem) }
@@ -182,16 +186,11 @@ func (s *Server) addWorld(name string, st *world.Storage) *World {
 		log.Warn("new land of this world will be empty", "reason", err)
 		w.gen = voidGenerator{}
 	}
-	go func() {
-		defer close(w.ioDone)
-		for f := range w.io {
-			f()
-		}
-	}()
 	w.init()
 	w.gate, w.place = s.worldGate, newPlace()
 	s.open.Add(1)
 	s.mu.Lock()
+	w.saveAt = int64(len(s.worlds)) * 7
 	s.worlds[strings.ToLower(name)] = w
 	s.mu.Unlock()
 	go w.live()
@@ -291,85 +290,12 @@ func (w *World) Server() *Server { return w.s }
 // exact place is found when the player arrives.
 func (w *World) SpawnLocation() Location { return Location{World: w, spawn: true} }
 
-func (w *World) close() error {
-	w.closed.Store(true)
-	w.save(true)
-	close(w.io)
-	<-w.ioDone
-	return w.storage.Close()
-}
-
-func (w *World) saveAll() {
-	w.Save()
-	for _, p := range w.players {
-		if p.joined.Load() {
-			p.save()
-		}
-	}
-}
-
-// Save writes what has changed to the disk, in the background.
-func (w *World) Save() { w.save(false) }
-
 // ReadOnly tells whether the world stays on the disk as it is.
 func (w *World) ReadOnly() bool { return w.readOnly.Load() }
 
 // SetReadOnly makes a world forget its changes when it's closed instead of saving them. That's good for the maps of small games:
 // after unloading and loading, the map is as new. It works from everywhere.
 func (w *World) SetReadOnly(on bool) { w.readOnly.Store(on) }
-
-func (w *World) save(closing bool) {
-	w.saveMaps(closing)
-	if w.ReadOnly() {
-		return
-	}
-	w.storage.Level.SetTime(w.time)
-	for pos, c := range w.chunks {
-		if c.Changed() && !c.damaged {
-			w.saveChunk(pos, c)
-		}
-	}
-	if closing {
-		w.io <- w.saveLevel
-	} else {
-		w.saveLevel() // level.dat isn't safe to use in the background
-	}
-}
-
-func (w *World) saveLevel() {
-	if w.ReadOnly() {
-		return
-	}
-	if err := w.storage.SaveLevel(); err != nil {
-		w.s.Log.Error("level.dat couldn't be saved", "world", w.folder, "err", err)
-	}
-}
-
-func (w *World) saveChunk(pos world.ChunkPos, c *column) {
-	for _, b := range c.boxes {
-		b.store()
-	}
-	snapshot := c.Clone()
-	for _, e := range c.entities {
-		if t := e.save(); t != nil {
-			snapshot.Entities = append(snapshot.Entities, t)
-		}
-	}
-	c.BlocksChanged, c.BiomesChanged, c.OtherChanged = false, false, false
-	c.saving = true
-	w.io <- func() {
-		err := w.storage.Save(pos, snapshot, false)
-		if err != nil {
-			w.s.Log.Error("chunk couldn't be saved", "world", w.folder, "err", err)
-		}
-		w.Do(func() {
-			c.saving = false
-			if err != nil {
-				c.BlocksChanged, c.OtherChanged = true, true // try again next time
-			}
-		})
-	}
-}
 
 // read loads or makes a chunk. It runs outside the loop.
 func (w *World) read(pos world.ChunkPos) (*world.Chunk, error) {
@@ -418,14 +344,27 @@ func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 		f(c)
 		return
 	}
-	select {
-	case w.io <- func() {
-		raw, err := w.read(pos)
-		w.Do(func() { f(w.add(pos, raw, err)) })
-	}:
-	default: // the disk is far behind; don't let the loop hang on a full queue
-		w.Do(func() { f(w.column(pos)) })
+	fs, coming := w.coming[pos]
+	w.coming[pos] = append(fs, f)
+	if coming {
+		return
 	}
+	w.disk.Add(1)
+	w.s.disk.add(soon, func() {
+		c, err := (*world.Chunk)(nil), errors.New("it's damaged")
+		func() {
+			defer w.disk.Done()
+			w.s.protect("reading a chunk", func() { c, err = w.read(pos) })
+		}()
+		w.Do(func() {
+			fs := w.coming[pos]
+			delete(w.coming, pos)
+			col := w.add(pos, c, err)
+			for _, f := range fs {
+				w.s.protect("a new chunk", func() { f(col) })
+			}
+		})
+	})
 }
 
 func (w *World) tick() {
@@ -433,8 +372,10 @@ func (w *World) tick() {
 	for _, p := range slices.Clone(w.players) {
 		w.s.protect("tick of a player", p.tick)
 	}
-	if n := int64(w.s.Conf.AutosaveMinutes) * 60 * TicksPerSecond; n > 0 && w.now%n == 0 && !w.s.noSaving.Load() {
+	if n := int64(w.s.Conf.AutosaveMinutes) * 60 * TicksPerSecond; n > 0 && (w.now+w.saveAt)%n == 0 && !w.s.noSaving.Load() {
 		w.saveAll()
+	} else {
+		w.saveMore()
 	}
 	if !w.TimeStopped {
 		w.time++
@@ -460,11 +401,11 @@ func (w *World) tick() {
 			continue
 		}
 		clear(c.encoded)
-		if c.saving || w.now-c.idle < 30*TicksPerSecond {
+		if c.saving > 0 || w.now-c.idle < 30*TicksPerSecond {
 			continue
 		}
 		if c.Changed() && !c.damaged {
-			if !w.ReadOnly() { // otherwise it stays in memory, or the change would be lost too early
+			if !w.ReadOnly() && w.writes.waiting() < maxWrites { // otherwise it stays in memory, or the change would be lost too early
 				w.saveChunk(pos, c)
 			}
 			continue // it's removed when that is done

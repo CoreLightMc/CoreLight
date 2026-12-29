@@ -28,15 +28,21 @@ type playerData struct {
 	new  bool
 }
 
-func loadPlayerData(dir, name string) (*playerData, error) {
+func playerPath(dir, name string) (string, error) {
 	if !network.ValidName(name) { // it's part of a path
-		return nil, fmt.Errorf("invalid name %q", name)
+		return "", fmt.Errorf("invalid name %q", name)
 	}
-	d := &playerData{path: filepath.Join(dir, "players", strings.ToLower(name)+".dat")}
-	raw, err := os.ReadFile(d.path)
+	return filepath.Join(dir, "players", strings.ToLower(name)+".dat"), nil
+}
+
+func loadPlayerData(dir, name string) (*playerData, error) {
+	path, err := playerPath(dir, name)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		d.tag, d.new = &nbt.Compound{}, true
-		return d, nil
+		return &playerData{path: path, tag: &nbt.Compound{}, new: true}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -49,10 +55,16 @@ func loadPlayerData(dir, name string) (*playerData, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d.tag, _, err = nbt.ReadCompound(b, nbt.BigEndian); err == nil {
-		renameOld(d.tag)
+	return parsePlayer(path, b)
+}
+
+func parsePlayer(path string, b []byte) (*playerData, error) {
+	t, _, err := nbt.ReadCompound(b, nbt.BigEndian)
+	if err != nil {
+		return nil, err
 	}
-	return d, err
+	renameOld(t)
+	return &playerData{path: path, tag: t}, nil
 }
 
 func (d *playerData) world() string { return d.tag.GetString("Level") }
@@ -281,15 +293,19 @@ func (d *playerData) set(p *Player) {
 	d.tag.SetLong("lastPlayed", now)
 }
 
-func (d *playerData) save() error {
+func (d *playerData) encode() []byte { return nbt.Append(nil, d.tag, nbt.BigEndian) }
+
+func (d *playerData) save() error { return writePlayer(d.path, d.encode()) }
+
+func writePlayer(path string, b []byte) error {
 	var buf bytes.Buffer
 	z := gzip.NewWriter(&buf)
-	z.Write(nbt.Append(nil, d.tag, nbt.BigEndian))
+	z.Write(b)
 	if err := z.Close(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(d.path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return writeFile(d.path, buf.Bytes())
+	return writeFile(path, buf.Bytes())
 }

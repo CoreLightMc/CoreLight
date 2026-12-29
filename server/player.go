@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -77,7 +78,8 @@ type Player struct {
 	headYaw  float64
 	mode     GameMode
 	data     *playerData
-	display  atomic.Pointer[string] // name in chat
+	fetch    func() (*playerData, error) // gives what was read from the player's file
+	display  atomic.Pointer[string]      // name in chat
 	nameTag  string
 	scoreTag string
 	joinedAt time.Time
@@ -235,13 +237,23 @@ func (p *Player) sendBlock(pos world.BlockPos, id block.ID) {
 
 // ---- coming and going
 
+// fetchData reads the player's file, which takes too long for a loop.
+func (p *Player) fetchData() {
+	data, err := (*playerData)(nil), errors.New("the file is damaged")
+	p.s.protect("reading a player's file", func() { data, err = p.s.files.load(p.s.Path, p.Name()) })
+	p.fetch = func() (*playerData, error) { return data, err }
+}
+
 // spawn finds out where the player belongs, and sends them to that world.
 func (p *Player) spawn() {
 	s := p.s
 	if p.data != nil || p.closed.Load() {
 		return
 	}
-	data, err := loadPlayerData(s.Path, p.Name())
+	if p.fetch == nil {
+		p.fetchData()
+	}
+	data, err := p.fetch()
 	if err != nil {
 		s.Log.Error("player data couldn't be loaded", "player", p.Name(), "err", err)
 		p.Disconnect("Your player data couldn't be loaded. Please tell the staff.") // joining anyway would overwrite it
@@ -389,7 +401,7 @@ func (p *Player) leave(reason string) {
 	s := p.s
 	defer func() { // whatever happens before, the player must be able to come back
 		s.mu.Lock()
-		if s.players[strings.ToLower(p.Name())] == p { // only now, or the player could come back before the file is written
+		if s.players[strings.ToLower(p.Name())] == p { // only now, or the player could come back before they are saved
 			delete(s.players, strings.ToLower(p.Name()))
 		}
 		s.mu.Unlock()
@@ -486,9 +498,7 @@ func (p *Player) save() {
 		return
 	}
 	p.data.set(p)
-	if err := p.data.save(); err != nil {
-		p.s.Log.Error("player data couldn't be saved", "player", p.Name(), "err", err)
-	}
+	p.s.files.write(p.data.path, p.data.encode())
 }
 
 // ---- the world around the player

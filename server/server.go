@@ -32,7 +32,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.6.2"
+	Version = "0.6.3"
 )
 
 // Server is a running server.
@@ -67,6 +67,8 @@ type Server struct {
 	complained   sync.Map // places in plugins that a warning was given for
 	budget       cpus.Budget
 	worldGate    *gate
+	disk         *pool // work that waits for files
+	files        playerFiles
 
 	mu          sync.RWMutex // for what follows
 	worlds      map[string]*World
@@ -91,6 +93,8 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	s := &Server{budget: budget, worldGate: newGate(budget.CPUs), Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, players: map[string]*Player{},
 		permissions: map[string]Default{}, encoding: make(chan struct{}, max(1, runtime.NumCPU()-1))}
 	log.Info("CPUs", "use", budget.CPUs, "because of", budget.Reason)
+	s.disk = &pool{s: s, limit: max(2, min(8, budget.CPUs))}
+	s.files = playerFiles{pool: s.disk, waiting: map[string]*playerFile{}}
 	s.loop.main = true
 	s.loop.init()
 	s.whitelist.Store(conf.Whitelist)
@@ -252,6 +256,7 @@ func (s *Server) shutdown() {
 		w.end()
 	}
 	s.open.Wait()
+	s.files.all.Wait()
 	for _, w := range s.Worlds() {
 		if w.err != nil {
 			s.Log.Error("world couldn't be saved", "world", w.Name(), "err", w.err)
@@ -424,6 +429,7 @@ func (s *Server) accept(c *network.Conn) {
 			return
 		}
 	}
+	p.fetchData()
 	waiting := make(chan struct{}, 256) // a player can't fill the loop's queue
 	problems := 0
 	err := c.Read(func(pk packet.Packet) {
