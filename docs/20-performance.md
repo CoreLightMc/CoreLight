@@ -70,3 +70,32 @@ SCALE=mixed,crowded GOMAXPROCS=2 go test ./server -run TestScale -v
 ```
 
 `GOMAXPROCS` limits Go. To limit the whole process, use `taskset -c 0,1` on Linux or `start /affinity 3` on Windows. Always compare two versions on the same computer, in turns, and more than once: other programs and the temperature of the CPU change the results. The loads show which version is better, not how many players a server can hold.
+
+### Results of v0.6.6
+
+Before (v0.6.0) and after, on a shared Linux server with a Xeon E5-2667 v4, at the lowest priority on 1, 2, 4 and 8 logical CPUs. Each cell has the ticks per second of the slowest world and the longest gap between two ticks in 99% of cases. All values are the averages of two runs, except in the last three rows, which were measured once.
+
+| Load | CPUs | Before | After |
+|---|---|---|---|
+| Plugins that calculate all the time in `Async` | 1 | 1.6, 1308 ms | 20.0, 82 ms |
+| | 2 | 14.4, 352 ms | 20.0, 62 ms |
+| | 4 | 10.4, 282 ms | 17.9, 114 ms |
+| | 8 | 18.0, 152 ms | 20.0, 101 ms |
+| 16 worlds with 24000 mobs each | 1 | 2.9, 662 ms | 2.9, 418 ms |
+| | 2 | 5.5, 405 ms | 6.0, 225 ms |
+| | 4 | 10.7, 216 ms | 10.8, 124 ms |
+| | 8 | 19.3, 102 ms | 20.0, 78 ms |
+| Mobs, new land, saving, and calculations together | 1 | 17.7, 143 ms | 18.4, 158 ms |
+| | 2 | 19.8, 102 ms | 20.0, 103 ms |
+| | 4 | 19.9, 77 ms | 20.0, 85 ms |
+| | 8 | 20.0, 53 ms | 20.0, 63 ms |
+| Too much work for one world through `Do` | 1 | 0.6, 1405 ms | 20.0, 56 ms |
+| The world stands still while 50 players and 2025 chunks are saved | 1 | 185 ms | 6.5 ms |
+| 24 players come to different new land: time until all have it | 8 | more than 6.5 s | 3.3 s |
+
+What this shows:
+
+- More CPUs were not needed for most of the gain: it comes from the order of the work.
+- The number of mobs that fit on a CPU is the same as before. Only the gaps became shorter.
+- With four or more CPUs that are not busy, the mixed load has gaps that are up to 10 ms longer than before.
+- Calculations get less CPU time than before when there are few CPUs, because ticks go first.
