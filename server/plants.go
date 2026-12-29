@@ -86,7 +86,7 @@ func (w *World) RandomTick(p world.BlockPos) {
 	case "reeds":
 		w.reeds(p, id)
 	case "cactus":
-		w.cactus(p, id)
+		w.cactus(p, id, chance)
 	case "bamboo", "bamboo_sapling":
 		switch {
 		case id.Bit("age_bit"):
@@ -331,7 +331,7 @@ func (w *World) growReeds(p world.BlockPos, id block.ID, by *Player) (grew bool)
 	return grew
 }
 
-func (w *World) cactus(p world.BlockPos, id block.ID) {
+func (w *World) cactus(p world.BlockPos, id block.ID, bloomChance func(int, int) bool) {
 	up := side(p, block.Up)
 	if w.loaded(up) != block.Air() || up.Y >= world.MaxY {
 		return
@@ -351,7 +351,7 @@ func (w *World) cactus(p world.BlockPos, id block.ID) {
 		if height >= 3 {
 			one = 25
 		}
-		if free && chance(one, 100) {
+		if free && bloomChance(one, 100) {
 			if w.grow(up, t.States[0], nil) && w.loaded(p) == id {
 				w.change(p, id.Grown(0))
 			}

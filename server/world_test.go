@@ -193,18 +193,66 @@ func TestPlants(t *testing.T) {
 		w.SetBlock(pos(4, 63, 5), block.Of("dirt"))
 		w.RandomTick(pos(3, 64, 5))
 		k.is(pos(3, 64, 5), "air")
+		// Verify stem growth and the three-block height limit without depending on
+		// the random flower chance at age 9.
 		w.SetBlock(pos(10, 63, 3), block.Of("sand"))
 		w.SetBlock(pos(10, 64, 3), block.Of("cactus").Grown(0))
-		for range 200 {
-			for y := int32(64); y < 68; y++ {
-				if w.Block(pos(10, y, 3)).Name() == "minecraft:cactus" {
-					w.RandomTick(pos(10, y, 3))
-				}
-			}
+		w.RandomTick(pos(10, 64, 3))
+		if n := w.Block(pos(10, 64, 3)).Age(); n != 1 {
+			t.Errorf("cactus age after a random tick = %d, want 1", n)
+		}
+		for y := int32(64); y < 67; y++ {
+			at := pos(10, y, 3)
+			w.SetBlock(at, block.Of("cactus").Grown(15))
+			w.RandomTick(at)
 		}
 		k.is(pos(10, 65, 3), "cactus")
-		if n := w.Block(pos(10, 67, 3)).Name(); n == "minecraft:cactus" {
-			t.Error("the cactus is too high")
+		k.is(pos(10, 66, 3), "cactus")
+		k.is(pos(10, 67, 3), "air")
+
+		// Flowering at age 9 is a valid alternative to stem growth. Force only
+		// the random outcome, then check the flower, age reset and obstruction.
+		top := pos(10, 66, 3)
+		w.SetBlock(top, block.Of("cactus").Grown(9))
+		rolled := false
+		w.cactus(top, w.Block(top), func(one, of int) bool {
+			rolled = true
+			if one != 25 || of != 100 {
+				t.Errorf("three-block cactus flower chance = %d/%d, want 25/100", one, of)
+			}
+			return true
+		})
+		if !rolled {
+			t.Error("the cactus never considered flowering")
+		}
+		k.is(pos(10, 67, 3), "cactus_flower")
+		if n := w.Block(top).Age(); n != 0 {
+			t.Errorf("flowering cactus age = %d, want 0", n)
+		}
+		w.SetBlock(top, block.Of("cactus").Grown(15))
+		w.RandomTick(top)
+		k.is(pos(10, 67, 3), "cactus_flower")
+		k.is(pos(10, 68, 3), "air")
+		// The original flaky test can also flower at height one.
+		w.SetBlock(pos(10, 67, 3), block.Air())
+		w.SetBlock(pos(10, 66, 3), block.Air())
+		w.SetBlock(pos(10, 65, 3), block.Air())
+		cactusBase := pos(10, 64, 3)
+		w.SetBlock(cactusBase, block.Of("cactus").Grown(9))
+		rolled = false
+		w.cactus(cactusBase, w.Block(cactusBase), func(one, of int) bool {
+			rolled = true
+			if one != 10 || of != 100 {
+				t.Errorf("one-block cactus flower chance = %d/%d, want 10/100", one, of)
+			}
+			return true
+		})
+		if !rolled {
+			t.Error("the one-block cactus never considered flowering")
+		}
+		k.is(pos(10, 65, 3), "cactus_flower")
+		if n := w.Block(cactusBase).Age(); n != 0 {
+			t.Errorf("one-block flowering cactus age = %d, want 0", n)
 		}
 		// Bamboo.
 		w.SetBlock(pos(12, 64, 3), block.Of("bamboo_sapling"))

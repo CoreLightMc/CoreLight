@@ -10,11 +10,12 @@ Date: 2026-12-29
 
 - Made the seeded packet decoder stress test reproducible and added focused camera-preset round-trip coverage.
 - Cancel superseded CI runs on the same ref and duplicate in-progress manual builds of the same commit.
-
+- Made cactus growth verification deterministic while retaining the normal flower chance.
+- Removed unreachable fallback statements emitted by the protocol generator so Go vet can check the entire module.
 - Reorganized project guides and translated all documentation into English.
 
 ## Verification
 
-- Protocol tests passed locally with Go 1.26.0, including the deterministic garbage decoder and camera-preset regression.
-- Verified all 63 guide code blocks; changes are limited to translated prose, comments and example strings.
-- Full local tests were blocked by an HTTP 403 downloading a dependency; GitHub Actions is the full-suite verification gate.
+- Verified all 63 guide code blocks: no unintended snippet changes.
+- The complete Go test suite passed locally after the protocol fix. The added deterministic cactus regression passed five repetitions, protocol tests passed again, and full Go vet passed.
+- The final full local and GitHub Actions test runs are the merge gate for this development version.
