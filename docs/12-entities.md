@@ -1,17 +1,13 @@
-<div dir="rtl">
+# 12. Entities: NPCs, Floating Text, Mobs, and Projectiles
 
-# ۱۲. موجودات: NPC، متن شناور، موب و تیر
+[Guide Contents](GUIDE.md)
 
-[فهرست راهنما](../GUIDE.md)
-
-همه در حلقه‌ی دنیای خودشان ساخته و استفاده شوند. اگر ساختن ممکن نباشد `nil` برمی‌گردد.
+Create and use all entities in their own world loop. If creation is not possible, it returns `nil`.
 
 ## NPC
 
-</div>
-
 ```go
-skin, err := server.LoadSkin(filepath.Join(ctx.Folder(), "shop.png")) // یا p.Skin()
+skin, err := server.LoadSkin(filepath.Join(ctx.Folder(), "shop.png")) // Or p.Skin().
 if err != nil {
 	return err
 }
@@ -20,19 +16,15 @@ w.Do(func() {
 	if n == nil {
 		return
 	}
-	n.Watches = 8 // از ۸ بلاکی به بازیکن نگاه می‌کند
+	n.Watches = 8 // Looks at players within eight blocks.
 	n.OnClick = func(p *server.Player) { p.Server().Execute(p, "shop") }
 	n.SetHeldItem(item.Must("emerald", 1))
 })
 ```
 
-<div dir="rtl">
+An NPC disappears when the server shuts down and can be recreated in `Enable`. Calling `n.Keep()` saves it in the world, but `OnClick` is not persisted.
 
-NPC با خاموش شدن سرور از بین می‌رود و در `Enable` دوباره ساخته می‌شود. با `n.Keep()` در مپ ذخیره می‌شود، ولی `OnClick` ذخیره نمی‌شود.
-
-## متن شناور
-
-</div>
+## Floating Text
 
 ```go
 t := w.SpawnText(pos, "§lWelcome\n§7line two")
@@ -42,14 +34,10 @@ if t != nil {
 }
 ```
 
-<div dir="rtl">
-
-## موب
-
-</div>
+## Mobs
 
 ```go
-m := w.SpawnMob("zombie", loc) // همه‌ی نوع‌ها: server.MobKinds()
+m := w.SpawnMob("zombie", loc) // All types: server.MobKinds().
 if m != nil {
 	m.SetNameTag("§cBoss")
 	m.SetMaxHealth(200)
@@ -59,13 +47,9 @@ if m != nil {
 }
 ```
 
-<div dir="rtl">
+Mobs have no AI and do not walk on their own. Plugins control their movement using `m.LookAt(pos)`, `m.SetMotion(…)`, and `m.Teleport(…)` inside a `ctx.EveryFor(w, …)` task.
 
-موب‌ها هوش ندارند و راه نمی‌روند. حرکت را پلاگین می‌دهد: `m.LookAt(pos)`، `m.SetMotion(…)`، `m.Teleport(…)` در یک `ctx.EveryFor(w, …)`.
-
-## تیر و پرتابی
-
-</div>
+## Arrows and Projectiles
 
 ```go
 dir := p.Location().Direction()
@@ -77,11 +61,7 @@ if a != nil {
 }
 ```
 
-<div dir="rtl">
-
-## پیدا کردن و پاک کردن
-
-</div>
+## Finding and Removing Entities
 
 ```go
 for _, e := range w.EntitiesNear(pos, 10) {
@@ -91,20 +71,16 @@ for _, e := range w.EntitiesNear(pos, 10) {
 }
 ```
 
-<div dir="rtl">
+Types: `*server.Mob`, `*server.NPC`, `*server.FloatingText`, `*server.DroppedItem`, `*server.Orb`, `*server.Projectile`, `*server.TNT`, `*server.FallingBlock`, `*server.Cloud`, `*server.Rocket`, `*server.Painting`, and `*server.EndCrystal`. Players are not included in these entities; see `w.Players()`.
 
-نوع‌ها: `*server.Mob`، `*server.NPC`، `*server.FloatingText`، `*server.DroppedItem`، `*server.Orb`، `*server.Projectile`، `*server.TNT`، `*server.FallingBlock`، `*server.Cloud`، `*server.Rocket`، `*server.Painting`، `*server.EndCrystal`. بازیکن‌ها موجود حساب نمی‌شوند؛ `w.Players()` را ببینید.
+Events: `MobDamageEvent`, `MobDeathEvent`, `MobSpawnEvent`, `PlayerClickEntityEvent`, `ProjectileHitEvent`, and `PlayerShootBowEvent`.
 
-رویدادها: `MobDamageEvent`، `MobDeathEvent`، `MobSpawnEvent`، `PlayerClickEntityEvent`، `ProjectileHitEvent`، `PlayerShootBowEvent`.
-
-## آتش‌بازی، نقاشی، کریستال
-
-</div>
+## Fireworks, Paintings, and End Crystals
 
 ```go
-star := nbt.NewCompound().SetTag("FireworkColor", nbt.ByteArray{1}).SetTag("FireworkFade", nbt.ByteArray{}).SetByte("FireworkType", 1) // ۱ قرمز است؛ شکل از ۰ تا ۴
+star := nbt.NewCompound().SetTag("FireworkColor", nbt.ByteArray{1}).SetTag("FireworkFade", nbt.ByteArray{}).SetByte("FireworkType", 1) // 1 is red; shape ranges from 0 to 4.
 show := nbt.NewCompound().SetByte("Flight", 1).SetTag("Explosions", nbt.NewList(star))
 w.LaunchFirework(pos, item.Must("firework_rocket", 1).WithTag("Fireworks", show), nil)
-w.SpawnPainting("Kebab", at, block.South) // اسم‌ها: server.Paintings()؛ at بلاکی است که رویش آویزان می‌شود
+w.SpawnPainting("Kebab", at, block.South) // Names: server.Paintings(); at is the block on which the painting hangs.
 w.SpawnEndCrystal(pos)
 ```

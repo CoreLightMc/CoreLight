@@ -1,39 +1,31 @@
-<div dir="rtl">
+# 10. Items, Inventory, and Crafting Recipes
 
-# ۱۰. آیتم، اینونتوری و دستور ساخت
+[Guide Contents](GUIDE.md)
 
-[فهرست راهنما](../GUIDE.md)
+`item.Stack` is a **value**: the `With…` methods return a new copy without changing the original item. To modify an item in an inventory, place it back with `SetItem`.
 
-`item.Stack` یک **مقدار** است: `With…`ها یک کپی تازه می‌دهند و آیتم اصلی عوض نمی‌شود. برای تغییر آیتم داخل اینونتوری باید دوباره با `SetItem` گذاشتش.
-
-## ساختن
-
-</div>
+## Creating Items
 
 ```go
-sword := item.Must("diamond_sword", 1). // اسم اشتباه: panic؛ فقط برای اسم‌های ثابت
+sword := item.Must("diamond_sword", 1). // Invalid names panic; use only for constant names.
 	WithCustomName("§r§bIce sword").
 	WithLore("§r§7Very cold").
 	WithEnchantment(9, 5) // 9 = sharpness
 
-typed, err := item.Parse("golden_apple", 3) // برای متنی که کاربر یا فایل نوشته
+typed, err := item.Parse("golden_apple", 3) // For input from a user or a file.
 if err != nil {
 	return err
 }
 p.Give(sword, typed)
 ```
 
-<div dir="rtl">
+Names without a namespace default to `minecraft:`. Use the full name for custom items: `item.Must("example:ruby", 1)`. Look up an enchantment ID by name: `id, max, ok := item.ParseEnchantment("sharpness")`.
 
-اسم بدون پیشوند یعنی `minecraft:`. آیتم سفارشی با اسم کاملش: `item.Must("example:ruby", 1)`. شماره‌ی انچنت از اسمش: `id, max, ok := item.ParseEnchantment("sharpness")`.
+Reading properties: `s.Name`, `s.Count`, `s.Empty()`, `s.CustomName()`, `s.Lore()`, `s.Enchantment(9)`, `s.Damage()` (wear), and `s.SameType(other)`.
 
-خواندن: `s.Name`، `s.Count`، `s.Empty()`، `s.CustomName()`، `s.Lore()`، `s.Enchantment(9)`، `s.Damage()` (خرابی)، `s.SameType(other)`.
+## Hidden Item Data
 
-## داده‌ی مخفی روی آیتم
-
-برای شناختن آیتم‌های خودتان به اسمش تکیه نکنید؛ بازیکن در سندان اسم می‌گذارد.
-
-</div>
+Do not rely on the display name to identify your custom items; players can rename items at an anvil.
 
 ```go
 key := item.Must("tripwire_hook", 1).WithTag("crate", nbt.String("rare"))
@@ -43,13 +35,9 @@ if p.HeldItem().NBT.GetString("crate") == "rare" {
 }
 ```
 
-<div dir="rtl">
+## Inventory
 
-## اینونتوری
-
-`p.Inventory()` (۰ تا ۸ نوار پایین)، `p.Armor()` (۰ کلاه تا ۳ کفش)، `p.OffHand()`، `p.EnderChest()`، `w.Container(at)` (صندوق؛ `nil` اگر نباشد).
-
-</div>
+`p.Inventory()` (hotbar slots 0–8), `p.Armor()` (0 for helmet through 3 for boots), `p.OffHand()`, `p.EnderChest()`, and `w.Container(at)` (chest; `nil` if absent).
 
 ```go
 inv := p.Inventory()
@@ -58,25 +46,21 @@ if !inv.Contains(price) {
 	return errors.New("you need 10 emeralds")
 }
 inv.Remove(price)
-left := inv.Add(item.Must("diamond", 64)) // هرچه جا نشد
+left := inv.Add(item.Must("diamond", 64)) // Items that did not fit.
 for _, s := range left {
 	w.DropItem(p.Location().Pos, s, nil)
 }
 inv.SetItem(8, item.Must("compass", 1))
 ```
 
-<div dir="rtl">
+Other methods: `Item(slot)`, `Items()`, `Count(stack)`, `Room(stack)`, `First(stack)`, `FirstEmpty()`, `Swap(a, b)`, `Clear()`, and `OnChange(f)`.
 
-بقیه: `Item(slot)`، `Items()`، `Count(stack)`، `Room(stack)`، `First(stack)`، `FirstEmpty()`، `Swap(a, b)`، `Clear()`، `OnChange(f)`.
+Prevent item movement with `server.InventoryTransactionEvent` and item dropping with `server.PlayerDropItemEvent`.
 
-جلوی جابه‌جا کردن آیتم را با `server.InventoryTransactionEvent` بگیرید، و جلوی انداختن را با `server.PlayerDropItemEvent`.
-
-## ذخیره‌ی آیتم
-
-</div>
+## Saving Items
 
 ```go
-saved := p.HeldItem().Save(0) // *nbt.Compound، با همه‌ی جزئیات
+saved := p.HeldItem().Save(0) // *nbt.Compound, including all details.
 back, _, err := item.Load(saved)
 if err != nil {
 	return err
@@ -84,20 +68,16 @@ if err != nil {
 p.Give(back)
 ```
 
-<div dir="rtl">
-
-## دستور ساخت
-
-</div>
+## Crafting Recipes
 
 ```go
 gem, stick := item.Any("diamond"), item.Any("stick")
 err := s.AddRecipe(
-	// شکل‌دار: ۱ ستون، از بالا به پایین
+	// Shaped: one column, from top to bottom.
 	&item.Recipe{Station: item.CraftingTable, Width: 1, Input: []item.Ingredient{gem, gem, stick}, Output: []item.Stack{item.Must("diamond_sword", 1)}},
-	// بدون شکل: Width صفر
+	// Shapeless: Width is zero.
 	&item.Recipe{Station: item.CraftingTable, Input: []item.Ingredient{item.Tagged("minecraft:planks"), stick}, Output: []item.Stack{item.Must("chest", 1)}},
-	// کوره
+	// Furnace.
 	&item.Recipe{Station: "furnace", Input: []item.Ingredient{item.Any("rotten_flesh")}, Output: []item.Stack{item.Must("leather", 1)}},
 )
 if err != nil {
@@ -108,22 +88,18 @@ s.RemoveRecipes(func(r *item.Recipe) bool {
 })
 ```
 
-<div dir="rtl">
+An empty slot in a shaped recipe is `item.Ingredient{}`.
 
-خانه‌ی خالی در دستور شکل‌دار `item.Ingredient{}` است.
+Remove special vanilla recipes (repairing two tools, copying books and banners, crafting firework stars and rockets, and decorated pots) with `s.RemoveSpecialRecipes()`.
 
-دستورهای خاص خود بازی (تعمیر دو ابزار، کپی کتاب و بنر، ستاره‌ی آتش‌بازی و موشک، گلدان تزیینی) با `s.RemoveSpecialRecipes()` برداشته می‌شوند.
-
-## کتاب و نقشه
-
-</div>
+## Books and Maps
 
 ```go
 p.Give(server.NewBook("Rules", "Staff", "Be nice.", "Page two"))
 for i, page := range server.BookPages(p.HeldItem()) {
 	p.Messagef("%d: %s", i+1, page)
 }
-m := w.NewMap(pos, 0) // بزرگی از ۰ تا ۴؛ همراه دنیا ذخیره می‌شود
-m.Draw(func(x, y int) color.RGBA { return color.RGBA{R: uint8(x * 2), G: uint8(y * 2), A: 255} }) // ۱۲۸ در ۱۲۸ نقطه، مثلاً یک عکس
+m := w.NewMap(pos, 0) // Scale 0–4; saved with the world.
+m.Draw(func(x, y int) color.RGBA { return color.RGBA{R: uint8(x * 2), G: uint8(y * 2), A: 255} }) // 128 by 128 pixels, for example an image.
 p.Give(m.Item())
 ```

@@ -27,7 +27,7 @@ MANUAL_METHODS = {
 } | {('ItemStackRequestActionType', m) for m in ('fromLegacyId', 'fromPre1_26_60OuterId')} | {
     ('PersonaSkinPieceType', 'toJsonString'), ('RequestAbilityPacket', 'encodePayload'), ('LevelEventGenericPacket', 'decodePayload'),
     ('LevelEventGenericPacket', 'encodePayload'), ('LevelSoundEvent', 'toId'), ('LevelSoundEvent', 'toString'),
-    ('CameraPresetsPacket', 'fromNBT'), ('CameraSetInstruction', 'parseVec3'), ('BiomeDefinitionListPacket', 'fromDefinitions'), ('BiomeDefinitionListPacket', 'buildDefinitionsFromData'), ('ShapedRecipe', 'decode')}
+    ('CameraPreset', 'write'), ('CameraPresetsPacket', 'fromNBT'), ('CameraSetInstruction', 'parseVec3'), ('BiomeDefinitionListPacket', 'fromDefinitions'), ('BiomeDefinitionListPacket', 'buildDefinitionsFromData'), ('ShapedRecipe', 'decode')}
 SKIP_METHODS = {'handle', '__get', '__set', 'jsonSerialize'}
 RENAME = {('PrimitiveShapeTextPayload', 'write'): 'WriteFor'}  # has one argument more than the interface
 KEYWORDS = set('type range map func len string package import default var int float64 int64 bool any cap new make copy append '
@@ -838,7 +838,11 @@ class Fn:
             if has_unk(t): s.warn('type of $%s is unknown (%s)' % (v, t), body)
             decl += 'var %s %s\n_ = %s\n' % (goname(v), go(t), goname(v))
         last = [x for x in named(body)]
-        if s.ret[0] not in ('void',) and not (last and last[-1].type in ('return_statement',)): code += 'panic("unreachable")\n'
+        # The final generated statement may be a return or panic even when
+        # its PHP node is not a return_statement (for example, a try block).
+        tail = code.rstrip().rsplit('\n', 1)[-1]
+        if s.ret[0] not in ('void',) and not (last and last[-1].type == 'return_statement') and not tail.startswith(('return ', 'panic(')):
+            code += 'panic("unreachable")\n'
         return decl + code
 def ends(b):
     if b.type == 'compound_statement': c = named(b); return bool(c) and ends(c[-1])

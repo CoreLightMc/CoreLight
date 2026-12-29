@@ -1,84 +1,64 @@
-<div dir="rtl">
+# 1. Installation and startup
 
-# ۱. نصب و اجرا
+[Guide index](GUIDE.md)
 
-[فهرست راهنما](../GUIDE.md)
+## I just want to run the server
 
-## فقط می‌خواهم سرور را اجرا کنم
+Download an appropriate binary artifact from a successful manual build in the [Actions](https://github.com/CoreLightMc/CoreLight/actions) tab, extract it, and run the binary with the server directory as its argument. Development builds are temporary; no new GitHub Releases are published until the project is ready.
 
-فایل آماده را از صفحه‌ی Releases بگیرید، باز کنید و `start.bat` (ویندوز) یا `start.sh` (لینوکس) را اجرا کنید. چیز دیگری لازم نیست نصب شود.
+To add plugins, a prebuilt binary is not enough; see the next section.
 
-برای اضافه کردن پلاگین، فایل آماده کافی نیست؛ بخش بعد را ببینید.
+## I want to use plugins
 
-## می‌خواهم پلاگین داشته باشم
+Plugins are compiled together with the server. You need the project source and Go (version 1.26 or later, from `go.dev/dl`).
 
-پلاگین‌ها همراه سرور ساخته می‌شوند. پس سورس پروژه و زبان Go (نسخه‌ی ۱.۲۶ یا بالاتر، از `go.dev/dl`) لازم است.
+1. Obtain the CoreLight source directory.
+2. Place your plugin directory in `plugins/local/`.
+3. Run `start.bat`. It discovers plugins, builds the server and launches it.
 
-1. پوشه‌ی سورس CoreLight را داشته باشید.
-2. پوشه‌ی پلاگین را در `plugins/local/` بگذارید.
-3. `start.bat` را اجرا کنید. خودش پلاگین‌ها را پیدا می‌کند، سرور را می‌سازد و اجرا می‌کند.
-
-بدون `start.bat`، در پوشه‌ی پروژه:
-
-</div>
+Without `start.bat`, run these commands in the project directory:
 
 ```powershell
 go run ./tools/plugins
 ```
 
-<div dir="rtl">
-
-</div>
-
 ```powershell
 go build -o bin/corelight.exe .
 ```
-
-<div dir="rtl">
-
-</div>
 
 ```powershell
 ./bin/corelight.exe run
 ```
 
-<div dir="rtl">
+`run` is the server directory. It is created if it does not exist.
 
-`run` پوشه‌ی سرور است. اگر نباشد ساخته می‌شود.
+## Connecting
 
-## وارد شدن
+- The address on this computer is `127.0.0.1`; the port is the value of `server-port` in `run/server.properties`.
+- Enter `op YourName` in the server console to become an operator.
+- Enter `stop` to shut down. Do not close the window directly, since recent changes may not be saved.
 
-- آدرس روی همین کامپیوتر `127.0.0.1` است و پورت همان `server-port` در `run/server.properties`.
-- در پنجره‌ی سرور بنویسید `op اسم‌شما` تا اپراتور شوید.
-- برای خاموش کردن بنویسید `stop`. پنجره را با ضربدر نبندید، چون تغییرهای چند دقیقه‌ی آخر ذخیره نمی‌شود.
+## Trying the examples
 
-## امتحان کردن نمونه‌ها
+There are four example plugins in the `examples` directory:
 
-چهار پلاگین نمونه در پوشه‌ی `examples` هست:
-
-| پوشه | چه چیزی را نشان می‌دهد |
+| Directory | What it demonstrates |
 |---|---|
-| `examples/hello` | تنظیمات، رویداد، دستور، فرم، کار تکراری |
-| `examples/shop` | منوی صندوقی و خرید با آیتم |
-| `examples/homes` | دیتابیس MySQL |
-| `examples/ruby` | آیتم، زره، غذا و بلاک سفارشی با عکس |
+| `examples/hello` | Configuration, events, commands, forms, repeating tasks |
+| `examples/shop` | Chest menu and item-based purchases |
+| `examples/homes` | MySQL database |
+| `examples/ruby` | Custom items, armor, food and blocks with textures |
 
-پوشه‌ی یکی را در `plugins/local/` کپی کنید، یا همه را با هم بسازید:
-
-</div>
+Copy one example directory into `plugins/local/`, or build all examples together:
 
 ```powershell
 go build -tags examples -o bin/corelight.exe .
 ```
 
-<div dir="rtl">
+## Using your own worlds
 
-## مپ‌های خودتان
+Put the world directory in `run/worlds` and enter `/world tp name` in game. A world saved by this server might no longer open in its previous software; always work with a **copy**.
 
-پوشه‌ی مپ را در `run/worlds` بگذارید و در بازی `/world tp اسم` بزنید. مپی که این سرور ذخیره کند شاید دیگر در سافت‌ور قبلی باز نشود؛ همیشه با **کپی** کار کنید.
+## Updating CoreLight
 
-## به‌روزرسانی CoreLight
-
-پوشه‌ی `plugins/local` و `run` جزو پروژه نیستند و با به‌روزرسانی دست نمی‌خورند. قبل از هر به‌روزرسانی از `run` یک کپی بگیرید.
-
-</div>
+The `plugins/local` and `run` directories are not tracked by the project and are unaffected by updates. Back up `run` before every update.

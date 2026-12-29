@@ -1,14 +1,10 @@
-<div dir="rtl">
+# 14. Databases: MySQL and Redis
 
-# ۱۴. دیتابیس: MySQL و Redis
+[Guide Contents](GUIDE.md)
 
-[فهرست راهنما](../GUIDE.md)
+For small amounts of data, a YAML file with `ctx.Config` and `ctx.SaveConfig` is sufficient. Databases are useful for large amounts of data or data shared across multiple servers.
 
-اگر چیز کمی ذخیره می‌کنید، یک فایل YAML با `ctx.Config` و `ctx.SaveConfig` بس است. دیتابیس وقتی خوب است که داده زیاد باشد یا چند سرور آن را مشترک داشته باشند.
-
-مشخصات در `run/server.yml` است و همه‌ی پلاگین‌ها از همان استفاده می‌کنند:
-
-</div>
+Connection settings are in `run/server.yml` and are shared across all plugins:
 
 ```yaml
 mysql:
@@ -21,20 +17,16 @@ redis:
   host: 127.0.0.1
 ```
 
-<div dir="rtl">
-
-این فایل رمز دارد؛ آن را به کسی یا هوش مصنوعی ندهید.
+This file contains credentials; do not share it with others or with AI tools.
 
 ## MySQL
 
-نمونه‌ی کامل: [examples/homes](../examples/homes/homes.go). **بعد از `Enable`، هر کار با دیتابیس باید داخل `server.AsyncFor` یا `server.Async` باشد**؛ اگر فراموش کنید سرور در لاگ هشدار می‌دهد.
-
-</div>
+Complete example: [examples/homes](../examples/homes/homes.go). **After `Enable`, all database operations must run inside `server.AsyncFor` or `server.Async`**; otherwise the server logs a warning.
 
 ```go
 db, err := ctx.MySQL()
 if err != nil {
-	return err // پلاگین خاموش می‌ماند
+	return err // The plugin remains disabled.
 }
 if _, err = db.Exec("CREATE TABLE IF NOT EXISTS coins (player VARCHAR(16) PRIMARY KEY, amount BIGINT NOT NULL)"); err != nil {
 	return err
@@ -55,13 +47,9 @@ server.On(ctx, server.Normal, func(e *server.PlayerJoinEvent) {
 })
 ```
 
-<div dir="rtl">
-
-- `server.Row[T]` یک ردیف و `server.Rows[T]` همه را می‌خواند. ستون‌ها با اسم فیلدهای `T` جور می‌شوند.
-- مقدارها همیشه با `?`، **هرگز** با چسباندن متن به SQL.
-- کم و زیاد کردن پول را به خود دیتابیس بدهید تا دو کار هم‌زمان هم را پاک نکنند، و چند تغییر وابسته را در یک `Transaction`:
-
-</div>
+- `server.Row[T]` reads one row, and `server.Rows[T]` reads all rows. Columns are matched to the field names in `T`.
+- Always parameterize values with `?`; **never** concatenate input into SQL.
+- Let the database handle balance updates atomically so concurrent operations cannot overwrite each other, and group dependent changes in a single `Transaction`:
 
 ```go
 func pay(db *server.DB, from, to string, amount int64) error {
@@ -71,7 +59,7 @@ func pay(db *server.DB, from, to string, amount int64) error {
 			return err
 		}
 		if n, _ := r.RowsAffected(); n == 0 {
-			return errors.New("not enough coins") // همه‌چیز برمی‌گردد
+			return errors.New("not enough coins") // Everything is rolled back.
 		}
 		_, err = tx.Exec("INSERT INTO coins (player, amount) VALUES (?, ?) ON DUPLICATE KEY UPDATE amount = amount + VALUES(amount)", to, amount)
 		return err
@@ -79,20 +67,16 @@ func pay(db *server.DB, from, to string, amount int64) error {
 }
 ```
 
-<div dir="rtl">
-
-اتصال دیگر: `ctx.MySQL(server.MySQLConfig{Host: …})`. برای دیتابیس‌های دیگر (مثلاً SQLite) درایور `database/sql` آن را به پروژه اضافه کنید و `ctx.SQL("driver", "dsn")` بزنید؛ خود CoreLight فقط MySQL را همراه دارد.
+Use a different connection with `ctx.MySQL(server.MySQLConfig{Host: …})`. For other databases (such as SQLite), add the corresponding `database/sql` driver to the project and call `ctx.SQL("driver", "dsn")`; CoreLight itself only bundles MySQL.
 
 ## Redis
-
-</div>
 
 ```go
 r, err := ctx.Redis()
 if err != nil {
 	return err
 }
-// پیام بین چند سرور؛ در حلقه‌ی سرور می‌رسد
+// Cross-server messaging; delivered in the server loop.
 ctx.Subscribe(r, func(channel, message string) { s.Broadcast("§d" + message) }, "staff")
 
 name := p.Name()
@@ -111,8 +95,4 @@ server.AsyncFor(ctx, p, func() (int64, error) {
 })
 ```
 
-<div dir="rtl">
-
-دستورهای دیگر: `Get`، `Delete`، `SetNew`، `Expire`، `HashSet`، `HashGet`، `HashAll`، `Pipeline`، `Transaction`، و هر چیز دیگر با `r.Do("ZADD", …)`.
-
-</div>
+Other commands: `Get`, `Delete`, `SetNew`, `Expire`, `HashSet`, `HashGet`, `HashAll`, `Pipeline`, `Transaction`, and arbitrary commands with `r.Do("ZADD", …)`.

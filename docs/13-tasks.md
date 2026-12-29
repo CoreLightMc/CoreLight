@@ -1,20 +1,16 @@
-<div dir="rtl">
+# 13. Scheduling and Slow Operations
 
-# ۱۳. زمان‌بند و کار کند
+[Guide Contents](GUIDE.md)
 
-[فهرست راهنما](../GUIDE.md)
-
-۲۰ تیک یک ثانیه است.
+20 ticks equal one second.
 
 | | |
 |---|---|
-| `ctx.Later(ticks, f)` | یک بار، در حلقه‌ی سرور |
-| `ctx.Every(ticks, f)` | تکراری، در حلقه‌ی سرور |
-| `ctx.LaterFor(p, ticks, f)`، `ctx.EveryFor(p, ticks, f)` | در حلقه‌ی بازیکن یا دنیا. دنبال بازیکن به دنیای دیگر می‌رود و با رفتنش از سرور تمام می‌شود. |
+| `ctx.Later(ticks, f)` | Once, in the server loop. |
+| `ctx.Every(ticks, f)` | Repeatedly, in the server loop. |
+| `ctx.LaterFor(p, ticks, f)`, `ctx.EveryFor(p, ticks, f)` | In the player or world loop. Follows the player between worlds and ends when the player leaves the server. |
 
-همه یک `*server.Task` می‌دهند که `Cancel()` دارد.
-
-</div>
+All methods return a `*server.Task` with a `Cancel()` method.
 
 ```go
 left := 5
@@ -30,16 +26,12 @@ task = ctx.EveryFor(p, 20, func() {
 })
 ```
 
-<div dir="rtl">
+## Slow Operations: Web Requests, Databases, and Large Files
 
-## کار کند: وب، دیتابیس، فایل بزرگ
-
-`server.AsyncFor` کار را بیرون از بازی انجام می‌دهد و نتیجه را در حلقه‌ی درست تحویل می‌دهد. داخل قسمت اول به بازیکن، دنیا و اینونتوری دست نزنید؛ هرچه لازم دارید قبلش بخوانید.
-
-</div>
+`server.AsyncFor` performs work outside the game loop and delivers the result in the correct loop. Do not access players, worlds, or inventories in the first callback; read all required data before starting work.
 
 ```go
-name := p.Name() // قبل از کار، در حلقه
+name := p.Name() // Read before starting work, inside the loop.
 client := &http.Client{Timeout: 5 * time.Second}
 server.AsyncFor(ctx, p, func() (string, error) {
 	r, err := client.Get("https://example.com/news.txt")
@@ -58,11 +50,7 @@ server.AsyncFor(ctx, p, func() (string, error) {
 })
 ```
 
-<div dir="rtl">
-
-- اگر بازیکن رفته باشد، قسمت دوم اجرا نمی‌شود. چیزی که باید حتماً انجام شود (مثل ذخیره) را در قسمت اول بگذارید.
-- `server.Async(ctx, کار, نتیجه)` همان است برای کل سرور؛ نتیجه در حلقه‌ی سرور می‌آید و می‌تواند `nil` باشد.
-- موقع خاموش شدن، سرور تا ۱۵ ثانیه منتظر کارهای مانده می‌ماند.
-- ترتیب دو کار هم‌زمان معلوم نیست. اگر ترتیب مهم است، دومی را در نتیجه‌ی اولی شروع کنید.
-
-</div>
+- If the player has left, the second callback does not run. Put work that must finish (such as saving) in the first callback.
+- `server.Async(ctx, work, result)` is the server-wide equivalent; the result callback runs in the server loop and may be `nil`.
+- On shutdown, the server waits up to 15 seconds for remaining work.
+- The order of concurrent tasks is not guaranteed. If order matters, start the second task in the first task's result callback.

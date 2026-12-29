@@ -1,45 +1,33 @@
-<div dir="rtl">
+# 17. Networking, Proxies, and Resource Packs
 
-# ۱۷. شبکه، پراکسی و ریسورس پک
+[Guide Contents](GUIDE.md)
 
-[فهرست راهنما](../GUIDE.md)
+## Behind a Proxy
 
-## پشت پراکسی
-
-در `server.properties` مقدار `xbox-auth=off` و در `server.yml` آدرس پراکسی:
-
-</div>
+Set `xbox-auth=off` in `server.properties` and specify the proxy address in `server.yml`:
 
 ```yaml
 proxies: [127.0.0.1]
 ```
 
-<div dir="rtl">
+The backend port **must not be publicly accessible**; otherwise anyone can join using any name. Addresses in this list are trusted to report the player's IP and Xbox identity, so do not add unrelated addresses.
 
-پورت سرور **نباید از بیرون باز باشد**، وگرنه هر کسی با هر اسمی وارد می‌شود. حرف آدرس‌های این لیست درباره‌ی آی‌پی و Xbox بازیکن قبول می‌شود، پس چیز دیگری در آن ننویسید.
+## NetherNet: The New Connection Transport
 
-## NetherNet: روش جدید اتصال
-
-بازی‌های تازه اول این روش را امتحان می‌کنند و اگر جوابی نگیرند با روش قبلی (RakNet) وارد می‌شوند. پیش‌فرض خاموش است.
-
-</div>
+Newer game clients try this transport first and fall back to the previous transport (RakNet) if it does not respond. It is disabled by default.
 
 ```yaml
 transports: [raknet, nethernet]
 ```
 
-<div dir="rtl">
+- Two ports are required: **TCP** on the configured `server-port`, and **UDP**, which defaults to the next port if not specified. Open both on the host.
+- The server key is generated in `nethernet.key`. Do not delete or share it.
+- Without an HTTPS certificate, the game may ask on the first connection whether the server is trusted. Configure the certificate and key under `nethernet`, in the `certificate` and `key` fields.
+- Behind a router, specify the public IP in `addresses`.
 
-- دو پورت می‌خواهد: **TCP** با شماره‌ی `server-port`، و **UDP** که اگر ننویسید شماره‌ی بعدی است. هر دو در هاست باز باشند.
-- کلید سرور در `nethernet.key` ساخته می‌شود. پاکش نکنید و به کسی ندهید.
-- بدون گواهی HTTPS شاید بازی بار اول بپرسد که به این سرور اعتماد دارید یا نه. گواهی در `nethernet` جلوی `certificate` و `key`.
-- پشت روتر، آی‌پی عمومی را در `addresses` بنویسید.
+## Resource Packs
 
-## ریسورس پک
-
-پک‌ها را در `run/resource_packs` بگذارید و اسمشان را در `run/resource_packs/resource_packs.yml` بنویسید؛ بالایی مهم‌تر است:
-
-</div>
+Place packs in `run/resource_packs` and list their names in `run/resource_packs/resource_packs.yml`; higher entries take precedence:
 
 ```yaml
 force_resources: true
@@ -47,14 +35,10 @@ resource_stack:
   - Textures.zip
 ```
 
-<div dir="rtl">
+An encrypted pack `Pack.zip` needs its companion key file `Pack.zip.key`. Increment `version` in `manifest.json` whenever a pack changes; otherwise the client may display an older version.
 
-پک رمزدار `Pack.zip` فایل کلید `Pack.zip.key` را کنارش می‌خواهد. با هر تغییر پک، شماره‌ی `version` در `manifest.json` را بالا ببرید، وگرنه بازی نسخه‌ی قدیمی را نشان می‌دهد.
+The server generates the custom item and block pack automatically. It need not be included in this list; see [custom items](15-custom-items.md).
 
-پک آیتم‌ها و بلاک‌های سفارشی را سرور خودش می‌سازد و لازم نیست در این لیست باشد؛ [آیتم سفارشی](15-custom-items.md).
+## Packets (Advanced)
 
-## بسته‌ها (پیشرفته)
-
-`server.PacketReceiveEvent` و `server.PacketSendEvent` بسته‌های شبکه را نشان می‌دهند و `p.Send(…)` می‌فرستد. نوع‌ها در `corelight/protocol` است. فقط وقتی استفاده کنید که راه ساده‌تری نیست: این رویدادها خیلی زیاد صدا زده می‌شوند و بسته‌ها بین نسخه‌های بازی فرق دارند. `p.Protocol()` نسخه‌ی بازیکن را می‌گوید (۷۶۶ یعنی ۱.۲۱.۵۰).
-
-</div>
+`server.PacketReceiveEvent` and `server.PacketSendEvent` expose network packets; `p.Send(…)` sends packets. Packet types are in `corelight/protocol`. Use these only when a simpler API is unavailable: these events fire frequently, and packets differ between game versions. `p.Protocol()` returns the player's protocol version (766 corresponds to 1.21.50).

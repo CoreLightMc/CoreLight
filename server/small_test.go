@@ -703,7 +703,7 @@ func TestMoreCommands(t *testing.T) {
 
 	var errs []string
 	c.p.s.defaultWorld.Wait(func() { p.mode = Creative; p.login.Skin = testSkin(t) })
-	text, err := os.ReadFile("../TEST.md")
+	text, err := os.ReadFile("../docs/TEST.md")
 	if err != nil {
 		t.Fatal(err)
 	}

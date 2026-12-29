@@ -1,14 +1,10 @@
-<div dir="rtl">
+# 7. Forms
 
-# ۷. فرم
+[Guide index](GUIDE.md)
 
-[فهرست راهنما](../GUIDE.md)
+There are three types of forms. Responses arrive on the player's world loop. Values are validated, but game state may have changed since the form opened; recheck money and items **when the response arrives**.
 
-سه نوع فرم هست. جواب‌ها در حلقه‌ی دنیای بازیکن می‌آیند. مقدارها بررسی شده‌اند، ولی وضعیت بازی شاید از زمان باز شدن فرم عوض شده باشد؛ پول و آیتم را **موقع جواب** دوباره نگاه کنید.
-
-## منوی دکمه‌ای
-
-</div>
+## Button menu
 
 ```go
 p.SendForm(&server.Menu{
@@ -24,13 +20,9 @@ p.SendForm(&server.Menu{
 })
 ```
 
-<div dir="rtl">
+`Image` is a resource-pack texture path or web URL and may be empty.
 
-`Image` مسیر عکس در ریسورس پک یا یک آدرس وب است و می‌تواند خالی باشد.
-
-## سؤال بله یا نه
-
-</div>
+## Yes/no question
 
 ```go
 p.SendForm(&server.Dialog{Title: "Clear", Content: "Delete all your items?", Yes: "Yes", No: "No", OnAnswer: func(p *server.Player, yes bool) {
@@ -40,13 +32,9 @@ p.SendForm(&server.Dialog{Title: "Clear", Content: "Delete all your items?", Yes
 }})
 ```
 
-<div dir="rtl">
+## Form with input fields
 
-## فرم با ورودی
-
-جواب‌ها با شماره‌ی فیلد خوانده می‌شوند. `Label` هم یک شماره می‌گیرد.
-
-</div>
+Read answers by field index. A `Label` also occupies an index.
 
 ```go
 p.SendForm(&server.CustomForm{
@@ -65,8 +53,4 @@ p.SendForm(&server.CustomForm{
 })
 ```
 
-<div dir="rtl">
-
-`StepSlider` مثل `Dropdown` است ولی شکل اسلایدر دارد. فرم بعدی را می‌شود داخل جواب فرم قبلی فرستاد.
-
-</div>
+`StepSlider` is like `Dropdown` but displayed as a slider. You can send the next form from the previous form's response handler.

@@ -1,8 +1,8 @@
 # CoreLight: everything an AI assistant needs to build plugins and servers
 
-> **برای کاربر (فارسی):** این فایل را به هوش مصنوعی‌تان (Claude، ChatGPT، Gemini و …) بدهید و بگویید چه می‌خواهید، مثلاً: «با این راهنما برایم
-> پلاگینی بنویس که با شکستن الماس ۱۰ سکه بدهد». اگر هوش مصنوعی به فایل‌های پروژه دسترسی ندارد و جزئیات بیشتری خواست، فایلی را که از پوشه‌ی
-> `docs` نام می‌برد هم به آن بدهید. `server.yml` را ندهید، چون رمز دیتابیس در آن است. متن زیر انگلیسی است تا همه‌ی هوش مصنوعی‌ها دقیق بفهمند.
+> **For users:** Give this file to your AI assistant (Claude, ChatGPT, Gemini, etc.) and describe your request, for example: "Use this guide to write a plugin that awards 10 coins when a player breaks diamond ore."
+> If the AI cannot access the project files and needs more detail, provide the relevant file it names in the docs directory.
+> Do not share server.yml because it contains database passwords.
 
 You are helping somebody who runs a Minecraft **Bedrock** server on CoreLight. Read this file completely before you write code.
 Answer in the user's language, in simple words: many users aren't programmers. Give whole files, say in which folder each file goes,
@@ -501,4 +501,4 @@ Ask the user for the lines of the log around the error, but never for `server.ym
 | [examples/shop](examples/shop/shop.go) | a shop in a chest menu |
 | [examples/homes](examples/homes/homes.go) | homes in MySQL |
 | [examples/ruby](examples/ruby/ruby.go) | custom items, armour, food, blocks |
-| [ROADMAP.md](ROADMAP.md) | what works, what is missing, what hasn't been tried in the real game |
+| [ROADMAP.md](docs/ROADMAP.md) | what works, what is missing, what hasn't been tried in the real game |

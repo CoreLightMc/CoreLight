@@ -11,7 +11,7 @@
 ![Architecture](https://img.shields.io/badge/Architecture-Multi--Threaded-8B5CF6?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-LGPL--3.0-A78BFA?style=for-the-badge)
 
-[**Download**](https://github.com/CoreLightMc/CoreLight/releases) · [**Documentation**](GUIDE.md) · [**Roadmap**](ROADMAP.md)
+[**Actions**](https://github.com/CoreLightMc/CoreLight/actions) · [**Documentation**](docs/GUIDE.md) · [**Roadmap**](docs/ROADMAP.md) · [**Changelog**](changelog)
 
 </div>
 
@@ -30,9 +30,9 @@ CoreLight is a Minecraft: Bedrock Edition server engine built for performance, f
 
 ## Getting Started
 
-Download a Windows or Linux build from [Releases](https://github.com/CoreLightMc/CoreLight/releases), extract it and run the included start script. To build plugins or modify the engine, see the [developer guide](GUIDE.md), [examples](examples) and [AI reference](AI.md).
+CoreLight is in development. When authorized, run the manual Build workflow in [Actions](https://github.com/CoreLightMc/CoreLight/actions) and download its Windows or Linux artifact within one day. No new releases are published until the project is ready. To build plugins or modify the engine, see the [developer guide](docs/GUIDE.md), [examples](examples) and [AI reference](AI.md).
 
-> **Development status:** CoreLight is currently in pre-release development. See the [roadmap](ROADMAP.md) for feature coverage and known limitations.
+> **Development status:** CoreLight is currently in pre-release development. See the [roadmap](docs/ROADMAP.md) for feature coverage and known limitations.
 
 ## License
 

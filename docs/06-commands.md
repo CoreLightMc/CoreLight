@@ -1,10 +1,6 @@
-<div dir="rtl">
+# 6. Commands and permissions
 
-# ۶. دستور و دسترسی
-
-[فهرست راهنما](../GUIDE.md)
-
-</div>
+[Guide index](GUIDE.md)
 
 ```go
 s.AddPermission("heal.others", server.ForOps)
@@ -17,13 +13,13 @@ ctx.AddCommand(server.Command{
 	Params:      [][]server.Param{{{Name: "player", Type: server.Target}}},
 	Run: func(by server.CommandSender, args []string) error {
 		if len(args) != 1 {
-			return server.ErrUsage // متن Usage را نشان می‌دهد
+			return server.ErrUsage // Displays the usage text.
 		}
 		target := s.FindPlayer(args[0])
 		if target == nil {
 			return server.ErrNoPlayer
 		}
-		return s.With(by, target, func() error { // شاید در دنیای دیگری باشد
+		return s.With(by, target, func() error { // The target may be in another world.
 			target.SetHealth(target.MaxHealth())
 			by.SendMessage("Healed " + target.Name())
 			return nil
@@ -32,11 +28,7 @@ ctx.AddCommand(server.Command{
 })
 ```
 
-<div dir="rtl">
-
-- `by` بازیکن یا کنسول است. اگر فقط بازیکن می‌تواند بزند:
-
-</div>
+- `by` is the player or console. If only players may execute the command:
 
 ```go
 ctx.AddCommand(server.Command{Name: "fly", Description: "Turns flying on or off", Permission: "fly.use", Run: func(by server.CommandSender, _ []string) error {
@@ -49,16 +41,12 @@ ctx.AddCommand(server.Command{Name: "fly", Description: "Turns flying on or off"
 }})
 ```
 
-<div dir="rtl">
+- A returned `error` is shown to the sender in red.
+- `args` contains the words after the command. Names containing spaces inside `"…"` count as one argument.
 
-- `error`ی که برگردانید قرمز به فرستنده نشان داده می‌شود.
-- `args` کلمه‌های بعد از دستور است. اسم‌های با فاصله در `"…"` یک کلمه حساب می‌شوند.
+## Params: in-game suggestions
 
-## Params: پیشنهادهای بازی
-
-هر لیست یک شکل استفاده از دستور است. `Type`ها: `server.Text` (تا آخر خط)، `Word`، `Integer`، `Number`، `Target` (بازیکن)، `Position`. با `Options` کلمه‌های ثابت پیشنهاد می‌شود و با `Optional: true` می‌شود ننوشتش. این فقط پیشنهاد است؛ خودتان `args` را بررسی کنید.
-
-</div>
+Each list describes a command usage pattern. Types: `server.Text` (rest of line), `Word`, `Integer`, `Number`, `Target` (player), `Position`. `Options` offers fixed choices and `Optional: true` allows omission. These are suggestions only; validate `args` yourself.
 
 ```go
 params := [][]server.Param{
@@ -70,13 +58,9 @@ ctx.AddCommand(server.Command{Name: "clan", Description: "Clans", Params: params
 }})
 ```
 
-<div dir="rtl">
+## Permissions
 
-## دسترسی
-
-- `Permission` خالی یعنی همه می‌توانند.
-- `s.AddPermission(name, server.ForOps | server.ForEveryone | server.ForNobody)` پیش‌فرض را می‌گوید. اسمی که اضافه نشده باشد برای اپراتورهاست.
-- `p.HasPermission("shop.buy")`، `p.SetPermission("shop.*", true)`، `p.UnsetPermission(…)`. تا رفتن بازیکن می‌ماند؛ پلاگین رنک باید در هر `PlayerJoinEvent` دوباره بدهد.
-- `s.Execute(p, "list")` دستوری را به‌جای بازیکن اجرا می‌کند و `s.Execute(s.Console(), "save-all")` به‌جای کنسول (از حلقه‌ی سرور).
-
-</div>
+- An empty `Permission` allows everyone.
+- `s.AddPermission(name, server.ForOps | server.ForEveryone | server.ForNobody)` specifies the default. Unregistered permissions are operator-only.
+- `p.HasPermission("shop.buy")`, `p.SetPermission("shop.*", true)`, `p.UnsetPermission(…)`. Permissions last until the player leaves; rank plugins must grant them again on every `PlayerJoinEvent`.
+- `s.Execute(p, "list")` executes as the player, and `s.Execute(s.Console(), "save-all")` executes as the console (from the server loop).
