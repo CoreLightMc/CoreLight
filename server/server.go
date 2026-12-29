@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"corelight/block"
+	"corelight/cpus"
 	"corelight/item"
 	"corelight/network"
 
@@ -31,7 +32,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.6.1"
+	Version = "0.6.2"
 )
 
 // Server is a running server.
@@ -64,6 +65,8 @@ type Server struct {
 	maps         sync.Map // number -> *Map, of all worlds
 	databases    databases
 	complained   sync.Map // places in plugins that a warning was given for
+	budget       cpus.Budget
+	worldGate    *gate
 
 	mu          sync.RWMutex // for what follows
 	worlds      map[string]*World
@@ -84,8 +87,10 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, players: map[string]*Player{},
+	budget := cpus.Use(int(conf.Performance.CPU))
+	s := &Server{budget: budget, worldGate: newGate(budget.CPUs), Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, players: map[string]*Player{},
 		permissions: map[string]Default{}, encoding: make(chan struct{}, max(1, runtime.NumCPU()-1))}
+	log.Info("CPUs", "use", budget.CPUs, "because of", budget.Reason)
 	s.loop.main = true
 	s.loop.init()
 	s.whitelist.Store(conf.Whitelist)
@@ -220,14 +225,14 @@ func (s *Server) shutdown() {
 		p.Do(func() { p.leave("Server closed") })
 	}
 	late := time.After(15 * time.Second)
-	s.work(s, time.Time{}) // the loop may have ended in the middle of it
+	s.work(s, time.Time{}, false) // the loop may have ended in the middle of it
 	for _, p := range players {
 		for gone := false; !gone; {
 			select {
 			case <-p.hasLeft:
 				gone = true
 			case <-s.wake: // players who are still loading leave in this loop
-				s.work(s, time.Time{})
+				s.work(s, time.Time{}, false)
 			case <-late:
 				s.Log.Error("a player couldn't be saved in time", "player", p.Name())
 				late = time.After(time.Second)

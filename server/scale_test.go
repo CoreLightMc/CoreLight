@@ -43,6 +43,7 @@ var loads = []struct {
 	{"fitting", func(g *gauge) { g.worlds(8, 4000) }},       // what one CPU can still do
 	{"crowded", func(g *gauge) { g.worlds(16, 24000) }},     // far too much for one CPU
 	{"one-world", func(g *gauge) { g.worlds(1, 40000) }},    // no other CPU can help
+	{"lopsided", (*gauge).lopsided},                         // one world needs everything
 	{"idle", func(g *gauge) { g.worlds(8, 0) }},             // what it costs to do nothing
 	{"land-apart", func(g *gauge) { g.join(24, 90) }},       // everyone needs other new land
 	{"land-together", func(g *gauge) { g.join(24, 0) }},     // everyone needs the same, in three versions
@@ -162,6 +163,27 @@ func (g *gauge) worlds(n, mobs int) {
 	}
 	time.Sleep(time.Second)
 	g.measure(5*time.Second, ws, nil)
+}
+
+// lopsided is one world that is far too full and seven that aren't.
+func (g *gauge) lopsided() {
+	g.start()
+	ws := worlds(g.t, g.s, 8)
+	for i, w := range ws {
+		w.Wait(func() { g.player(w, i, Vec3{X: 8, Y: 5, Z: 8}, 4) })
+		if i == 0 {
+			g.mobs(w, 400000)
+		} else {
+			g.mobs(w, 1000)
+		}
+	}
+	time.Sleep(time.Second)
+	full := ws[0]
+	g.measure(5*time.Second, ws[1:], func() string {
+		time.Sleep(4900 * time.Millisecond)
+		tps, _ := full.TPS()
+		return fmt.Sprintf("full=%.1f", tps)
+	})
 }
 
 func (g *gauge) land() *World {

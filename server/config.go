@@ -55,6 +55,10 @@ type Config struct {
 	DisabledPlugins      []string `yaml:"disabled-plugins"`
 	Debug                bool     `yaml:"debug"`
 
+	Performance struct {
+		CPU autoNumber `yaml:"cpu"`
+	} `yaml:"performance"`
+
 	Ticking struct {
 		Worlds []string `yaml:"worlds"`
 		Radius int      `yaml:"radius"`
@@ -129,6 +133,10 @@ chunks-per-tick: 4
 autosave-minutes: 5
 save-player-data: true
 disabled-plugins: []
+performance:
+  # How many logical CPUs the server may use at the same time. auto takes all that the system or the container allows.
+  # The server works with one as well; more CPUs help when several worlds are busy or many new chunks are needed.
+  cpu: auto
 # Databases for plugins that need one. Leave user or host empty if you have none.
 mysql:
   host: 127.0.0.1
@@ -260,6 +268,22 @@ func loadConfig(path string) (Config, error) {
 	c.ChunksPerTick, c.CompressionLevel = max(1, c.ChunksPerTick), max(1, min(9, c.CompressionLevel))
 	c.Ticking.Radius, c.Ticking.Blocks = max(0, min(16, c.Ticking.Radius)), max(0, min(4096, c.Ticking.Blocks))
 	return c, bad
+}
+
+// autoNumber is a number in server.yml that can also be "auto", which is 0.
+type autoNumber int
+
+func (n *autoNumber) UnmarshalYAML(v *yaml.Node) error {
+	if strings.EqualFold(v.Value, "auto") || v.Value == "" {
+		*n = 0
+		return nil
+	}
+	i, err := strconv.Atoi(v.Value)
+	if err != nil || i < 1 {
+		return fmt.Errorf("line %d: must be auto or a number from 1, not %q", v.Line, v.Value)
+	}
+	*n = autoNumber(i)
+	return nil
 }
 
 // udpPorts reads "19133" or "20000-20999". Empty is the port after the server's.

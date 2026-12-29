@@ -189,6 +189,7 @@ func (s *Server) addWorld(name string, st *world.Storage) *World {
 		}
 	}()
 	w.init()
+	w.gate, w.place = s.worldGate, newPlace()
 	s.open.Add(1)
 	s.mu.Lock()
 	s.worlds[strings.ToLower(name)] = w

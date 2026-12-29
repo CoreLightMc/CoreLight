@@ -27,6 +27,8 @@ type loop struct {
 	main   bool         // the server's
 	id     atomic.Int64 // of the goroutine
 	meter  meter
+	gate   *gate // nil if the loop needs no place
+	place  *place
 }
 
 func (l *loop) init() { l.wake, l.ended = make(chan struct{}, 1), make(chan struct{}) }
@@ -89,14 +91,20 @@ func (l *loop) run(s *Server, tick func(), over func() bool) {
 	for !over() {
 		now := time.Now()
 		if now.Before(next) {
-			if !l.work(s, next) {
+			if l.waiting() == 0 {
 				select {
 				case <-l.wake:
 				case <-alarm.C:
 				}
+				continue
 			}
+			l.enter(next)
+			l.work(s, next, true)
+			l.leave()
 			continue
 		}
+		l.enter(next)
+		now = time.Now()
 		s.protect("tick", tick)
 		l.depart(s)
 		end := time.Now()
@@ -112,13 +120,29 @@ func (l *loop) run(s *Server, tick func(), over func() bool) {
 		}
 		alarm.Reset(time.Until(next))
 		if !end.Before(next) { // there's no time left, but the work must go on as well
-			l.work(s, end.Add(max(tickTime/10, min(tickTime, took))))
+			l.work(s, end.Add(max(tickTime/10, min(tickTime, took))), false)
 		}
+		l.leave()
 	}
 }
 
-// work does what is in the queue, until a time if there's one. It returns false if there was nothing.
-func (l *loop) work(s *Server, until time.Time) bool {
+func (l *loop) enter(due time.Time) {
+	if l.gate != nil {
+		l.gate.enter(l.place, due)
+	}
+}
+
+func (l *loop) leave() {
+	if l.gate != nil {
+		l.gate.leave(l.place)
+	}
+}
+
+// yieldAfter is how long a world may do other work than ticks while another world waits for a CPU.
+const yieldAfter = 2 * time.Millisecond
+
+// work does what is in the queue, until a time if there's one. If yield is set, it also ends when other worlds need the CPU.
+func (l *loop) work(s *Server, until time.Time, yield bool) {
 	any, begin := false, time.Now()
 	now := begin
 	if l.at < len(l.doing) { // left from the last time
@@ -146,11 +170,13 @@ func (l *loop) work(s *Server, until time.Time) bool {
 		if now = time.Now(); !until.IsZero() && !now.Before(until) {
 			break
 		}
+		if yield && l.gate != nil && l.gate.wanted.Load() > 0 && now.Sub(begin) > yieldAfter {
+			break
+		}
 	}
 	if any {
 		l.meter.worked(now.Sub(begin))
 	}
-	return any
 }
 
 // waiting is how many pieces of work are in the queue. It's only right in the loop itself.
@@ -163,7 +189,7 @@ func (l *loop) waiting() int {
 // finish does what is left and then takes no more work.
 func (l *loop) finish(s *Server) {
 	for {
-		l.work(s, time.Time{})
+		l.work(s, time.Time{}, false)
 		l.mu.Lock()
 		if len(l.queue) == 0 {
 			l.shut = true

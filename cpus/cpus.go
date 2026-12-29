@@ -1,0 +1,107 @@
+// Package cpus finds out how much of the computer's CPUs this program may use.
+package cpus
+
+import (
+	"math"
+	"os"
+	"path"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+)
+
+// Budget is what the program may use.
+type Budget struct {
+	// CPUs is how many logical CPUs may work at the same time, at least 1.
+	CPUs int
+	// Quota is how much CPU time a container may use, in CPUs, or 0 without a limit. It can be 1.5, for example.
+	Quota float64
+	// Reason says where the number comes from.
+	Reason string
+}
+
+// Use finds the budget and makes Go keep to it. want is the number from the settings, or 0 to find it out.
+//
+// Go looks for the same limits by itself, but only at the innermost container, and it always takes 2 CPUs when the quota is
+// smaller. With a quota of 1 that means: both work for half of the time, and then nothing works for the other half. That's
+// good for programs without deadlines, but here it would delay the ticks.
+func Use(want int) Budget {
+	have := runtime.NumCPU() // those that the affinity allows
+	now := runtime.GOMAXPROCS(0)
+	b := Budget{CPUs: have, Quota: quota("/"), Reason: "all CPUs that the system allows"}
+	switch {
+	case want > 0:
+		b.CPUs, b.Reason = min(want, have), "server.yml"
+	case os.Getenv("GOMAXPROCS") != "":
+		b.CPUs, b.Reason = now, "GOMAXPROCS"
+	case b.Quota > 0 && b.Quota < float64(have):
+		b.CPUs, b.Reason = max(1, int(math.Ceil(b.Quota-0.05))), "the container's limit"
+	}
+	if b.CPUs != now { // otherwise Go goes on looking for changes by itself
+		runtime.GOMAXPROCS(b.CPUs)
+	}
+	return b
+}
+
+// quota is the smallest limit of the control groups that this process is in, in CPUs, or 0 without any. root is "/" but for tests.
+func quota(root string) float64 {
+	read := func(p string) string {
+		b, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+		return strings.TrimSpace(string(b))
+	}
+	least := 0.0
+	limit := func(q, period string) {
+		a, err1 := strconv.ParseFloat(q, 64) // "max" or -1 is no limit
+		b, err2 := strconv.ParseFloat(period, 64)
+		if err1 == nil && err2 == nil && a > 0 && b > 0 && (least == 0 || a/b < least) {
+			least = a / b
+		}
+	}
+	groups := strings.Split(read("proc/self/cgroup"), "\n")
+	for line := range strings.Lines(read("proc/self/mountinfo")) {
+		// 36 35 98:0 /root /mount/point rw,noatime master:1 - cgroup2 source options
+		front, back, ok := strings.Cut(strings.TrimSpace(line), " - ")
+		f, k := strings.Fields(front), strings.Fields(back)
+		if !ok || len(f) < 5 || len(k) < 3 || k[0] != "cgroup2" && k[0] != "cgroup" {
+			continue
+		}
+		v2 := k[0] == "cgroup2"
+		if !v2 && !has(k[2], "cpu") {
+			continue
+		}
+		for _, g := range groups {
+			p := strings.SplitN(g, ":", 3) // 0::/path or 4:cpu,cpuacct:/path
+			if len(p) != 3 || v2 != (p[1] == "") || !v2 && !has(p[1], "cpu") {
+				continue
+			}
+			// The mount may show only a part of the tree.
+			rel, inside := strings.CutPrefix(path.Clean(p[2]), strings.TrimSuffix(f[3], "/"))
+			if !inside || strings.Contains(p[2], "..") {
+				rel = ""
+			}
+			for at := path.Join("/", rel); ; at = path.Dir(at) {
+				dir := path.Join(f[4], at)
+				if v2 {
+					q, period, _ := strings.Cut(read(dir+"/cpu.max"), " ")
+					limit(q, period)
+				} else {
+					limit(read(dir+"/cpu.cfs_quota_us"), read(dir+"/cpu.cfs_period_us"))
+				}
+				if at == "/" {
+					break
+				}
+			}
+		}
+	}
+	return least
+}
+
+func has(list, name string) bool {
+	for s := range strings.SplitSeq(list, ",") {
+		if s == name {
+			return true
+		}
+	}
+	return false
+}
