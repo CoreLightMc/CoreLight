@@ -31,7 +31,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.6.0"
+	Version = "0.6.1"
 )
 
 // Server is a running server.
@@ -220,13 +220,14 @@ func (s *Server) shutdown() {
 		p.Do(func() { p.leave("Server closed") })
 	}
 	late := time.After(15 * time.Second)
+	s.work(s, time.Time{}) // the loop may have ended in the middle of it
 	for _, p := range players {
 		for gone := false; !gone; {
 			select {
 			case <-p.hasLeft:
 				gone = true
 			case <-s.wake: // players who are still loading leave in this loop
-				s.work(s)
+				s.work(s, time.Time{})
 			case <-late:
 				s.Log.Error("a player couldn't be saved in time", "player", p.Name())
 				late = time.After(time.Second)
@@ -269,13 +270,12 @@ func (s *Server) SaveAll() {
 // Tick is the number of ticks since the start.
 func (s *Server) Tick() int64 { return s.tick.Load() }
 
-// TPS is how many ticks per second the slowest world manages, and load how much of its time it needs (0 to 1).
+// TPS is how many ticks per second the slowest world really does, and load how much of its time the busiest one needs (0 to 1).
 func (s *Server) TPS() (tps, load float64) {
 	tps, load = s.loop.TPS()
 	for _, w := range s.Worlds() {
-		if t, l := w.TPS(); l > load {
-			tps, load = t, l
-		}
+		t, l := w.TPS()
+		tps, load = min(tps, t), max(load, l)
 	}
 	return tps, load
 }

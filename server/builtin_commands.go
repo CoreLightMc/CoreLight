@@ -293,8 +293,12 @@ func (s *Server) registerCommands() {
 		tps, load := s.TPS()
 		lines := []string{fmt.Sprintf("§6Uptime:§f %s\n§6TPS:§f %.1f (%.1f%% busy)\n§6Memory:§f %d MB\n§6Players:§f %d", time.Since(s.started).Round(time.Second), tps, load*100, m.Sys>>20, len(s.onlineNow()))}
 		for _, w := range s.Worlds() {
-			tps, load := w.TPS()
-			lines = append(lines, fmt.Sprintf("§6World %s:§f %.1f TPS (%.1f%% busy), %d players, %d chunks", w.Name(), tps, load*100, len(w.Players()), w.chunkCount.Load()))
+			st := w.Stats()
+			line := fmt.Sprintf("§6World %s:§f %.1f TPS (%.1f%% busy), %d players, %d chunks", w.Name(), st.TPS, st.Load*100, len(w.Players()), w.chunkCount.Load())
+			if st.Late > tickTime || st.Wait > tickTime {
+				line += fmt.Sprintf(" §e(in the last 5 s: ticks up to %d ms late, up to %d ms long, work waited up to %d ms)", st.Late.Milliseconds(), st.SlowestTick.Milliseconds(), st.Wait.Milliseconds())
+			}
+			lines = append(lines, line)
 		}
 		by.SendMessage(strings.Join(lines, "\n"))
 		return nil

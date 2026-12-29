@@ -2,7 +2,6 @@ package server
 
 import (
 	"bytes"
-	"math"
 	"runtime"
 	"slices"
 	"strconv"
@@ -14,18 +13,20 @@ import (
 // loop is a goroutine that does one piece of work after the other, and a tick 20 times a second. The server has one and
 // every world has one, so worlds run at the same time on different cores.
 type loop struct {
-	mu    sync.Mutex
-	queue []func()
-	shut  bool // takes no more work
-	wake  chan struct{}
-	ended chan struct{}
+	mu     sync.Mutex
+	queue  []func()
+	oldest time.Time // when the first of the queue came
+	shut   bool      // takes no more work
+	wake   chan struct{}
+	ended  chan struct{}
 
+	doing  []func()     // what the loop has taken from the queue
+	at     int          // the next of these
+	came   time.Time    // the oldest of when they came
 	moving []*Player    // those who leave this loop when the current piece of work is done
 	main   bool         // the server's
 	id     atomic.Int64 // of the goroutine
-	times  [100]time.Duration
-	ticks  int64
-	busy   atomic.Uint64 // float64
+	meter  meter
 }
 
 func (l *loop) init() { l.wake, l.ended = make(chan struct{}, 1), make(chan struct{}) }
@@ -36,6 +37,9 @@ func (l *loop) Do(f func()) bool {
 	if l.shut {
 		l.mu.Unlock()
 		return false
+	}
+	if len(l.queue) == 0 {
+		l.oldest = time.Now()
 	}
 	l.queue = append(l.queue, f)
 	l.mu.Unlock()
@@ -72,50 +76,94 @@ func (l *loop) Wait(f func()) bool {
 	}
 }
 
+// tickTime is the time from one tick to the next.
+const tickTime = time.Second / TicksPerSecond
+
 func (l *loop) run(s *Server, tick func(), over func() bool) {
 	l.id.Store(goroutine())
 	loops.Store(l.id.Load(), l)
-	t := time.NewTicker(time.Second / TicksPerSecond)
-	defer t.Stop()
+	next := time.Now().Add(tickTime)
+	l.meter.start(next)
+	alarm := time.NewTimer(tickTime)
+	defer alarm.Stop()
 	for !over() {
-		select {
-		case <-l.wake:
-			l.work(s)
-		case <-t.C:
-			begin := time.Now()
-			s.protect("tick", tick)
-			l.depart(s)
-			d := time.Since(begin)
-			l.times[l.ticks%int64(len(l.times))] = d
-			if l.ticks++; l.ticks%TicksPerSecond == 0 {
-				var sum time.Duration
-				for _, d := range l.times {
-					sum += d
+		now := time.Now()
+		if now.Before(next) {
+			if !l.work(s, next) {
+				select {
+				case <-l.wake:
+				case <-alarm.C:
 				}
-				l.busy.Store(math.Float64bits(sum.Seconds() / float64(min(l.ticks, int64(len(l.times)))) * TicksPerSecond))
 			}
-			if d > time.Second {
-				s.Log.Warn("a tick took very long", "took", d.Round(time.Millisecond))
-			}
+			continue
+		}
+		s.protect("tick", tick)
+		l.depart(s)
+		end := time.Now()
+		took := end.Sub(now)
+		due := next
+		// One tick that is late is made up for. If there are more, the time for them is lost.
+		next = next.Add(tickTime)
+		missed := max(0, end.Sub(next)/tickTime)
+		next = next.Add(missed * tickTime)
+		l.meter.tick(due, now, took, int64(missed))
+		if took > time.Second {
+			s.Log.Warn("a tick took very long", "took", took.Round(time.Millisecond))
+		}
+		alarm.Reset(time.Until(next))
+		if !end.Before(next) { // there's no time left, but the work must go on as well
+			l.work(s, end.Add(max(tickTime/10, min(tickTime, took))))
 		}
 	}
 }
 
-func (l *loop) work(s *Server) (any bool) {
-	l.mu.Lock()
-	q := l.queue
-	l.queue = nil
-	l.mu.Unlock()
-	for _, f := range q {
+// work does what is in the queue, until a time if there's one. It returns false if there was nothing.
+func (l *loop) work(s *Server, until time.Time) bool {
+	any, begin := false, time.Now()
+	now := begin
+	if l.at < len(l.doing) { // left from the last time
+		l.meter.waited(now.Sub(l.came))
+	}
+	for {
+		if l.at == len(l.doing) {
+			if cap(l.doing) > 4096 { // after a rush
+				l.doing = nil
+			}
+			l.mu.Lock()
+			l.doing, l.queue, l.at, l.came = l.queue, l.doing[:0], 0, l.oldest
+			l.mu.Unlock()
+			if len(l.doing) == 0 {
+				break
+			}
+			l.meter.waited(now.Sub(l.came))
+		}
+		f := l.doing[l.at]
+		l.doing[l.at] = nil
+		l.at++
+		any = true
 		s.protect("work", f)
 		l.depart(s)
+		if now = time.Now(); !until.IsZero() && !now.Before(until) {
+			break
+		}
 	}
-	return len(q) > 0
+	if any {
+		l.meter.worked(now.Sub(begin))
+	}
+	return any
+}
+
+// waiting is how many pieces of work are in the queue. It's only right in the loop itself.
+func (l *loop) waiting() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.queue) + len(l.doing) - l.at
 }
 
 // finish does what is left and then takes no more work.
 func (l *loop) finish(s *Server) {
 	for {
+		l.work(s, time.Time{})
 		l.mu.Lock()
 		if len(l.queue) == 0 {
 			l.shut = true
@@ -123,7 +171,6 @@ func (l *loop) finish(s *Server) {
 			return
 		}
 		l.mu.Unlock()
-		l.work(s)
 	}
 }
 
@@ -138,13 +185,10 @@ func (l *loop) depart(s *Server) {
 	}
 }
 
-// TPS is how many ticks per second the loop manages, and load how much of its time it needs (0 to 1).
-func (l *loop) TPS() (tps, load float64) {
-	load = math.Float64frombits(l.busy.Load())
-	return min(TicksPerSecond, TicksPerSecond/max(load, 1e-9)), load
-}
-
 // ---- where players are
+
+// mailTime is how long a player's work may go on before it's the turn of others.
+const mailTime = 2 * time.Millisecond
 
 // mailbox holds the work for a player, in order, wherever the player is.
 type mailbox struct {
@@ -196,7 +240,11 @@ func (p *Player) call() {
 
 func (p *Player) readMail(l *loop) {
 	m := &p.mail
-	for {
+	for begin := time.Now(); ; {
+		if time.Since(begin) > mailTime { // others want something as well
+			p.call()
+			return
+		}
 		m.mu.Lock()
 		if m.moving || len(m.queue) == 0 {
 			m.called = false
