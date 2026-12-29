@@ -2,6 +2,8 @@ package server
 
 import (
 	"fmt"
+	"math"
+	"math/rand/v2"
 	"os"
 	"runtime"
 	"slices"
@@ -17,6 +19,8 @@ import (
 	"corelight/world"
 
 	"github.com/CoreLightMc/BedrockProtocol/nbt"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
+	"github.com/CoreLightMc/BedrockProtocol/types"
 )
 
 // TestScale measures how the server does under different loads. It isn't part of the normal tests, as its results depend on the
@@ -44,6 +48,7 @@ var loads = []struct {
 	{"fitting", func(g *gauge) { g.worlds(8, 4000) }},       // what one CPU can still do
 	{"crowded", func(g *gauge) { g.worlds(16, 24000) }},     // far too much for one CPU
 	{"one-world", func(g *gauge) { g.worlds(1, 40000) }},    // no other CPU can help
+	{"full-world", (*gauge).fullWorld},                      // 100 players who walk among 2000 mobs that are pushed around
 	{"lopsided", (*gauge).lopsided},                         // one world needs everything
 	{"idle", func(g *gauge) { g.worlds(8, 0) }},             // what it costs to do nothing
 	{"land-apart", func(g *gauge) { g.join(24, 90) }},       // everyone needs other new land
@@ -191,6 +196,47 @@ func (g *gauge) lopsided() {
 		tps, _ := full.TPS()
 		return fmt.Sprintf("full=%.1f", tps)
 	})
+}
+
+// fullWorld is what one world can be on a good day: players who walk all the time and mobs that never come to rest.
+func (g *gauge) fullWorld() {
+	g.start()
+	w := worlds(g.t, g.s, 2)[1]
+	var ps []*Player
+	w.Wait(func() {
+		for i := range 100 {
+			ps = append(ps, g.player(w, i, Vec3{X: float64(i%10) * 8, Y: 4, Z: float64(i/10) * 8}, 6))
+		}
+	})
+	g.mobs(w, 2000)
+	time.Sleep(2 * time.Second)
+	var over atomic.Bool
+	go func() { // what the clients send
+		for n := 0; !over.Load(); n++ {
+			turn := float64(n) / 20
+			for i, p := range ps {
+				at := Vec3{X: float64(i%10)*8 + 4*math.Cos(turn), Y: 4 + eyeHeight, Z: float64(i/10)*8 + 4*math.Sin(turn)}
+				p.Do(func() {
+					p.handle(&packet.PlayerAuthInputPacket{Position: at, Yaw: float64(n % 360), InputFlags: types.NewBitSet(128)})
+				})
+			}
+			time.Sleep(tickTime)
+		}
+	}()
+	push := func() {
+		for _, e := range w.entities {
+			if m, ok := e.(*Mob); ok && m.motion.X == 0 {
+				m.SetMotion(Vec3{X: rand.Float64() - 0.5, Y: 0.3, Z: rand.Float64() - 0.5})
+			}
+		}
+	}
+	g.plugin().EveryFor(w, 5, push)
+	g.measure(5*time.Second, []*World{w}, func() string {
+		time.Sleep(4900 * time.Millisecond)
+		st := w.Stats()
+		return fmt.Sprintf("tick=%.2f ticks=%.0f%% load=%.0f%%", float64(st.Tick.Microseconds())/1000, st.TickLoad*100, st.Load*100)
+	})
+	over.Store(true)
 }
 
 func (g *gauge) land() *World {

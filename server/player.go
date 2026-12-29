@@ -365,6 +365,7 @@ func (p *Player) join() {
 	}
 	p.stage = stagePlaying
 	p.joined.Store(true)
+	p.relist(p.loc.World)
 	s := p.s
 	s.addOnline(p)
 	s.updatePong()
@@ -419,6 +420,7 @@ func (p *Player) leave(reason string) {
 		for pos := range p.known {
 			if c := w.chunks[pos]; c != nil {
 				delete(c.viewers, p)
+				c.relist()
 			}
 		}
 		clear(p.known)
@@ -561,6 +563,7 @@ func (p *Player) forget(pos world.ChunkPos) {
 			p.hideEntities(c)
 		}
 		delete(c.viewers, p)
+		c.relist()
 	}
 }
 
@@ -662,6 +665,7 @@ func (p *Player) sendChunk(w *World, pos world.ChunkPos, c *column, b []byte) {
 		delete(p.arriving.need, pos)
 	}
 	c.viewers[p] = struct{}{}
+	c.relist()
 	p.sentChunks++
 	if !p.joined.Load() {
 		if p.sentChunks == min(48, len(chunkOffsets(p.viewDistance))) {

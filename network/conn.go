@@ -312,12 +312,16 @@ func (c *Conn) enqueue(b batch) {
 		c.mu.Unlock()
 		return
 	}
+	first := len(c.queue) == 0
 	c.queue = append(c.queue, b)
 	c.queued += b.size
 	full := c.queued > maxQueued
 	c.mu.Unlock()
 	if full {
 		c.end("the connection is too slow")
+		return
+	}
+	if !first { // write takes the whole queue, and the first one has woken it
 		return
 	}
 	select {

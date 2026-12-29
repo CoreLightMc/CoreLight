@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -559,5 +560,49 @@ func TestSummon(t *testing.T) {
 		if len(w.entities) != 2 {
 			t.Errorf("%d entities left", len(w.entities))
 		}
+	})
+}
+
+// The list of those who see a chunk is kept, and must follow everyone who comes, joins and goes.
+func TestWatchingFollows(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	w := s.defaultWorld
+	w.Wait(func() {
+		c := w.column(world.ChunkPos{X: 5})
+		check := func(when string, want ...*Player) {
+			t.Helper()
+			got := c.watching()
+			if len(got) != len(want) {
+				t.Fatalf("%s: %d players", when, len(got))
+			}
+			for _, p := range want {
+				if !slices.Contains(got, p) {
+					t.Errorf("%s: %s is missing", when, p.Name())
+				}
+			}
+		}
+		see := func(p *Player) {
+			p.setViewDistance(8)
+			p.center = c.at
+			p.sendChunk(w, world.ChunkPos{X: 5}, c, nil)
+		}
+		a, b, d := ghost(s, 766, nil), ghost(s, 766, nil), ghost(s, 766, nil)
+		check("at first")
+		see(a)
+		check("one", a)
+		b.joined.Store(false)
+		b.sentChunks = 1000
+		see(b)
+		check("one who is loading", a)
+		b.joined.Store(true)
+		b.relist(w)
+		check("joined", a, b)
+		a.forget(world.ChunkPos{X: 5})
+		see(d)
+		check("one for another", b, d)
+		b.forget(world.ChunkPos{X: 5})
+		d.forget(world.ChunkPos{X: 5})
+		check("at the end")
 	})
 }

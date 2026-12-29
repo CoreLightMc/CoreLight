@@ -85,6 +85,8 @@ type World struct {
 type column struct {
 	*world.Chunk
 	viewers  map[*Player]struct{}
+	online   []*Player // see watching
+	listed   int       // the number of viewers when online was made, or 0
 	entities map[int64]Entity
 	idle     int64 // the tick since when nobody has used it
 	saving   int   // how often it's waiting for the disk
@@ -188,7 +190,7 @@ func (s *Server) addWorld(name string, st *world.Storage) *World {
 		w.gen = voidGenerator{}
 	}
 	w.init()
-	w.gate, w.place = s.worldGate, newPlace()
+	w.gate, w.place, w.loop.name = s.worldGate, newPlace(), name
 	s.open.Add(1)
 	s.mu.Lock()
 	w.saveAt = int64(len(s.worlds)) * 7

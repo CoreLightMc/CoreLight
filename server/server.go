@@ -32,7 +32,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.6.4"
+	Version = "0.6.5"
 )
 
 // Server is a running server.
@@ -109,7 +109,7 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	log.Info("CPUs", "use", budget.CPUs, "because of", budget.Reason, "workers", s.workers.limit)
 	s.disk = &pool{s: s, limit: max(2, min(8, budget.CPUs))}
 	s.files = playerFiles{pool: s.disk, waiting: map[string]*playerFile{}}
-	s.loop.main = true
+	s.loop.main, s.loop.name = true, "server"
 	s.loop.init()
 	s.whitelist.Store(conf.Whitelist)
 	if err = s.lists.load(path); err != nil {

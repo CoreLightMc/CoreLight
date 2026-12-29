@@ -373,10 +373,20 @@ func (w *World) tickEntities() {
 			continue
 		}
 		if w.entities[id] == e && !e.Removed() {
-			w.s.protect("tick of "+e.Kind(), e.tick)
+			w.tickEntity(e)
 		}
 	}
 	w.tickFallingBlocks(falling)
+}
+
+// tickEntity is protect without making a text for each entity.
+func (w *World) tickEntity(e Entity) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.s.Log.Error("tick of "+e.Kind()+" crashed", "panic", r, "stack", stack())
+		}
+	}()
+	e.tick()
 }
 
 func (w *World) tickFallingBlocks(blocks []*FallingBlock) {
@@ -386,20 +396,35 @@ func (w *World) tickFallingBlocks(blocks []*FallingBlock) {
 	})
 	for _, f := range blocks {
 		if w.entities[f.ID()] == f && !f.Removed() {
-			w.s.protect("tick of "+f.Kind(), f.tick)
+			w.tickEntity(f)
 		}
 	}
 }
 
-// watching returns the players in the game who have the chunk.
+// watching returns the players in the game who have the chunk. The list must not be changed. It's kept, because every entity in
+// the chunk needs it in every tick.
 func (c *column) watching() []*Player {
-	var out []*Player
-	for p := range c.viewers {
-		if p.Online() {
-			out = append(out, p)
+	if c.listed != len(c.viewers) || c.listed == 0 {
+		c.online = make([]*Player, 0, len(c.viewers))
+		for p := range c.viewers {
+			if p.Online() {
+				c.online = append(c.online, p)
+			}
+		}
+		c.listed = len(c.viewers)
+	}
+	return c.online
+}
+
+// relist makes watching look again. It's needed when a viewer comes, goes or joins the game.
+func (c *column) relist() { c.listed, c.online = 0, nil }
+
+func (p *Player) relist(w *World) {
+	for pos := range p.known {
+		if c := w.chunks[pos]; c != nil {
+			c.relist()
 		}
 	}
-	return out
 }
 
 // changeColumn keeps track of the chunk it is in.

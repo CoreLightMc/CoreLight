@@ -16,6 +16,7 @@ type meter struct {
 	ring    [meterTicks]tickRecord
 	work    time.Duration // since the last tick
 	wait    time.Duration
+	warned  time.Time
 }
 
 type tickRecord struct {
@@ -56,6 +57,17 @@ func (m *meter) tick(due, at time.Time, took time.Duration, missed int64) {
 	m.missed += missed
 	m.work, m.wait = 0, 0
 	m.mu.Unlock()
+}
+
+// behind tells whether someone should know that work waits for seconds. It says so only once in a minute.
+func (m *meter) behind(now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.ring[(m.ticks-1)%meterTicks].wait < 3*time.Second || now.Sub(m.warned) < time.Minute {
+		return false
+	}
+	m.warned = now
+	return true
 }
 
 func (m *meter) worked(d time.Duration) {

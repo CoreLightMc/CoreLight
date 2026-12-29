@@ -25,6 +25,7 @@ type loop struct {
 	came   time.Time    // the oldest of when they came
 	moving []*Player    // those who leave this loop when the current piece of work is done
 	main   bool         // the server's
+	name   string       // for the log
 	id     atomic.Int64 // of the goroutine
 	meter  meter
 	gate   *gate // nil if the loop needs no place
@@ -115,8 +116,11 @@ func (l *loop) run(s *Server, tick func(), over func() bool) {
 		missed := max(0, end.Sub(next)/tickTime)
 		next = next.Add(missed * tickTime)
 		l.meter.tick(due, now, took, int64(missed))
+		if l.meter.behind(end) {
+			s.Log.Warn("work has to wait for very long", "loop", l.name, "waited", l.meter.read(end).Wait.Round(time.Millisecond), "waiting", l.waiting())
+		}
 		if took > time.Second {
-			s.Log.Warn("a tick took very long", "took", took.Round(time.Millisecond))
+			s.Log.Warn("a tick took very long", "loop", l.name, "took", took.Round(time.Millisecond))
 		}
 		alarm.Reset(time.Until(next))
 		if !end.Before(next) { // there's no time left, but the work must go on as well
