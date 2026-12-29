@@ -15,4 +15,4 @@ Date: 2026-12-30
 
 - All Go tests pass with all CPUs, except the MySQL test, which was not run. The tests of `server` also pass with 1 and 2 CPUs; one new test had assumed that a worker starts at once and was corrected.
 - Queueing a packet takes as long as before (13 to 14 ns).
-- Bots of 24 game versions pass all scenarios over RakNet, and building over NetherNet, with the code of v0.6.5; four scenarios also ran while the server was limited to 1 CPU or used all. 1.20.60 fails because of the bot library. No real game client was used.
+- Bots of 24 game versions pass building and the small features over RakNet and inventories over NetherNet. With v0.6.5 they also passed the other scenarios (fighting, crafting, the world, plugins). Several scenarios ran while the server was limited to 1 CPU. 1.20.60 fails because of the bot library. No real game client was used.

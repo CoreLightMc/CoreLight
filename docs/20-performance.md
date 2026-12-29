@@ -50,7 +50,7 @@ if st := w.Stats(); st.TPS < 18 {
 ## How the CPUs are shared
 
 - Each world and the server have one loop each. Their data belongs to that loop, so game code needs no locks.
-- As many loops and calculations work at the same time as there are CPUs. If more want to work, the one whose tick has been due the longest goes first. Chunks and `Compute` wait behind ticks, but at most 50 ms, so that they always go on.
+- As many loops and calculations work at the same time as there are CPUs. If more want to work, the one whose tick has been due the longest goes first. Chunks and `Compute` come after ticks that are due, but after waiting for 50 ms they count as much as a tick, so that they always go on.
 - Whoever keeps a CPU for more than 20 ms while others wait goes on, but another one may start as well. No world can block the others.
 - Files are read and written by separate workers. The writes of one world keep their order.
 - `Async` work that waits is nearly free. While the CPUs are busy, only a little new `Async` work is started.
