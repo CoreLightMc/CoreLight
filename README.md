@@ -1,65 +1,45 @@
-<div dir="rtl">
+<div align="center">
+
+<img src="https://github.com/CoreLightMc.png?size=256" width="140" alt="CoreLight" />
 
 # CoreLight
 
-**سافت‌ور سرور ماینکرفت بدراک، نوشته‌شده با Go: چند هسته‌ای، چند نسخه‌ای و با سیستم پلاگین.**
+**Fast, lightweight, multi-threaded server software for Minecraft: Bedrock Edition, written in Go.**
 
-CoreLight یک پروژه‌ی مستقل است، برای سرورهایی که چند دنیای شلوغ، بازیکن‌هایی با نسخه‌های مختلف بازی و پلاگین‌های اختصاصی خودشان را دارند.
+![Go](https://img.shields.io/badge/Go-1.26%2B-00ADD8?style=for-the-badge&logo=go&logoColor=white)
+![Bedrock](https://img.shields.io/badge/Bedrock-1.20.0--26.70-7C3AED?style=for-the-badge)
+![Architecture](https://img.shields.io/badge/Architecture-Multi--Threaded-8B5CF6?style=for-the-badge)
+![License](https://img.shields.io/badge/License-LGPL--3.0-A78BFA?style=for-the-badge)
 
-> **وضعیت:** در حال ساخت. هسته‌ی بازی کار می‌کند، ولی هنوز برای سرور اصلی آماده نیست.
+[**Download**](https://github.com/CoreLightMc/CoreLight/releases) · [**Documentation**](GUIDE.md) · [**Roadmap**](ROADMAP.md)
 
-## چه فرقی با سافت‌ورهای معمول دارد
+</div>
 
-| | سافت‌ورهای معمول | CoreLight |
-|---|---|---|
-| **پردازنده** | معمولاً همه‌ی دنیاها پشت سر هم روی یک هسته اجرا می‌شوند | هر دنیا حلقه‌ی خودش را دارد و دنیاها هم‌زمان روی هسته‌های مختلف اجرا می‌شوند |
-| **دنیای سنگین** | لگ یک دنیا به همه‌ی سرور می‌رسد | دنیاهای دیگر به کار خودشان ادامه می‌دهند |
-| **نسخه‌های بازی** | اغلب فقط نسخه‌ی آخر، یا با ترجمه در یک برنامه‌ی جدا | نسخه‌های ۱.۲۰.۰ تا ۱.۲۶.۷۰ داخل خود سرور؛ هر بازیکن فقط بلاک، آیتم و دستور ساختی را می‌گیرد که بازی‌اش می‌شناسد |
-| **نصب** | معمولاً زبان یا محیط اجرای جدا لازم است | یک فایل اجرایی، بدون نصب چیز دیگر |
-| **پلاگین** | در زمان اجرا بارگذاری می‌شود و خیلی از اشتباه‌ها وسط بازی پیدا می‌شوند | با Go نوشته و همراه سرور ساخته می‌شود؛ خیلی از اشتباه‌ها قبل از اجرا معلوم می‌شوند |
-| **کار کند** | دیتابیس یا وب می‌تواند بازی را نگه دارد | ابزار آماده دارد تا بیرون از حلقه‌ی بازی اجرا شود |
+---
 
-## چه دارد
+CoreLight is a Minecraft: Bedrock Edition server engine built for performance, flexibility and scalability. Independent world loops make use of multiple CPU cores, while native protocol support allows players on different Bedrock versions to join the same server.
 
-- **دنیا:** مپ LevelDB، چند دنیا، زمین معمولی، Nether، تخت و خالی، دنیای فقط‌خواندنی برای لابی و مینی‌گیم
-- **بازی:** بلاک‌ها، اینونتوری، کرفت، کوره، سندان و انچنت، خوابیدن، بیکن، نقشه و آتش‌بازی، جان و PvP، افکت‌ها، تیر و پرتابی‌ها، آب و گدازه، رشد گیاه، آتش و TNT
-- **موجودات:** NPC با اسکین و زره، متن شناور، و موب‌ها (فعلاً بدون هوش و حرکت)
-- **پلاگین:** رویداد، دستور، فرم، منوی صندوقی، زمان‌بند، تنظیمات، اسکوربورد، باس‌بار، MySQL و Redis
-- **محتوای سفارشی:** آیتم، ابزار، زره، غذا، بلاک و دستور ساخت؛ سرور ریسورس پکش را خودش از عکس‌ها می‌سازد
-- **شبکه:** دو روش اتصال (RakNet و NetherNet)، ورود با Xbox، رمزنگاری، ریسورس پک رمزدار، کار کردن پشت پراکسی
-- **امنیت:** هر جابه‌جایی آیتم را سرور بررسی می‌کند تا بازیکن نتواند آیتم از هیچ بسازد
+## Features
 
-## محدودیت‌ها
+- **Multi-threaded architecture** — concurrent world simulation and asynchronous tasks.
+- **Multi-version support** — native support for multiple Bedrock protocol revisions without a separate translator.
+- **Native Go plugin API** — events, commands, forms, schedulers and custom content.
+- **World management** — LevelDB, multiple worlds and read-only maps.
+- **Modern networking** — RakNet, experimental NetherNet and WaterdogPE support.
+- **Extensible by design** — custom blocks, items, resource packs, MySQL and Redis.
 
-- پلاگین‌های آماده‌ی سافت‌ورهای دیگر روی آن اجرا نمی‌شوند و باید با Go بازنویسی شوند.
-- برای اضافه کردن پلاگین، سرور باید دوباره ساخته (build) شود.
-- بازیکن‌های یک دنیا روی یک هسته‌اند؛ چند هسته‌ای بودن وقتی کمک می‌کند که بازیکن‌ها در چند دنیا باشند.
-- موب‌ها هوش ندارند و سیم ردستون و پیستون کار نمی‌کنند.
+## Getting Started
 
-## تا کجا امتحان شده
+Download a Windows or Linux build from [Releases](https://github.com/CoreLightMc/CoreLight/releases), extract it and run the included start script. To build plugins or modify the engine, see the [developer guide](GUIDE.md), [examples](examples) and [AI reference](AI.md).
 
-- بات‌های ۲۴ نسخه، از ۱.۲۰.۷۰ تا ۱.۲۶.۷۰، وارد سرور شده و بخش‌های اصلی بازی را امتحان کرده‌اند.
-- حدود ۱۵۰ بات که هر دو ثانیه بین ۴ دنیا جابه‌جا می‌شدند، سرور را از ۲۰ TPS پایین نیاوردند. بازیکن بیشتر باید روی هاست واقعی امتحان شود.
-- با بازی واقعی فقط ورود، مپ، اینونتوری و دستورها، آن هم روی نسخه‌ی ۱.۲۱.۴۰، امتحان شده است.
-- آیتم و بلاک سفارشی، منوی صندوقی و NetherNet با بازی واقعی، ورود با اکانت واقعی Xbox و نسخه‌ی لینوکس هنوز امتحان نشده‌اند.
+> **Development status:** CoreLight is currently in pre-release development. See the [roadmap](ROADMAP.md) for feature coverage and known limitations.
 
-## ساختن پلاگین با کمک هوش مصنوعی
+## License
 
-فایل [AI.md](AI.md) همه‌ی چیزهایی را که یک هوش مصنوعی برای کار با CoreLight لازم دارد در خودش دارد. آن را به هوش مصنوعی‌تان بدهید و به زبان ساده بگویید چه پلاگینی می‌خواهید.
+Licensed under [LGPL-3.0](LICENSE). See [NOTICE.md](NOTICE.md) for acknowledgements.
 
-## شروع
+<div align="center">
 
-1. فایل ویندوز را از [Releases](https://github.com/ApexMine/CoreLight/releases) بگیرید و باز کنید.
-2. روی `start.bat` دوبار کلیک کنید.
-3. تنظیمات در پوشه‌ی `run` ساخته می‌شود.
-
-| | |
-|---|---|
-| [GUIDE.md](GUIDE.md) | فهرست راهنما: یک فایل برای هر بخش |
-| [AI.md](AI.md) | راهنمای جامع برای هوش مصنوعی |
-| [examples](examples) | پلاگین‌های نمونه: فروشگاه، خانه، آیتم و بلاک سفارشی |
-| [TEST.md](TEST.md) | نقشه‌ی تست قدم‌به‌قدم با بازی واقعی |
-| [ROADMAP.md](ROADMAP.md) | چه چیزی آماده است و چه چیزی مانده |
-| [NOTICE.md](NOTICE.md) | مجوز و منابع |
+**Lightweight by design. Built to scale.**
 
 </div>
