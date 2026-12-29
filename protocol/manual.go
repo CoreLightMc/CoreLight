@@ -124,6 +124,62 @@ func LevelSoundEvent_ToString(id int64) string {
 	return "unknown"
 }
 
+// Write encodes a camera preset using the fields available to the selected protocol.
+func (p *CameraPreset) Write(out *Writer, protocolId int64) {
+	CommonTypes_PutString(out, p.Name)
+	CommonTypes_PutString(out, p.Parent)
+	CommonTypes_WriteOptional(out, p.XPosition, (*Writer).LEWriteFloat)
+	CommonTypes_WriteOptional(out, p.YPosition, (*Writer).LEWriteFloat)
+	CommonTypes_WriteOptional(out, p.ZPosition, (*Writer).LEWriteFloat)
+	CommonTypes_WriteOptional(out, p.Pitch, (*Writer).LEWriteFloat)
+	CommonTypes_WriteOptional(out, p.Yaw, (*Writer).LEWriteFloat)
+	if protocolId >= PROTOCOL_1_21_20 {
+		if protocolId >= PROTOCOL_1_21_30 {
+			CommonTypes_WriteOptional(out, p.RotationSpeed, (*Writer).LEWriteFloat)
+			CommonTypes_WriteOptional(out, p.SnapToTarget, CommonTypes_PutBool)
+			if protocolId >= PROTOCOL_1_21_40 {
+				CommonTypes_WriteOptional(out, p.HorizontalRotationLimit, CommonTypes_PutVector2)
+				CommonTypes_WriteOptional(out, p.VerticalRotationLimit, CommonTypes_PutVector2)
+				CommonTypes_WriteOptional(out, p.ContinueTargeting, CommonTypes_PutBool)
+				if protocolId >= PROTOCOL_1_21_50 {
+					CommonTypes_WriteOptional(out, p.BlockListeningRadius, (*Writer).LEWriteFloat)
+				}
+			}
+		}
+		CommonTypes_WriteOptional(out, p.ViewOffset, CommonTypes_PutVector2)
+		if protocolId >= PROTOCOL_1_21_30 {
+			CommonTypes_WriteOptional(out, p.EntityOffset, CommonTypes_PutVector3)
+		}
+		CommonTypes_WriteOptional(out, p.Radius, (*Writer).LEWriteFloat)
+		if protocolId >= PROTOCOL_1_21_60 {
+			CommonTypes_WriteOptional(out, p.YawLimitMin, (*Writer).LEWriteFloat)
+			CommonTypes_WriteOptional(out, p.YawLimitMax, (*Writer).LEWriteFloat)
+		}
+	}
+	CommonTypes_WriteOptional(out, p.AudioListenerType, (*Writer).ByteWriteUnsigned)
+	CommonTypes_WriteOptional(out, p.PlayerEffects, CommonTypes_PutBool)
+	if protocolId >= PROTOCOL_1_21_40 {
+		if protocolId <= PROTOCOL_1_21_80 {
+			CommonTypes_WriteOptional(out, p.AlignTargetAndCameraForward, CommonTypes_PutBool)
+		}
+		if protocolId >= PROTOCOL_1_21_50 {
+			if protocolId >= PROTOCOL_1_21_60 {
+				CommonTypes_WriteOptionalRef(out, p.AimAssist, func(out *Writer, v *CameraPresetAimAssist) { v.Write(out) })
+				if protocolId >= PROTOCOL_1_21_80 {
+					CommonTypes_WriteOptional(out, p.ControlScheme, func(out *Writer, v ControlScheme) { out.ByteWriteUnsigned(int64(v)) })
+				}
+			} else {
+				// Protocol 766 carries an optional boolean, not the full aim-assist structure.
+				CommonTypes_WriteOptionalRef(out, p.AimAssist, func(out *Writer, _ *CameraPresetAimAssist) { CommonTypes_PutBool(out, true) })
+			}
+		}
+	}
+	if protocolId >= PROTOCOL_1_26_50 {
+		CommonTypes_PutBool(out, p.ApplyInheritedStartingRotation)
+		CommonTypes_WriteOptional(out, p.StartingRotation, CommonTypes_PutVector2)
+	}
+}
+
 func (p *CameraPresetsPacket) FromNBT(c *nbt.Compound) {
 	p.Presets = nil
 	l := c.GetListTag("presets")

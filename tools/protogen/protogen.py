@@ -27,7 +27,7 @@ MANUAL_METHODS = {
 } | {('ItemStackRequestActionType', m) for m in ('fromLegacyId', 'fromPre1_26_60OuterId')} | {
     ('PersonaSkinPieceType', 'toJsonString'), ('RequestAbilityPacket', 'encodePayload'), ('LevelEventGenericPacket', 'decodePayload'),
     ('LevelEventGenericPacket', 'encodePayload'), ('LevelSoundEvent', 'toId'), ('LevelSoundEvent', 'toString'),
-    ('CameraPresetsPacket', 'fromNBT'), ('CameraSetInstruction', 'parseVec3'), ('BiomeDefinitionListPacket', 'fromDefinitions'), ('BiomeDefinitionListPacket', 'buildDefinitionsFromData'), ('ShapedRecipe', 'decode')}
+    ('CameraPreset', 'write'), ('CameraPresetsPacket', 'fromNBT'), ('CameraSetInstruction', 'parseVec3'), ('BiomeDefinitionListPacket', 'fromDefinitions'), ('BiomeDefinitionListPacket', 'buildDefinitionsFromData'), ('ShapedRecipe', 'decode')}
 SKIP_METHODS = {'handle', '__get', '__set', 'jsonSerialize'}
 RENAME = {('PrimitiveShapeTextPayload', 'write'): 'WriteFor'}  # has one argument more than the interface
 KEYWORDS = set('type range map func len string package import default var int float64 int64 bool any cap new make copy append '

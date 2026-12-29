@@ -1,68 +1,64 @@
-<div dir="rtl">
+# Roadmap
 
-# نقشه‌ی راه
+Goal: A standalone server software capable of hosting a complete server without depending on PocketMine-MP.
 
-هدف: سافت‌وری مستقل که بشود یک سرور کامل را با آن ساخت، بدون نیاز به PocketMine-MP.
+## Implemented
 
-## آماده
+- Protocol support for all versions from 1.20.0 to 1.26.70 (254 packets).
+- Blocks and items for all supported versions, including conversion of older maps and items.
+- LevelDB world loading and saving, multiple worlds, and normal, nether, flat, and void worlds.
+- Xbox authentication or access through WaterdogPE, encryption, and resource packs (including encrypted packs with keys).
+- Two connection methods: RakNet and NetherNet (disabled by default).
+- Movement, teleportation, visibility of other players, game modes, and flight.
+- Block placement with correct orientation and support; fences, glass panes, walls, and stairs connect to adjacent blocks.
+- Block breaking with correct tool-specific timing, drops, Efficiency, Silk Touch, Fortune, and Unbreaking enchantments, and tool durability.
+- Doors, trapdoors, gates, buttons, levers, signs, banners, and shovel, hoe, and axe interactions with soil and wood.
+- Single and double chests, barrels, shulker boxes, ender chests, hoppers, dispensers, and droppers (item storage only).
+- Inventory: item transfers, creative menu, armor, offhand, middle-click block picking, and player-file persistence.
+- Dropped items: dropping, pickup, merging, despawning after 5 minutes, and world persistence.
+- Health, damage and PvP, critical hits, knockback, armor, combat enchantments (Sharpness, Protection, Thorns, Fire Aspect, Knockback, and others), and totems.
+- Falling, fire, lava, drowning, suffocation, cactus damage, and the void; death, death screen, and respawning.
+- Hunger, food, milk, drinkable potions, all status effects, experience and experience orbs, and Mending.
+- Bows and arrows (Power, Punch, Flame, Infinity), tridents, snowballs, eggs, ender pearls, splash and lingering potions, and experience bottles.
+- NPCs with skins, armor and held items that face players; floating text. Slapper NPCs from PocketMine maps can be loaded and saved intact (click interactions require a plugin).
+- Mobs spawned via spawn eggs or `/summon`: health, damage, gravity, fire, drops and experience. Like NetherGames, they have no AI and do not walk.
+- Inventory and crafting table crafting, recipe book, and all recipes recognized by each version; shulker box dyeing, tool repair, book and banner copying, and decorated pots.
+- Furnaces, blast furnaces, smokers, and brewing stands; they operate when someone is nearby, persist their state in the world, and award furnace experience.
+- Anvils, enchanting tables (with bookshelves), grindstones, smithing tables (netherite and armor trims), stonecutters, looms, and cartography tables (map expansion, copying, and locking).
+- Sleeping and advancing to morning, respawn points via beds and respawn anchors.
+- Beacons, maps, fireworks (including with elytra), books and lecterns, paintings, and end crystals.
+- Sponges, dyeing and washing in cauldrons, bells, note blocks, composters, dragon eggs, and waxing and scraping copper.
+- Buckets, water and lava flow, stone and obsidian formation, and concrete powder hardening.
+- Lighting, growth of all plants and trees, bone meal, grass spreading and decay, leaf decay, and melting ice; enabled separately for each world.
+- Visible falling sand, gravel, and anvils; fire and fire spread; TNT and explosions.
+- Flower pots, item frames, jukeboxes, cakes, candles, campfires (including cooking food), and water cauldrons.
+- Redstone support at the same level as NetherGames: pressure plates, buttons, levers, and daylight sensors. Redstone dust, pistons, and hoppers do not function, as in NetherGames.
+- Chat, commands, permissions, bans, and allowlists.
+- Plugin API: events, commands, scheduling, forms, configuration, scoreboards, titles, and sounds.
+- MySQL and Redis for plugins, outside the game loop.
+- Chest-style menus (5, 9, 27, and 54 slots) that prevent players from taking menu items.
+- Custom items, tools, armor, food, and blocks, with a resource pack automatically generated from images by the server.
+- Guides for each subsystem in `docs/` and a comprehensive [AI.md](../AI.md) for AI agents; the code in the guides is compiled during tests.
+- **Multi-core:** each world has its own loop, with safe player transfers between worlds.
+- Ideas from Dragonfly: read-only worlds, scheduling that follows players, per-viewer names, boss bars, hiding parts of the HUD, movement locking, item cooldowns, and named particles and sounds.
 
-- پروتکل همه‌ی نسخه‌های ۱.۲۰.۰ تا ۱.۲۶.۷۰ (۲۵۴ بسته)
-- بلاک‌ها و آیتم‌ها برای همه‌ی نسخه‌ها، با تبدیل مپ‌ها و آیتم‌های قدیمی
-- خواندن و ذخیره‌ی مپ LevelDB، چند دنیا، دنیای normal، nether، flat و void
-- ورود با Xbox یا از پشت WaterdogPE، رمزنگاری، پک‌ها (با کلید)
-- دو روش اتصال: RakNet و NetherNet (پیش‌فرض خاموش)
-- حرکت، تلپورت، دیدن بازیکن‌های دیگر، حالت‌های بازی، پرواز
-- گذاشتن بلاک با جهت و تکیه‌گاه درست؛ وصل شدن نرده، شیشه، دیوار و پله به بلاک کناری
-- شکستن بلاک با زمان درست هر ابزار، دراپ، انچنت‌های Efficiency، Silk Touch، Fortune و Unbreaking، خراب شدن ابزار
-- در، دریچه، دروازه، دکمه، اهرم، تابلو، بنر، بیل و بیلچه‌ی کشاورزی (hoe) و تبر روی زمین و چوب
-- صندوق (تکی و دوتایی)، بشکه، شالکر، صندوق اندر، هاپر، دیسپنسر و دراپر (فقط نگه داشتن آیتم)
-- اینونتوری: جابه‌جایی آیتم، منوی creative، زره، دست چپ، انتخاب بلاک با دکمه‌ی وسط ماوس، ذخیره در فایل بازیکن
-- آیتم روی زمین: انداختن، برداشتن، یکی شدن، ناپدید شدن بعد از ۵ دقیقه، ذخیره در مپ
-- جان، ضربه و PvP، کریتیکال، پرت شدن، زره، انچنت‌های جنگی (Sharpness، Protection، Thorns، Fire Aspect، Knockback و …)، توتم
-- افتادن، آتش، گدازه، غرق شدن، خفگی، کاکتوس، افتادن به بیرون دنیا؛ مرگ، صفحه‌ی مرگ و برگشت
-- گرسنگی، غذاها، شیر، معجون‌های خوردنی، همه‌ی افکت‌ها، تجربه و گوی‌هایش، Mending
-- تیر و کمان (Power، Punch، Flame، Infinity)، نیزه، گلوله‌ی برف، تخم مرغ، مروارید اندر، معجون پرتابی و ماندگار، بطری تجربه
-- NPC با اسکین، زره و آیتم در دست، که به بازیکن نگاه می‌کند؛ متن شناور؛ NPCهای Slapper مپ‌های PocketMine خوانده و سالم ذخیره می‌شوند (کلیک رویشان پلاگین می‌خواهد)
-- موب‌ها با تخم موب یا `/summon`: جان، ضربه، افتادن، آتش، دراپ و تجربه. مثل نترگیمز هوش ندارند و راه نمی‌روند
-- کرفت در اینونتوری و میز کار، با کتاب دستورها و همه‌ی دستورهایی که هر نسخه می‌شناسد؛ رنگ کردن شالکر، تعمیر دو ابزار، کپی کتاب و بنر، گلدان تزیینی
-- کوره، کوره‌ی ذوب، دودی و پایه‌ی معجون؛ وقتی کسی نزدیکشان است کار می‌کنند و وضعیتشان در مپ ذخیره می‌شود؛ تجربه‌ی کوره
-- سندان، میز انچنت (با قفسه‌ی کتاب)، سنگ ساب، میز آهنگری (نترایت و تزیین زره)، سنگ‌بر، دستگاه بافندگی، میز نقشه‌کشی (بزرگ کردن، کپی و قفل نقشه)
-- خوابیدن و صبح شدن، نقطه‌ی برگشت با تخت و respawn anchor
-- بیکن، نقشه، آتش‌بازی (با elytra هم)، کتاب و میز کتاب، نقاشی، کریستال اندر
-- اسفنج، رنگ و شستن در دیگ، زنگ، بلاک موسیقی، composter، تخم اژدها، موم زدن و تراشیدن مس
-- سطل، حرکت آب و گدازه، ساخته شدن سنگ و ابسیدین، سفت شدن پودر بتن
-- نور، رشد همه‌ی گیاه‌ها و درخت‌ها، پودر استخوان، پخش و خشک شدن چمن، ریختن برگ، آب شدن یخ؛ برای هر دنیا جدا روشن می‌شود
-- افتادن دیدنی شن، شن‌ریزه و سندان؛ آتش و پخش شدنش؛ TNT و انفجار
-- گلدان، قاب آیتم، جوک‌باکس، کیک، شمع، آتش کمپ (با پختن غذا)، دیگ آب
-- از ردستون همان اندازه که نترگیمز دارد: صفحه‌ی فشاری، دکمه، اهرم و حسگر نور روز. سیم ردستون، پیستون و هاپر مثل نترگیمز کار نمی‌کنند
-- چت، دستورها، دسترسی‌ها، بن و لیست سفید
-- API پلاگین: رویداد، دستور، زمان‌بند، فرم، تنظیمات، اسکوربورد، تایتل، صدا
-- MySQL و Redis برای پلاگین‌ها، بیرون از حلقه‌ی بازی
-- منوی صندوقی (۵، ۹، ۲۷ و ۵۴ خانه) که چیزی از آن دزدیده نمی‌شود
-- آیتم، ابزار، زره، غذا و بلاک سفارشی، با ریسورس پکی که سرور خودش از عکس‌ها می‌سازد
-- راهنمای هر بخش در `docs/` و فایل جامع [AI.md](../AI.md) برای هوش مصنوعی؛ کدهایشان با تست کامپایل می‌شوند
-- **چند هسته‌ای:** هر دنیا حلقه‌ی خودش را دارد؛ انتقال امن بازیکن بین دنیاها
-- از ایده‌های Dragonfly: دنیای فقط‌خواندنی، زمان‌بندی که دنبال بازیکن می‌رود، اسم جدا برای هر بیننده، باس‌بار، مخفی کردن بخش‌های صفحه، قفل حرکت، کول‌داون آیتم، ذره و صدا با اسم
+## Remaining work, in order
 
-## مانده، به ترتیب
+Gameplay behavior is based on NetherGames. Dragonfly's code is also consulted for arrows and projectiles, explosions, water, sleeping, weather, and redstone.
 
-رفتار بازی از NetherGames می‌آید. برای تیر و پرتابه، انفجار، آب، خوابیدن، آب‌وهوا و ردستون، کد Dragonfly هم کنارش دیده می‌شود.
+1. **Testing with the actual game client**, step by step using [TEST.md](TEST.md).
+2. **Running a real, low-risk server** for several days.
 
-1. **آزمایش با بازی واقعی**، قدم به قدم با [TEST.md](TEST.md)
-2. **یک سرور واقعی کم‌خطر** برای چند روز
+The following features are intentionally unimplemented: mob AI, redstone dust, pistons and functional hoppers, crossbows, shields, fishing rods, spyglasses, automatic copper oxidation, and End portals.
 
-این‌ها عمداً ساخته نشده‌اند: هوش موب، سیم ردستون، پیستون و کار کردن هاپر، کراس‌بو، سپر، چوب ماهی‌گیری، دوربین، زنگ زدن خودبه‌خودی مس و پورتال End.
+## Not yet tested
 
-## چیزهایی که هنوز آزمایش نشده
-
-- NetherNet با بازی واقعی، با اکانت Xbox و از اینترنت؛ فقط بات‌ها روی همین کامپیوتر با آن وارد شده‌اند
-- ورود با اکانت واقعی Xbox؛ با بازی واقعی فقط نسخه‌ی ۱.۲۱.۴۰ وارد شده است
-- آیتم و بلاک سفارشی و منوی صندوقی با بازی واقعی: بات‌های ۲۴ نسخه امتحانشان کرده‌اند، ولی بات عکس‌ها، مدل‌ها و زره روی بدن را نمی‌بیند
-- Redis واقعی؛ کلاینتش فقط با یک سرور ساختگی تست شده است. MySQL با نسخه‌ی ۸.۰ واقعی تست شده است
-- نسخه‌های ۱.۲۰.۰ تا ۱.۲۰.۵۰ و ۱.۲۶.۴۰ تا ۱.۲۶.۵۰: کد دارند، ولی باتی برایشان نداریم
-- فایل بازیکن‌های واقعیِ یک سرور دیگر (فرمتش از روی کد نترگیمز پیاده شده است)
-- بیش از ۱۵۰ بازیکن هم‌زمان: با ۲۰۰ بات دنیاها روی ۲۰ TPS ماندند، ولی بات‌ها و سرور روی یک کامپیوتر بودند و بعضی بات‌ها عقب ماندند یا قطع شدند
-- زمین normal و nether با همان seed باید شبیه PocketMine باشد، ولی کنار هم مقایسه نشده‌اند
-- با بازی واقعی: آب و گدازه، گیاه، آتش و TNT، گلدان و قاب، بلاک‌ها، جان و PvP، NPC و تیر و موب، کرفت و کوره و میزها، رفتن بین دنیاها روی هسته‌ی جدید، و خوابیدن، بیکن، نقشه، آتش‌بازی و کتاب
-
-</div>
+- NetherNet with a real game client, an Xbox account, and an Internet connection; only bots on the same computer have connected through it.
+- Authentication with a real Xbox account; only version 1.21.40 has connected using the real game client.
+- Custom items, blocks, and chest-style menus with a real game client: bots for 24 versions have tested them, but bots cannot see textures, models, or equipped armor.
+- A real Redis instance; the client has only been tested against a mock server. MySQL has been tested against a real version 8.0 instance.
+- Versions 1.20.0 through 1.20.50 and 1.26.40 through 1.26.50: implementations exist, but no bots are available for them.
+- Actual player files from another server (the format was implemented from NetherGames code).
+- More than 150 concurrent players: with 200 bots, worlds maintained 20 TPS, but the bots and server ran on the same computer, and some bots fell behind or disconnected.
+- Normal and nether terrain generated from the same seed should resemble PocketMine, but they have not been compared side by side.
+- With the actual game client: water and lava, plants, fire and TNT, flower pots and item frames, blocks, health and PvP, NPCs, arrows and mobs, crafting and furnaces and workstations, world transfers on the new multi-core engine, and sleeping, beacons, maps, fireworks, and books.

@@ -1,39 +1,31 @@
-<div dir="rtl">
+# 9. Players
 
-# ۹. بازیکن
+[Guide index](GUIDE.md)
 
-[فهرست راهنما](GUIDE.md)
+Use all these methods on the player's world loop, except those listed on the [Loops page](04-loops.md).
 
-همه‌ی این‌ها در حلقه‌ی دنیای بازیکن استفاده شوند، جز آن‌هایی که در [صفحه‌ی حلقه‌ها](04-loops.md) گفته شده است.
+## Finding players
 
-## پیدا کردن
+`s.Players()` returns all players, `s.Player("Steve")` matches a full name, `s.FindPlayer("ste")` matches a prefix, and `w.Players()` lists players in a world. A missing player returns `nil`.
 
-`s.Players()` همه، `s.Player("Steve")` اسم کامل، `s.FindPlayer("ste")` اول اسم، `w.Players()` بازیکن‌های یک دنیا. اگر نباشد `nil` است.
+Names may change; for long-term storage `p.XUID()` is preferable (empty without `xbox-auth` and a trusted proxy).
 
-اسم می‌تواند عوض شود؛ برای ذخیره‌ی بلندمدت `p.XUID()` بهتر است (بدون `xbox-auth` و پراکسی خالی است).
-
-## پیام و صفحه
-
-</div>
+## Messages and display
 
 ```go
 p.SendMessage("§aHello")
 p.Messagef("You have %d coins", 5)
 p.SendTip("over the hotbar")
 p.SendActionBar("action bar")
-p.SendTitle("§6Title", "subtitle", 10, 40, 10) // تیک: آمدن، ماندن، رفتن
+p.SendTitle("§6Title", "subtitle", 10, 40, 10) // Ticks: fade in, stay, fade out.
 p.SendToast("Quest", "Finished!")
-p.SetSidebar("§lMy server", "Coins: 5", "", "example.com") // بدون خط، پاک می‌شود
+p.SetSidebar("§lMy server", "Coins: 5", "", "example.com") // Omit lines to clear.
 p.SendBossBar(server.BossBar{Text: "Boss", Full: 0.5, Color: server.BarRed})
 p.RemoveBossBar()
 p.PlaySound("random.levelup", 1, 1)
 ```
 
-<div dir="rtl">
-
-## جان، غذا، تجربه، افکت
-
-</div>
+## Health, hunger, experience and effects
 
 ```go
 p.SetMaxHealth(40)
@@ -43,47 +35,39 @@ p.Damage(2, server.ByCustom)
 p.SetHunger(20)
 p.SetLevel(5)
 p.AddXP(30)
-p.AddEffect(effect.Effect{Type: effect.Speed, Duration: 10 * 20, Amplifier: 1}) // سرعت ۲ برای ۱۰ ثانیه
+p.AddEffect(effect.Effect{Type: effect.Speed, Duration: 10 * 20, Amplifier: 1}) // Speed II for 10 seconds.
 p.ClearEffects()
 ```
 
-<div dir="rtl">
+Two health points equal one heart. `effect.Forever` is an effect with no expiry.
 
-دو جان یک قلب است. `effect.Forever` افکت بدون پایان است.
-
-## جا و حرکت
-
-</div>
+## Location and movement
 
 ```go
-l := p.Location() // l.World، l.Pos، l.Yaw، l.Pitch
+l := p.Location() // l.World, l.Pos, l.Yaw, l.Pitch
 p.Teleport(server.Location{World: w, Pos: server.Vec3{X: 0.5, Y: 65, Z: 0.5}, Yaw: 90})
-p.SetMotion(server.Vec3{Y: 1}) // پرتاب به بالا، بلاک در تیک
-p.SetSpeed(0.15)               // معمولی 0.1
+p.SetMotion(server.Vec3{Y: 1}) // Launch upward, in blocks per tick.
+p.SetSpeed(0.15)               // Normal speed is 0.1.
 p.SetGameMode(server.Creative)
 p.SetAllowFlight(true)
 p.SetImmobile(true)
-p.LockInput(server.LockWalking, server.LockCamera) // بدون ورودی، باز می‌شود
+p.LockInput(server.LockWalking, server.LockCamera) // No arguments unlocks input.
 p.SetSpawn(&l)
 ```
 
-<div dir="rtl">
+## Names and visibility
 
-## اسم و دیده شدن
+`p.SetNameTag` sets the overhead name, `p.SetDisplayName` sets the chat name, and `p.SetScoreTag` sets the line below the name. `p.ViewPlayer(o, server.View{NameTag: "§aFriend"})` changes `o`'s name only for `p`. `p.HidePlayer(o)` and `p.ShowPlayer(o)` hide or show a player for one viewer.
 
-`p.SetNameTag` اسم بالای سر، `p.SetDisplayName` اسم در چت، `p.SetScoreTag` خط زیر اسم. `p.ViewPlayer(o, server.View{NameTag: "§aFriend"})` اسم `o` را فقط برای `p` عوض می‌کند. `p.HidePlayer(o)` و `p.ShowPlayer(o)` بازیکن را برای یک نفر مخفی می‌کنند.
+## Game HUD
 
-## صفحه‌ی بازی
+`p.HideHUD(server.HUDFood, server.HUDHealth)` and `p.ShowHUD()`; `p.ShowCoordinates(true)`; `p.InstantRespawn(true)`; `p.Sleeping()` checks whether the player is asleep and `p.WakeUp()` wakes them.
 
-`p.HideHUD(server.HUDFood, server.HUDHealth)` و `p.ShowHUD()`؛ `p.ShowCoordinates(true)`؛ `p.InstantRespawn(true)`. `p.Sleeping()` می‌گوید خوابیده است و `p.WakeUp()` بیدارش می‌کند.
+## Items
 
-## آیتم‌ها
+`p.Give(…)` places items in the inventory and drops anything that does not fit in front of the player. See [Items](10-items.md) for more.
 
-`p.Give(…)` در اینونتوری می‌گذارد و هرچه جا نشد جلوی بازیکن می‌افتد. بقیه در [آیتم](10-items.md).
-
-## کول‌داون
-
-</div>
+## Cooldowns
 
 ```go
 if left := p.Cooldown("myserver:dash"); left > 0 {
@@ -93,10 +77,6 @@ if left := p.Cooldown("myserver:dash"); left > 0 {
 p.SetCooldown("myserver:dash", 5*20)
 ```
 
-<div dir="rtl">
+## Kicking and transferring players
 
-## بیرون کردن و فرستادن
-
-`p.Kick("reason")`، `p.Disconnect("message")`، `p.Transfer("play.example.com", 19132)`.
-
-</div>
+`p.Kick("reason")`, `p.Disconnect("message")`, `p.Transfer("play.example.com", 19132)`.

@@ -1,12 +1,8 @@
-<div dir="rtl">
+# 16. Custom Blocks
 
-# ۱۶. بلاک سفارشی
+[Guide Contents](GUIDE.md)
 
-[فهرست راهنما](GUIDE.md)
-
-قانون‌های ثبت و عکس مثل [آیتم سفارشی](15-custom-items.md) است. نمونه‌ی کامل: [examples/ruby](../examples/ruby/ruby.go).
-
-</div>
+Registration and texture rules are the same as for [custom items](15-custom-items.md). Complete example: [examples/ruby](../examples/ruby/ruby.go).
 
 ```go
 //go:embed images/ruby_ore.png
@@ -19,28 +15,24 @@ var Ore = block.Register(block.Custom{
 })
 ```
 
-<div dir="rtl">
+In code, use custom blocks like any other block: `w.SetBlock(at, Ore)` and `e.Block.Is(Ore)`.
 
-در کد مثل بلاک‌های دیگر است: `w.SetBlock(at, Ore)` و `e.Block.Is(Ore)`.
-
-| فیلد | معنی |
+| Field | Meaning |
 |---|---|
-| `Texture`، `Textures` | عکس همه‌ی طرف‌ها، یا جدا: `up`، `down`، `north` (جلو)، `south`، `east`، `west`، `side` |
-| `Render` | `block.Opaque`، `block.Cutout` (سوراخ‌دار مثل برگ)، `block.Blend` (شیشه‌ای) |
-| `Model`، `Geometry` | مدل Blockbench (فایل JSON هندسه‌ی بدراک) |
-| `Box`، `WalkThrough`، `SeeThrough` | اندازه‌ی برخورد، رد شدن از داخلش، رد شدن نور |
-| `Turns` | جلوی بلاک به طرف کسی که می‌گذارد بچرخد |
-| `Looks` | شکل‌های دیگر همان بلاک (تا ۱۵ تا) |
-| `Hardness` | زمان شکستن؛ سنگ ۱.۵ و ۱- یعنی نشکن |
-| `Tool`، `Level` | ابزار مناسب و کمترین جنسش |
-| `Drops`، `NoDrops` | چه بیفتد؛ پیش‌فرض خود بلاک |
-| `Light`، `Friction`، `Burns`، `BlastResistance`، `Sound` | نور، لیزی، سوختن، مقاومت در انفجار، صدا |
+| `Texture`, `Textures` | Texture for all faces or individual faces: `up`, `down`, `north` (front), `south`, `east`, `west`, and `side`. |
+| `Render` | `block.Opaque`, `block.Cutout` (transparent cutouts, like leaves), `block.Blend` (translucent, like glass). |
+| `Model`, `Geometry` | Blockbench model (Bedrock geometry JSON file). |
+| `Box`, `WalkThrough`, `SeeThrough` | Collision bounds, ability to walk through, and light transmission. |
+| `Turns` | Rotate the block's front toward the player placing it. |
+| `Looks` | Additional appearances of the same block (up to 15). |
+| `Hardness` | Breaking hardness; stone is 1.5, and -1 means unbreakable. |
+| `Tool`, `Level` | Appropriate tool and minimum material tier. |
+| `Drops`, `NoDrops` | Dropped items; defaults to the block itself. |
+| `Light`, `Friction`, `Burns`, `BlastResistance`, `Sound` | Light, friction, flammability, blast resistance, and sound. |
 
-## شکل عوض کردن
+## Changing Appearance
 
-لامپی که با کلیک روشن می‌شود:
-
-</div>
+A lamp that turns on when clicked:
 
 ```go
 func lamps(ctx *server.Context, lamp block.ID) {
@@ -54,10 +46,6 @@ func lamps(ctx *server.Context, lamp block.ID) {
 }
 ```
 
-<div dir="rtl">
+`Looks: []block.Look{{Texture: …, Light: 15}}` defines appearance 1; appearance 0 is the base block.
 
-`Looks: []block.Look{{Texture: …, Light: 15}}` شکل شماره‌ی ۱ را می‌سازد؛ شکل ۰ خود بلاک است.
-
-اگر پلاگین یک بلاک را بردارید، بلاک‌هایش در مپ حفظ می‌شوند ولی بازیکن آن‌ها را به شکل یک بلاک ناشناخته می‌بیند، و با برگشتن پلاگین درست می‌شوند.
-
-</div>
+If a custom block's plugin is removed, the blocks remain in the world but appear as unknown blocks to players. Restoring the plugin restores the blocks' appearance.
