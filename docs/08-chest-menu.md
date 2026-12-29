@@ -1,12 +1,8 @@
-<div dir="rtl">
+# 8. Chest menus
 
-# ۸. منوی صندوقی
+[Guide index](GUIDE.md)
 
-[فهرست راهنما](GUIDE.md)
-
-منویی که شکل صندوق دارد. نمونه‌ی کامل: [examples/shop](../examples/shop/shop.go).
-
-</div>
+A menu displayed as a chest. Complete example: [examples/shop](../examples/shop/shop.go).
 
 ```go
 m := server.NewChestMenu("§2Shop", 27)
@@ -22,23 +18,19 @@ m.Button(13, item.Must("diamond", 1).WithCustomName("§bDiamond").WithLore("§75
 p.OpenMenu(m)
 ```
 
-<div dir="rtl">
+- Sizes: `27` (chest), `54` (large chest), `9` (3 by 3) or `5` (hopper). Slot numbering starts at 0.
+- **Players cannot take or place anything** unless explicitly allowed. Button items stay in their slots.
+- To change pages, call `m.Reset()` and then `Button` again; no need to close the window.
+- `m.SetItem(slot, stack)` places an item without a button (e.g. decorative glass).
+- Close with `p.CloseWindow()`.
+- Create a new menu for every player. A shared menu is possible only among players in **one world**; otherwise `OpenMenu` returns `false`.
 
-- اندازه: `27` (صندوق)، `54` (صندوق بزرگ)، `9` (۳ در ۳) یا `5` (هاپر). جای خانه‌ها از ۰ شروع می‌شود.
-- **بازیکن هیچ‌چیز را نمی‌تواند بردارد یا بگذارد** مگر خودتان اجازه بدهید. آیتم دکمه سر جایش می‌ماند.
-- عوض کردن صفحه: `m.Reset()`، بعد دوباره `Button`؛ لازم نیست پنجره بسته شود.
-- `m.SetItem(slot, stack)` آیتم بدون دکمه می‌گذارد (مثلاً شیشه برای پر کردن).
-- بستن: `p.CloseWindow()`.
-- برای هر بازیکن یک منوی تازه بسازید. یک منوی مشترک فقط بین بازیکن‌های **یک دنیا** ممکن است؛ در غیر این صورت `OpenMenu` مقدار `false` می‌دهد.
-
-## منویی که آیتم می‌گیرد
-
-</div>
+## A menu that accepts items
 
 ```go
 m := server.NewChestMenu("Trash", 27)
-m.OnClick = func(c *server.Click) { // خانه‌های بدون دکمه
-	if !c.New.Empty() { // گذاشتن، نه برداشتن
+m.OnClick = func(c *server.Click) { // Slots without a button.
+	if !c.New.Empty() { // Placing, not taking.
 		c.Allow()
 	}
 }
@@ -52,8 +44,4 @@ m.OnClose = func(p *server.Player) {
 p.OpenMenu(m)
 ```
 
-<div dir="rtl">
-
-آیتم‌هایی که در منو می‌مانند با بسته شدنش برنمی‌گردند؛ در `OnClose` خودتان با `p.Give(…)` پسشان بدهید یا ذخیره کنید.
-
-</div>
+Items left in the menu are not automatically returned when it closes; return them using `p.Give(…)` or save them in `OnClose`.

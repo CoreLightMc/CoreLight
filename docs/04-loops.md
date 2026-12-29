@@ -1,46 +1,38 @@
-<div dir="rtl">
+# 4. Multicore execution: where code runs
 
-# ۴. چند هسته‌ای: کد کجا اجرا می‌شود
+[Guide index](GUIDE.md)
 
-[فهرست راهنما](GUIDE.md)
+**This is the most important page in the guide.** Most difficult bugs come from breaking these rules.
 
-**این مهم‌ترین صفحه‌ی راهنماست.** بیشتر باگ‌های سخت از رعایت نکردن همین‌ها می‌آید.
+Each world has a loop that ticks 20 times per second, and worlds run concurrently on different CPU cores. The server also has its own loop.
 
-هر دنیا یک «حلقه» دارد که ۲۰ بار در ثانیه می‌چرخد، و دنیاها هم‌زمان روی هسته‌های مختلف CPU اجرا می‌شوند. خود سرور هم یک حلقه دارد.
+## Which code runs on which loop
 
-## چه کدی در کدام حلقه است
-
-| کد | حلقه |
+| Code | Loop |
 |---|---|
-| رویداد، دستور، فرم و منوی یک بازیکن | دنیای همان بازیکن |
-| رویداد بلاک، موب و پرتابی | دنیای خودشان |
-| `Enable`، `Disable`، `ctx.Every`، `ctx.Later`، نتیجه‌ی `server.Async` | سرور |
-| `ctx.EveryFor(p, …)`، `ctx.LaterFor(p, …)`، نتیجه‌ی `server.AsyncFor(ctx, p, …)` | دنیای `p`، هر جا که الان باشد |
-| دستوری که از کنسول آمده | سرور |
+| Player events, commands, forms and menus | That player's world |
+| Block, mob and projectile events | Their own world |
+| `Enable`, `Disable`, `ctx.Every`, `ctx.Later`, results of `server.Async` | Server |
+| `ctx.EveryFor(p, …)`, `ctx.LaterFor(p, …)`, results of `server.AsyncFor(ctx, p, …)` | Current world of `p` |
+| Console commands | Server |
 
-## قانون‌ها
+## Rules
 
-1. **بازیکن، دنیا، موجود و اینونتوری را فقط در حلقه‌ی خودش استفاده کنید.** برای بازیکن یا دنیای دیگر: `Do`.
-
-</div>
+1. **Use players, worlds, entities and inventories only on their own loop.** To work with another player or world, use `Do`.
 
 ```go
-// همه‌ی بازیکن‌های سرور را شفا بده
+// Heal all players on the server.
 for _, o := range s.Players() {
 	o.Do(func() { o.SetHealth(o.MaxHealth()) })
 }
 w.Do(func() { w.SetBlock(at, block.Of("stone")) })
 ```
 
-<div dir="rtl">
+2. **`Do` does not wait.** Work runs later. Use the result inside the callback, not on the next line.
 
-2. **`Do` منتظر نمی‌ماند.** کار کمی بعد انجام می‌شود. نتیجه را داخل همان تابع استفاده کنید، نه در خط بعدش.
+3. **Never perform slow work on a loop:** databases, web requests, large files or `time.Sleep`. Use [`server.Async` and `server.AsyncFor`](13-tasks.md).
 
-3. **کار کند هرگز در حلقه نباشد:** دیتابیس، وب، فایل بزرگ، `time.Sleep`. از [`server.Async` و `server.AsyncFor`](13-tasks.md) استفاده کنید.
-
-4. **متغیر مشترک قفل می‌خواهد.** رویدادهای دو دنیا واقعاً هم‌زمان اجرا می‌شوند. `map` بدون قفل سرور را خاموش می‌کند.
-
-</div>
+4. **Shared variables need locking.** Events in two worlds really run concurrently. An unlocked shared `map` can crash the server.
 
 ```go
 type kills struct {
@@ -56,21 +48,17 @@ func (k *kills) add(name string) int {
 }
 ```
 
-<div dir="rtl">
+5. **Do not call the server while holding a lock** (`Broadcast`, `Teleport`, etc.). Read the value, release the lock, then do the work.
 
-5. **وقتی قفل دست شماست، سرور را صدا نزنید** (`Broadcast`، `Teleport`، …). اول مقدار را بردارید، قفل را باز کنید، بعد کار کنید.
+6. **Do not use `Wait` in an event.** It panics on a world loop. Use `Do`.
 
-6. **`Wait` را در رویداد به کار نبرید.** در حلقه‌ی یک دنیا panic می‌دهد. `Do` بزنید.
+## Safe to call from anywhere
 
-## از همه‌جا مجاز
+`p.Name()`, `p.Online()`, `p.SendMessage()` and other messaging methods, `SendTitle`, `SendForm`, `SetSidebar`, `SendBossBar`, `s.Players()`, `s.Player(name)`, `s.World(name)`, `s.Broadcast()`, and `Do`.
 
-`p.Name()`، `p.Online()`، `p.SendMessage()` و بقیه‌ی پیام‌ها، `SendTitle`، `SendForm`، `SetSidebar`، `SendBossBar`، `s.Players()`، `s.Player(name)`، `s.World(name)`، `s.Broadcast()`، و `Do`.
+## Working with two players
 
-## دو بازیکن در یک کار
-
-بازیکن دیگر شاید در دنیای دیگری باشد. اول چیزهای خودتان را بخوانید، بعد به حلقه‌ی او بروید:
-
-</div>
+The other player may be in another world. Read your own player's data first, then switch to the other player's loop:
 
 ```go
 name, target := p.Name(), s.Player("Steve")
@@ -79,33 +67,25 @@ if target == nil {
 }
 target.Do(func() {
 	target.Give(item.Must("diamond", 1))
-	target.SendMessage("§aیک الماس از " + name)
+	target.SendMessage("§aA diamond from " + name)
 })
 ```
 
-<div dir="rtl">
+In commands, `s.With(by, target, func() error {…})` does the same and shows errors to the sender.
 
-در دستورها `s.With(by, target, func() error {…})` همین کار را می‌کند و خطا را هم به فرستنده نشان می‌دهد.
+## Moving to another world
 
-## رفتن به دنیای دیگر
-
-`p.Teleport` به دنیای دیگر بعد از تمام شدن همین رویداد یا دستور انجام می‌شود. ادامه‌ی کار در دنیای تازه:
-
-</div>
+`p.Teleport` to another world takes effect after the current event or command ends. Continue the work in the new world:
 
 ```go
 arena := s.World("arena")
 if arena == nil {
 	return errors.New("the arena isn't loaded")
 }
-p.TeleportThen(arena.SpawnLocation(), func() { // در حلقه‌ی arena
+p.TeleportThen(arena.SpawnLocation(), func() { // On the arena loop
 	p.SetGameMode(server.Adventure)
-	p.SendTitle("§cبجنگ!", "", 5, 30, 5)
+	p.SendTitle("§cFight!", "", 5, 30, 5)
 })
 ```
 
-<div dir="rtl">
-
-موقع رفتن به دنیای دیگر، بازی یک لحظه صفحه‌ی بارگذاری نشان می‌دهد تا چیزی از دنیای قبلی روی صفحه نماند. فرم، عنوان (`SendTitle`) و اعلانی (`SendToast`) که در این لحظه بفرستید صبر می‌کند و بعد از آن نشان داده می‌شود. `OpenMenu` تا آن موقع `false` برمی‌گرداند. در این مدت کسی نمی‌تواند به بازیکن آسیب بزند.
-
-</div>
+When moving to another world, the client briefly displays a loading screen to prevent remnants of the previous world. Forms, titles (`SendTitle`) and toasts (`SendToast`) sent at this time wait until the transition completes. Until then, `OpenMenu` returns `false`, and the player cannot be damaged.

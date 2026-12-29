@@ -1,82 +1,74 @@
-<div dir="rtl">
+# 2. Configuration and commands
 
-# ۲. تنظیمات و دستورها
+[Guide index](GUIDE.md)
 
-[فهرست راهنما](GUIDE.md)
+Everything is in the server directory (`run`). Restart the server after modifying files.
 
-همه‌چیز در پوشه‌ی سرور (`run`) است. بعد از تغییر فایل‌ها سرور را دوباره اجرا کنید.
-
-| فایل یا پوشه | کارش |
+| File or directory | Purpose |
 |---|---|
-| `server.properties` | تنظیمات اصلی |
-| `server.yml` | دنیاهای دیگر، پراکسی، دیتابیس، رشد گیاه، فشرده‌سازی |
-| `worlds/` | مپ‌ها |
-| `players/` | بازیکن‌ها |
-| `resource_packs/` | ریسورس پک‌ها؛ پک رمزدار با `Pack.zip.key` کنارش |
-| `plugin_data/` | فایل‌های پلاگین‌ها |
-| `ops.txt`، `white-list.txt`، `bans.json`، `banned-ips.json` | اپراتورها، لیست سفید، بن‌ها، آدرس‌های بن‌شده |
+| `server.properties` | Main settings |
+| `server.yml` | Additional worlds, proxies, databases, plant growth and compression |
+| `worlds/` | Worlds |
+| `players/` | Player data |
+| `resource_packs/` | Resource packs; encrypted packs need an adjacent `Pack.zip.key` |
+| `plugin_data/` | Plugin data files |
+| `ops.txt`, `white-list.txt`, `bans.json`, `banned-ips.json` | Operators, whitelist, bans and banned addresses |
 
 ## server.properties
 
-| کلید | معنی |
+| Key | Meaning |
 |---|---|
-| `motd` | اسم سرور در لیست |
-| `server-ip`، `server-port` | آدرس و پورت UDP |
-| `max-players` | بیشترین تعداد بازیکن |
-| `white-list` | فقط بازیکن‌های لیست سفید وارد شوند |
-| `gamemode`، `force-gamemode` | حالت بازی اول؛ با `force-gamemode=on` در هر ورود |
-| `difficulty` | سختی، از ۰ تا ۳ |
-| `pvp` | بازیکن‌ها بتوانند هم را بزنند |
-| `level-name`، `level-type` | اسم دنیای اول و نوعش اگر وجود نداشت: `normal`، `flat`، `void` یا `nether` |
-| `level-seed`، `generator-settings` | seed و تنظیم زمین |
-| `view-distance` | فاصله‌ی دید به چانک |
-| `xbox-auth` | فقط اکانت‌های Xbox. **فقط** پشت پراکسی یا برای تست روی کامپیوتر خودتان خاموشش کنید، وگرنه هر کسی با هر اسمی وارد می‌شود. |
+| `motd` | Server name in the server list |
+| `server-ip`, `server-port` | UDP address and port |
+| `max-players` | Maximum player count |
+| `white-list` | Allow only whitelisted players to join |
+| `gamemode`, `force-gamemode` | Initial game mode; apply at every login with `force-gamemode=on` |
+| `difficulty` | Difficulty, from 0 to 3 |
+| `pvp` | Allow players to attack one another |
+| `level-name`, `level-type` | Default world name and generation type if absent: `normal`, `flat`, `void` or `nether` |
+| `level-seed`, `generator-settings` | World seed and terrain settings |
+| `view-distance` | View distance in chunks |
+| `xbox-auth` | Require Xbox accounts. Disable **only** behind a proxy or for local testing; otherwise anyone can join with any name. |
 
 ## server.yml
 
-| کلید | معنی |
+| Key | Meaning |
 |---|---|
-| `worlds` | دنیاهایی که اول کار باز شوند، مثل `[lobby, mine]` |
-| `read-only-worlds` | دنیاهایی که تغییرشان ذخیره نشود (لابی، مینی‌گیم) |
-| `proxies` | آدرس پراکسی‌ها؛ [شبکه](17-network.md) |
-| `transports`، `nethernet` | روش‌های اتصال؛ [شبکه](17-network.md) |
-| `encryption` | رمز کردن اتصال |
-| `compression-level`، `compression-threshold` | فشرده‌سازی |
-| `chunks-per-tick` | چند چانک در هر تیک به هر بازیکن برسد |
-| `autosave-minutes` | هر چند دقیقه ذخیره شود؛ ۰ یعنی فقط موقع خاموش شدن |
-| `save-player-data` | ذخیره‌ی بازیکن‌ها |
-| `disabled-plugins` | اسم پلاگین‌هایی که روشن نشوند |
-| `mysql`، `redis` | دیتابیس برای پلاگین‌ها؛ [دیتابیس](14-database.md) |
-| `chunk-ticking` | رشد گیاه و بقیه‌ی کارهای خودبه‌خودی بلاک‌ها، برای هر دنیا جدا |
-| `debug` | نوشتن جزئیات بیشتر در لاگ |
+| `worlds` | Worlds to load on startup, e.g. `[lobby, mine]` |
+| `read-only-worlds` | Worlds whose changes are not saved (lobbies, minigames) |
+| `proxies` | Proxy addresses; [Networking](17-network.md) |
+| `transports`, `nethernet` | Connection methods; [Networking](17-network.md) |
+| `encryption` | Connection encryption |
+| `compression-level`, `compression-threshold` | Compression |
+| `chunks-per-tick` | Chunks sent per player per tick |
+| `autosave-minutes` | Autosave interval in minutes; 0 means save only at shutdown |
+| `save-player-data` | Save player data |
+| `disabled-plugins` | Names of plugins not to enable |
+| `mysql`, `redis` | Databases for plugins; [Databases](14-database.md) |
+| `chunk-ticking` | Plant growth and other automatic block behavior, per world |
+| `debug` | More detailed logging |
 
-رشد گیاه پیش‌فرض خاموش است، چون مزرعه‌های بدون آبِ مپ‌های ساخته‌شده به خاک تبدیل می‌شوند.
-
-</div>
+Plant growth is disabled by default because unwatered farmland in built worlds turns into dirt.
 
 ```yaml
 chunk-ticking:
   worlds: [survival]
 ```
 
-<div dir="rtl">
+## Commands
 
-## دستورها
-
-| دستور | کارش |
+| Command | Purpose |
 |---|---|
-| `/help`، `/list`، `/version`، `/plugins`، `/status` | اطلاعات |
-| `/op`، `/deop`، `/kick`، `/ban`، `/pardon`، `/banlist`، `/ban-ip`، `/pardon-ip`، `/whitelist` | مدیریت بازیکن‌ها |
-| `/me`، `/tell`، `/say`، `/title` | پیام |
-| `/gamemode`، `/defaultgamemode`، `/spawnpoint`، `/give`، `/clear`، `/enchant`، `/effect`، `/xp`، `/kill` | بازیکن |
-| `/tp`، `/world`، `/setworldspawn`، `/time`، `/difficulty`، `/seed`، `/particle` | دنیا |
-| `/summon`، `/clearentities` | موجودات |
-| `/transferserver`، `/save-all`، `/save-on`، `/save-off`، `/stop` | سرور |
+| `/help`, `/list`, `/version`, `/plugins`, `/status` | Information |
+| `/op`, `/deop`, `/kick`, `/ban`, `/pardon`, `/banlist`, `/ban-ip`, `/pardon-ip`, `/whitelist` | Player administration |
+| `/me`, `/tell`, `/say`, `/title` | Messaging |
+| `/gamemode`, `/defaultgamemode`, `/spawnpoint`, `/give`, `/clear`, `/enchant`, `/effect`, `/xp`, `/kill` | Players |
+| `/tp`, `/world`, `/setworldspawn`, `/time`, `/difficulty`, `/seed`, `/particle` | Worlds |
+| `/summon`, `/clearentities` | Entities |
+| `/transferserver`, `/save-all`, `/save-on`, `/save-off`, `/stop` | Server |
 
-در دستورها `@s` یعنی خودتان: `/give @s diamond 5`. پشت پراکسی `/ban-ip` فقط وقتی درست کار می‌کند که آدرس پراکسی در `proxies` نوشته شده باشد؛ وگرنه آدرس همه یکی است و همه بن می‌شوند.
+In commands, `@s` means yourself: `/give @s diamond 5`. Behind a proxy, `/ban-ip` works correctly only if the proxy address is listed in `proxies`; otherwise everyone appears to share the same address and can be banned.
 
-دنیای تازه با `/world create زمین normal` ساخته می‌شود (اسم را انگلیسی بنویسید) و با `/world tp زمین` به آن می‌روید. `/world grow زمین on` رشد گیاه را تا خاموش شدن سرور روشن می‌کند.
+Create a new world with `/world create terrain normal` (use an English name) and visit it with `/world tp terrain`. `/world grow terrain on` enables plant growth until shutdown.
 
-`/clearentities npcs` و `texts` NPCها و متن‌های خود مپ را هم پاک می‌کنند.
-
-</div>
+`/clearentities npcs` and `texts` also remove NPCs and floating text saved in the world itself.

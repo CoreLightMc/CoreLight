@@ -1,12 +1,8 @@
-<div dir="rtl">
+# 15. Custom Items
 
-# ۱۵. آیتم سفارشی
+[Guide Contents](GUIDE.md)
 
-[فهرست راهنما](GUIDE.md)
-
-نمونه‌ی کامل با عکس: [examples/ruby](../examples/ruby/ruby.go).
-
-</div>
+Complete example with textures: [examples/ruby](../examples/ruby/ruby.go).
 
 ```go
 //go:embed images/ruby.png
@@ -23,32 +19,28 @@ var (
 )
 ```
 
-<div dir="rtl">
+(The file must also contain `import _ "embed"`.)
 
-(در فایل باید `import _ "embed"` هم باشد.)
+- Textures are PNG files, usually 16 by 16 pixels. **The server automatically generates the resource pack** and sends it to players; it is also written to `run/custom_pack.zip`.
+- Register items in a package-level variable or `init`. Registering during `Enable` is too late and causes an error.
+- Names must have your own namespace and **must never change**; worlds and player data identify items by name.
+- Items also appear in the creative menu, `/give`, and crafting recipes. In code: `Ruby.WithCount(5)` or `item.Must("myserver:ruby", 5)`.
 
-- عکس‌ها PNG هستند، معمولاً ۱۶ در ۱۶. **ریسورس پک را سرور خودش می‌سازد** و به بازیکن می‌فرستد؛ در `run/custom_pack.zip` هم نوشته می‌شود.
-- ثبت باید در متغیر package یا `init` باشد. در `Enable` دیر است و سرور خطا می‌دهد.
-- اسم باید پیشوند خودتان را داشته باشد و **هرگز عوض نشود**؛ مپ و فایل بازیکن‌ها آیتم را با آن می‌شناسند.
-- آیتم در منوی creative، `/give` و دستور ساخت هم هست. در کد: `Ruby.WithCount(5)` یا `item.Must("myserver:ruby", 5)`.
-
-| فیلد | معنی |
+| Field | Meaning |
 |---|---|
-| `Max` | چند تا در یک خانه؛ پیش‌فرض ۶۴ |
-| `Tool`، `Level`، `Speed` | نوع ابزار، جنس، سرعت کندن |
-| `Damage`، `Durability`، `Enchantability`، `Repair` | ضربه، دوام، انچنت، آیتم تعمیر |
-| `Armor` | زره: `&item.Armor{Slot: 0, Points: 4, Worn: png}` |
-| `Food` | غذا: `&item.Food{Hunger: 6, Saturation: 8, Gives: …}` |
-| `Cooldown`، `Fuel` | تیک صبر بعد از استفاده، تیک سوختن در کوره |
-| `Glint`، `Held`، `OffHand` | درخشش، گرفتن مثل ابزار، دست چپ |
-| `Category`، `Group`، `NotInMenu` | جا در منوی creative |
-| `Components` | کامپوننت‌های دیگر خود بازی |
+| `Max` | Maximum stack size; defaults to 64. |
+| `Tool`, `Level`, `Speed` | Tool type, material tier, and mining speed. |
+| `Damage`, `Durability`, `Enchantability`, `Repair` | Attack damage, durability, enchantability, and repair item. |
+| `Armor` | Armor: `&item.Armor{Slot: 0, Points: 4, Worn: png}` |
+| `Food` | Food: `&item.Food{Hunger: 6, Saturation: 8, Gives: …}` |
+| `Cooldown`, `Fuel` | Cooldown ticks after use and furnace burn time in ticks. |
+| `Glint`, `Held`, `OffHand` | Enchantment glint, tool-like held appearance, and offhand support. |
+| `Category`, `Group`, `NotInMenu` | Placement in the creative menu. |
+| `Components` | Additional vanilla item components. |
 
-عکس آماده‌ی یک ریسورس پک: `Texture: block.Named("my_texture")`.
+Use an existing resource-pack texture: `Texture: block.Named("my_texture")`.
 
-## کار کردن با کلیک
-
-</div>
+## Handling Clicks
 
 ```go
 server.On(ctx, server.Normal, func(e *server.PlayerItemUseEvent) {
@@ -60,10 +52,6 @@ server.On(ctx, server.Normal, func(e *server.PlayerItemUseEvent) {
 })
 ```
 
-<div dir="rtl">
+## Behind a Proxy
 
-## پشت پراکسی
-
-بعضی پراکسی‌ها پک‌ها را خودشان می‌فرستند. در آن صورت `run/custom_pack.zip` را در پوشه‌ی پک‌های پراکسی کپی کنید و با هر تغییر عکس دوباره بگذارید. آیتم‌ها و بلاک‌های همه‌ی سرورهای پشت یک پراکسی باید یکی باشند، چون بازی لیستشان را فقط موقع ورود می‌گیرد.
-
-</div>
+Some proxies send resource packs themselves. In that case, copy `run/custom_pack.zip` into the proxy's packs directory and replace it whenever textures change. Items and blocks must be identical across all servers behind a proxy because the game receives their registries only when connecting.

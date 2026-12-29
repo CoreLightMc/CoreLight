@@ -1,10 +1,6 @@
-<div dir="rtl">
+# 5. Events
 
-# ۵. رویدادها
-
-[فهرست راهنما](GUIDE.md)
-
-</div>
+[Guide index](GUIDE.md)
 
 ```go
 server.On(ctx, server.Normal, func(e *server.BlockBreakEvent) {
@@ -14,30 +10,26 @@ server.On(ctx, server.Normal, func(e *server.BlockBreakEvent) {
 })
 ```
 
-<div dir="rtl">
+- The callback's parameter type determines which event you want.
+- Priority order: `Lowest`, `Low`, `Normal`, `High`, `Highest`, `Monitor`. The last is for observation only and must not change anything.
+- `e.Cancel()` prevents the action in events marked ✔. If another plugin has already cancelled the event, your callback is skipped; use `server.OnAll` to observe those events too.
+- Events occur before the action. For work that must happen afterward, use `ctx.LaterFor(e.Player, 1, …)`.
+- Event code runs on the corresponding world loop; see [Loops](04-loops.md). Do not perform slow work in it.
+- Fields marked "mutable" affect the outcome when changed.
 
-- نوع ورودی تابع می‌گوید کدام رویداد را می‌خواهید.
-- ترتیب: `Lowest`، `Low`، `Normal`، `High`، `Highest`، `Monitor`. آخری فقط برای دیدن است و نباید چیزی را عوض کند.
-- `e.Cancel()` جلوی کار را می‌گیرد، در رویدادهایی که ✔ دارند. اگر پلاگین دیگری قبلاً لغو کرده باشد، تابع شما صدا نمی‌شود؛ برای دیدن آن‌ها هم `server.OnAll`.
-- رویداد قبل از انجام کار می‌آید. برای کاری که باید بعدش باشد: `ctx.LaterFor(e.Player, 1, …)`.
-- کد رویداد در حلقه‌ی همان دنیا اجرا می‌شود؛ [حلقه‌ها](04-loops.md). کار کند داخلش نگذارید.
-- چیزهایی که نوشته شده «قابل تغییر»، با عوض کردن فیلد اثر می‌گذارند.
+## Login, logout and chat
 
-## ورود، خروج، چت
-
-| رویداد | لغو | فیلدها |
+| Event | Cancellation | Fields |
 |---|---|---|
-| `PlayerPreLoginEvent` | با `Refuse` | `Login`؛ قبل از ورود، هنوز بازیکنی نیست. متن در `Refuse` ورود را رد می‌کند. |
-| `PlayerLoginEvent` | با `Refuse` | `Player` |
-| `PlayerJoinEvent` | | `Player`، `Message` (قابل تغییر، خالی یعنی هیچ) |
-| `PlayerQuitEvent` | | `Player`، `Message` (قابل تغییر)، `Reason` |
-| `PlayerKickEvent` | ✔ | `Player`، `Reason` |
-| `PlayerChatEvent` | ✔ | `Player`، `Message`، `Format`، `Recipients` (قابل تغییر) |
-| `CommandEvent` | ✔ | `Sender`، `Line` |
+| `PlayerPreLoginEvent` | Via `Refuse` | `Login`; before login, no player exists yet. A message in `Refuse` rejects login. |
+| `PlayerLoginEvent` | Via `Refuse` | `Player` |
+| `PlayerJoinEvent` | | `Player`, `Message` (mutable; empty means no message) |
+| `PlayerQuitEvent` | | `Player`, `Message` (mutable), `Reason` |
+| `PlayerKickEvent` | ✔ | `Player`, `Reason` |
+| `PlayerChatEvent` | ✔ | `Player`, `Message`, `Format`, `Recipients` (mutable) |
+| `CommandEvent` | ✔ | `Sender`, `Line` |
 
-شکل چت:
-
-</div>
+Chat formatting:
 
 ```go
 server.On(ctx, server.Normal, func(e *server.PlayerChatEvent) {
@@ -45,126 +37,122 @@ server.On(ctx, server.Normal, func(e *server.PlayerChatEvent) {
 })
 ```
 
-<div dir="rtl">
+## Movement and state
 
-## حرکت و حالت
-
-| رویداد | لغو | فیلدها |
+| Event | Cancellation | Fields |
 |---|---|---|
-| `PlayerMoveEvent` | ✔ | `Player`، `From`، `To`؛ خیلی زیاد صدا می‌شود، سبک نگهش دارید |
-| `PlayerTeleportEvent` | ✔ | `Player`، `From`، `To` |
-| `PlayerChangeWorldEvent` | | `Player`، `From`، `To`؛ در دنیای تازه |
-| `PlayerMotionEvent` | ✔ | `Player`، `Motion` |
+| `PlayerMoveEvent` | ✔ | `Player`, `From`, `To`; called very frequently; keep it lightweight |
+| `PlayerTeleportEvent` | ✔ | `Player`, `From`, `To` |
+| `PlayerChangeWorldEvent` | | `Player`, `From`, `To`; in the new world |
+| `PlayerMotionEvent` | ✔ | `Player`, `Motion` |
 | `PlayerJumpEvent` | | `Player` |
-| `PlayerToggleSneakEvent`، `PlayerToggleSprintEvent` | | `Player`، `On` |
-| `PlayerToggleFlightEvent` | ✔ | `Player`، `On` |
-| `PlayerGameModeChangeEvent` | ✔ | `Player`، `Mode` |
+| `PlayerToggleSneakEvent`, `PlayerToggleSprintEvent` | | `Player`, `On` |
+| `PlayerToggleFlightEvent` | ✔ | `Player`, `On` |
+| `PlayerGameModeChangeEvent` | ✔ | `Player`, `Mode` |
 
-## جان و جنگ
+## Health and combat
 
-| رویداد | لغو | فیلدها |
+| Event | Cancellation | Fields |
 |---|---|---|
-| `PlayerDamageEvent` | ✔ | `Player`، `Cause`، `Attacker` (یا `nil`)، `Projectile`، `Base` (قابل تغییر)، `Modifiers`، `Knockback`، `Cooldown`؛ مقدار آخر `e.Final()` |
-| `PlayerDeathEvent` | | `Player`، `Killer` (یا `nil`)، `Cause`، `Drops`، `KeepInventory`، `KeepXP`، `XP`، `Message`، `ScreenMessage` (قابل تغییر) |
-| `PlayerRespawnEvent` | | `Player`، `To` (قابل تغییر) |
-| `PlayerHealEvent` | ✔ | `Player`، `Amount`، `Cause` |
-| `PlayerExhaustEvent` | ✔ | `Player`، `Amount`، `Cause`؛ گرسنه شدن |
-| `PlayerExperienceChangeEvent` | ✔ | `Player`، `Level`، `Progress` |
-| `PlayerEffectAddEvent`، `PlayerEffectRemoveEvent` | ✔ | `Player`، `Effect` |
-| `PlayerIgniteEvent` | ✔ | `Player`، `Seconds` |
+| `PlayerDamageEvent` | ✔ | `Player`, `Cause`, `Attacker` (or `nil`), `Projectile`, `Base` (mutable), `Modifiers`, `Knockback`, `Cooldown`; final amount: `e.Final()` |
+| `PlayerDeathEvent` | | `Player`, `Killer` (or `nil`), `Cause`, `Drops`, `KeepInventory`, `KeepXP`, `XP`, `Message`, `ScreenMessage` (mutable) |
+| `PlayerRespawnEvent` | | `Player`, `To` (mutable) |
+| `PlayerHealEvent` | ✔ | `Player`, `Amount`, `Cause` |
+| `PlayerExhaustEvent` | ✔ | `Player`, `Amount`, `Cause`; hunger exhaustion |
+| `PlayerExperienceChangeEvent` | ✔ | `Player`, `Level`, `Progress` |
+| `PlayerEffectAddEvent`, `PlayerEffectRemoveEvent` | ✔ | `Player`, `Effect` |
+| `PlayerIgniteEvent` | ✔ | `Player`, `Seconds` |
 
-علت‌ها (`Cause`): `ByCustom`، `ByContact`، `ByAttack`، `ByProjectile`، `BySuffocation`، `ByFall`، `ByFire`، `ByFireTick`، `ByLava`، `ByDrowning`، `ByExplosion`، `ByVoid`، `BySuicide`، `ByMagic`، `ByStarvation`، `ByFallingBlock`.
+Causes (`Cause`): `ByCustom`, `ByContact`, `ByAttack`, `ByProjectile`, `BySuffocation`, `ByFall`, `ByFire`, `ByFireTick`, `ByLava`, `ByDrowning`, `ByExplosion`, `ByVoid`, `BySuicide`, `ByMagic`, `ByStarvation`, `ByFallingBlock`.
 
-## کلیک، آیتم، اینونتوری
+## Interactions, items and inventory
 
-| رویداد | لغو | فیلدها |
+| Event | Cancellation | Fields |
 |---|---|---|
-| `PlayerInteractEvent` | ✔ | `Player`، `World`، `Pos`، `Block`، `Face`، `Left` (کلیک چپ)، `Item`؛ کلیک روی بلاک |
-| `PlayerItemUseEvent` | ✔ | `Player`، `Item`؛ کلیک در هوا |
-| `PlayerInteractPlayerEvent` | | `Player`، `Target`، `Item` |
-| `PlayerClickEntityEvent` | ✔ | `Player`، `Entity`، `Attack`، `Item` |
-| `PlayerItemHeldEvent` | ✔ | `Player`، `Slot`، `Item` |
-| `PlayerItemConsumeEvent` | ✔ | `Player`، `Item`، `Leaves` |
-| `PlayerDropItemEvent` | ✔ | `Player`، `Item` |
-| `PlayerPickupItemEvent` | ✔ | `Player`، `Item` |
-| `PlayerPickupProjectileEvent` | ✔ | `Player`، `Projectile`، `Item` |
-| `PlayerBlockPickEvent` | ✔ | `Player`، `Item` |
-| `PlayerBucketEmptyEvent`، `PlayerBucketFillEvent` | ✔ | `Player`، `World`، `Pos`، `Block`، `Bucket`، `Result` |
-| `InventoryOpenEvent` | ✔ | `Player`، `World`، `Pos`، `Inventory` |
-| `InventoryCloseEvent` | | همان‌ها |
-| `InventoryTransactionEvent` | ✔ | `Player`، `Changes`، `Dropped`، `Destroyed`؛ هر جابه‌جایی آیتم |
+| `PlayerInteractEvent` | ✔ | `Player`, `World`, `Pos`, `Block`, `Face`, `Left` (left click), `Item`; clicking a block |
+| `PlayerItemUseEvent` | ✔ | `Player`, `Item`; clicking in the air |
+| `PlayerInteractPlayerEvent` | | `Player`, `Target`, `Item` |
+| `PlayerClickEntityEvent` | ✔ | `Player`, `Entity`, `Attack`, `Item` |
+| `PlayerItemHeldEvent` | ✔ | `Player`, `Slot`, `Item` |
+| `PlayerItemConsumeEvent` | ✔ | `Player`, `Item`, `Leaves` |
+| `PlayerDropItemEvent` | ✔ | `Player`, `Item` |
+| `PlayerPickupItemEvent` | ✔ | `Player`, `Item` |
+| `PlayerPickupProjectileEvent` | ✔ | `Player`, `Projectile`, `Item` |
+| `PlayerBlockPickEvent` | ✔ | `Player`, `Item` |
+| `PlayerBucketEmptyEvent`, `PlayerBucketFillEvent` | ✔ | `Player`, `World`, `Pos`, `Block`, `Bucket`, `Result` |
+| `InventoryOpenEvent` | ✔ | `Player`, `World`, `Pos`, `Inventory` |
+| `InventoryCloseEvent` | | same fields |
+| `InventoryTransactionEvent` | ✔ | `Player`, `Changes`, `Dropped`, `Destroyed`; any item movement |
 
-## ساختن
+## Crafting
 
-| رویداد | لغو | فیلدها |
+| Event | Cancellation | Fields |
 |---|---|---|
-| `CraftItemEvent` | ✔ | `Player`، `Station`، `Recipe` (شاید `nil`)، `Times`، `Input`، `Output` |
-| `PlayerEnchantOptionsEvent` | | `Player`، `Item`، `Options` (قابل تغییر) |
-| `PlayerUseAnvilEvent` | ✔ | `Player`، `Item`، `Material`، `Result`، `Cost` (قابل تغییر) |
-| `FurnaceBurnEvent` | ✔ | `World`، `Pos`، `Fuel`، `Time` (قابل تغییر) |
-| `FurnaceSmeltEvent` | ✔ | `World`، `Pos`، `Source`، `Result` (قابل تغییر) |
-| `BrewItemEvent` | ✔ | `World`، `Pos`، `Ingredient`، `Source`، `Result` (قابل تغییر) |
+| `CraftItemEvent` | ✔ | `Player`, `Station`, `Recipe` (possibly `nil`), `Times`, `Input`, `Output` |
+| `PlayerEnchantOptionsEvent` | | `Player`, `Item`, `Options` (mutable) |
+| `PlayerUseAnvilEvent` | ✔ | `Player`, `Item`, `Material`, `Result`, `Cost` (mutable) |
+| `FurnaceBurnEvent` | ✔ | `World`, `Pos`, `Fuel`, `Time` (mutable) |
+| `FurnaceSmeltEvent` | ✔ | `World`, `Pos`, `Source`, `Result` (mutable) |
+| `BrewItemEvent` | ✔ | `World`, `Pos`, `Ingredient`, `Source`, `Result` (mutable) |
 
-## بلاک
+## Blocks
 
-| رویداد | لغو | فیلدها |
+| Event | Cancellation | Fields |
 |---|---|---|
-| `BlockBreakEvent` | ✔ | `Player`، `World`، `Pos`، `Block`، `Item`، `Drops`، `XP` (قابل تغییر) |
-| `BlockPlaceEvent` | ✔ | `Player`، `World`، `Pos`، `Block` (قابل تغییر)، `Item`، `Against` |
-| `SignChangeEvent` | ✔ | `Player`، `World`، `Pos`، `Back`، `Lines`، `Color`، `Glowing` (سه‌تای آخر قابل تغییر)؛ نوشتن، رنگ زدن یا درخشان کردن تابلو |
-| `BlockGrowEvent`، `BlockSpreadEvent`، `BlockFormEvent`، `BlockMeltEvent`، `BlockDeathEvent` | ✔ | `World`، `Pos`، `Old`، `New` (قابل تغییر) |
-| `StructureGrowEvent` | ✔ | `World`، `Pos`، `Blocks`، `Player`؛ درخت |
-| `LeavesDecayEvent` | ✔ | `World`، `Pos`، `Block` |
-| `BlockBurnEvent` | ✔ | `World`، `Pos`، `Block`، `Fire` |
-| `FarmlandHydrationEvent`، `FarmlandTrampleEvent` | ✔ | `World`، `Pos` |
-| `PressurePlateUpdateEvent` | ✔ | `World`، `Pos`، `On`، `By` |
-| `BeaconActivateEvent` | ✔ | `World`، `Pos`، `Level`، `Range` (قابل تغییر)، `Effects`؛ هر چهار ثانیه |
-| `BellRingEvent` | ✔ | `World`، `Pos`، `Player` (یا `nil` اگر تیر خورده باشد) |
-| `SpongeAbsorbEvent` | ✔ | `World`، `Pos`، `Water` (قابل تغییر) |
-| `BlockTeleportEvent` | ✔ | `World`، `Pos`، `To` (قابل تغییر)، `Teleport`؛ تخم اژدها |
+| `BlockBreakEvent` | ✔ | `Player`, `World`, `Pos`, `Block`, `Item`, `Drops`, `XP` (mutable) |
+| `BlockPlaceEvent` | ✔ | `Player`, `World`, `Pos`, `Block` (mutable), `Item`, `Against` |
+| `SignChangeEvent` | ✔ | `Player`, `World`, `Pos`, `Back`, `Lines`, `Color`, `Glowing` (last three mutable); writing, coloring or making a sign glow |
+| `BlockGrowEvent`, `BlockSpreadEvent`, `BlockFormEvent`, `BlockMeltEvent`, `BlockDeathEvent` | ✔ | `World`, `Pos`, `Old`, `New` (mutable) |
+| `StructureGrowEvent` | ✔ | `World`, `Pos`, `Blocks`, `Player`; tree |
+| `LeavesDecayEvent` | ✔ | `World`, `Pos`, `Block` |
+| `BlockBurnEvent` | ✔ | `World`, `Pos`, `Block`, `Fire` |
+| `FarmlandHydrationEvent`, `FarmlandTrampleEvent` | ✔ | `World`, `Pos` |
+| `PressurePlateUpdateEvent` | ✔ | `World`, `Pos`, `On`, `By` |
+| `BeaconActivateEvent` | ✔ | `World`, `Pos`, `Level`, `Range` (mutable), `Effects`; every four seconds |
+| `BellRingEvent` | ✔ | `World`, `Pos`, `Player` (or `nil` if struck by a projectile) |
+| `SpongeAbsorbEvent` | ✔ | `World`, `Pos`, `Water` (mutable) |
+| `BlockTeleportEvent` | ✔ | `World`, `Pos`, `To` (mutable), `Teleport`; dragon egg |
 
-## خواب، کتاب، دیگ
+## Sleep, books and cauldrons
 
-| رویداد | لغو | فیلدها |
+| Event | Cancellation | Fields |
 |---|---|---|
-| `PlayerBedEnterEvent` | ✔ | `Player`، `World`، `Pos` |
-| `PlayerBedLeaveEvent` | | `Player`، `World`، `Pos` |
-| `NightSkipEvent` | ✔ | `World`؛ همه خوابیده‌اند و صبح می‌شود |
-| `PlayerRespawnAnchorUseEvent` | ✔ | `Player`، `World`، `Pos`، `Explodes` (قابل تغییر) |
-| `PlayerEditBookEvent` | ✔ | `Player`، `Old`، `New` (قابل تغییر)، `Signed` |
-| `LecternPageChangeEvent` | ✔ | `Player`، `World`، `Pos`، `Page` (اولین صفحه ۰ است) |
-| `CauldronUseEvent` | ✔ | `Player`، `World`، `Pos`، `Item`، `Result` (قابل تغییر)، `Level` |
+| `PlayerBedEnterEvent` | ✔ | `Player`, `World`, `Pos` |
+| `PlayerBedLeaveEvent` | | `Player`, `World`, `Pos` |
+| `NightSkipEvent` | ✔ | `World`; all players are asleep and night is skipped |
+| `PlayerRespawnAnchorUseEvent` | ✔ | `Player`, `World`, `Pos`, `Explodes` (mutable) |
+| `PlayerEditBookEvent` | ✔ | `Player`, `Old`, `New` (mutable), `Signed` |
+| `LecternPageChangeEvent` | ✔ | `Player`, `World`, `Pos`, `Page` (first page is 0) |
+| `CauldronUseEvent` | ✔ | `Player`, `World`, `Pos`, `Item`, `Result` (mutable), `Level` |
 
-## موجودات و انفجار
+## Entities and explosions
 
-| رویداد | لغو | فیلدها |
+| Event | Cancellation | Fields |
 |---|---|---|
-| `MobSpawnEvent` | ✔ | `Mob`، `World` |
-| `MobDamageEvent` | ✔ | `Mob`، `Cause`، `Attacker`، `Projectile`، `Amount`، `Knockback` |
-| `MobDeathEvent` | | `Mob`، `Killer`، `Cause`، `Drops`، `XP` (قابل تغییر) |
-| `PlayerShootBowEvent` | ✔ | `Player`، `Bow`، `Arrow` |
-| `ProjectileLaunchEvent` | ✔ | `Projectile`، `Player` |
-| `ProjectileHitEvent` | | `Projectile`، `Player`، `Mob`، `Block`، `At` |
+| `MobSpawnEvent` | ✔ | `Mob`, `World` |
+| `MobDamageEvent` | ✔ | `Mob`, `Cause`, `Attacker`, `Projectile`, `Amount`, `Knockback` |
+| `MobDeathEvent` | | `Mob`, `Killer`, `Cause`, `Drops`, `XP` (mutable) |
+| `PlayerShootBowEvent` | ✔ | `Player`, `Bow`, `Arrow` |
+| `ProjectileLaunchEvent` | ✔ | `Projectile`, `Player` |
+| `ProjectileHitEvent` | | `Projectile`, `Player`, `Mob`, `Block`, `At` |
 | `ItemSpawnEvent` | | `Item` |
 | `ItemDespawnEvent` | ✔ | `Item` |
-| `EntityBlockChangeEvent` | ✔ | `Entity`، `World`، `Pos`، `Old`، `New` |
-| `EntityPreExplodeEvent` | ✔ | `Entity`، `Radius`، `Blocks` (قابل تغییر) |
-| `FireworkExplodeEvent` | ✔ | `Rocket`؛ لغو یعنی بی‌صدا ناپدید شود |
-| `ExplodeEvent` | ✔ | `World`، `Entity`، `At`، `Blocks`، `Yield` (قابل تغییر) |
+| `EntityBlockChangeEvent` | ✔ | `Entity`, `World`, `Pos`, `Old`, `New` |
+| `EntityPreExplodeEvent` | ✔ | `Entity`, `Radius`, `Blocks` (mutable) |
+| `FireworkExplodeEvent` | ✔ | `Rocket`; cancelling makes it disappear silently |
+| `ExplodeEvent` | ✔ | `World`, `Entity`, `At`, `Blocks`, `Yield` (mutable) |
 
-## دنیا و شبکه
+## Worlds and network
 
-| رویداد | لغو | فیلدها |
+| Event | Cancellation | Fields |
 |---|---|---|
 | `WorldLoadEvent` | | `World` |
 | `WorldUnloadEvent` | ✔ | `World` |
-| `PacketReceiveEvent`، `PacketSendEvent` | ✔ | `Player`، `Packet`؛ [شبکه](17-network.md) |
+| `PacketReceiveEvent`, `PacketSendEvent` | ✔ | `Player`, `Packet`; [Networking](17-network.md) |
 
-## رویداد خودتان
+## Your own events
 
-یک پلاگین می‌تواند رویداد بسازد تا پلاگین‌های دیگر جلویش را بگیرند:
-
-</div>
+A plugin can define an event so other plugins can cancel its action:
 
 ```go
 type LevelUpEvent struct {

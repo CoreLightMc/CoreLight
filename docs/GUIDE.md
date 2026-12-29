@@ -1,31 +1,27 @@
-<div dir="rtl">
+# CoreLight Guide
 
-# راهنمای CoreLight
+**Want to build a plugin with AI?** Give your AI assistant [AI.md](../AI.md) and describe what you want. It contains the information needed to get started, and points to the files below for further details.
 
-**می‌خواهید با هوش مصنوعی پلاگین بسازید؟** فقط فایل [AI.md](../AI.md) را به آن بدهید و بگویید چه می‌خواهید. همه‌ی چیزهای لازم در همان است و اگر جزئیات بیشتری خواست، خودش اسم یکی از فایل‌های زیر را می‌گوید.
-
-| | فایل | موضوع |
+| | File | Topic |
 |---|---|---|
-| ۱ | [01-start](01-start.md) | نصب، ساختن، وارد شدن، به‌روزرسانی |
-| ۲ | [02-settings](02-settings.md) | همه‌ی تنظیمات و دستورها |
-| ۳ | [03-plugin](03-plugin.md) | ساختن اولین پلاگین، فایل تنظیمات |
-| ۴ | [04-loops](04-loops.md) | **چند هسته‌ای: کد کجا اجرا می‌شود** (مهم‌ترین صفحه) |
-| ۵ | [05-events](05-events.md) | همه‌ی رویدادها با فیلدهایشان |
-| ۶ | [06-commands](06-commands.md) | دستور و دسترسی |
-| ۷ | [07-forms](07-forms.md) | فرم‌ها |
-| ۸ | [08-chest-menu](08-chest-menu.md) | منوی صندوقی |
-| ۹ | [09-players](09-players.md) | بازیکن: پیام، جان، افکت، حرکت، صفحه |
-| ۱۰ | [10-items](10-items.md) | آیتم، اینونتوری، دستور ساخت |
-| ۱۱ | [11-worlds](11-worlds.md) | دنیا، بلاک، محافظت از منطقه |
-| ۱۲ | [12-entities](12-entities.md) | NPC، متن شناور، موب، تیر |
-| ۱۳ | [13-tasks](13-tasks.md) | زمان‌بند و کار کند (وب، فایل) |
-| ۱۴ | [14-database](14-database.md) | MySQL و Redis |
-| ۱۵ | [15-custom-items](15-custom-items.md) | آیتم، ابزار، زره و غذای سفارشی |
-| ۱۶ | [16-custom-blocks](16-custom-blocks.md) | بلاک سفارشی |
-| ۱۷ | [17-network](17-network.md) | پراکسی، NetherNet، ریسورس پک |
-| ۱۸ | [18-from-php](18-from-php.md) | معادل چیزهای PocketMine |
-| ۱۹ | [19-develop](19-develop.md) | توسعه‌ی خود CoreLight و تست‌ها |
+| 1 | [01-start](01-start.md) | Installation, building, connecting and updating |
+| 2 | [02-settings](02-settings.md) | Configuration and commands |
+| 3 | [03-plugin](03-plugin.md) | First plugin and configuration file |
+| 4 | [04-loops](04-loops.md) | **Multicore execution: where code runs** (most important page) |
+| 5 | [05-events](05-events.md) | All events and their fields |
+| 6 | [06-commands](06-commands.md) | Commands and permissions |
+| 7 | [07-forms](07-forms.md) | Forms |
+| 8 | [08-chest-menu](08-chest-menu.md) | Chest menus |
+| 9 | [09-players](09-players.md) | Players: messages, health, effects, movement and HUD |
+| 10 | [10-items](10-items.md) | Items, inventory and crafting recipes |
+| 11 | [11-worlds](11-worlds.md) | Worlds, blocks and region protection |
+| 12 | [12-entities](12-entities.md) | NPCs, floating text, mobs and projectiles |
+| 13 | [13-tasks](13-tasks.md) | Scheduling and slow work (web requests, files) |
+| 14 | [14-database](14-database.md) | MySQL and Redis |
+| 15 | [15-custom-items](15-custom-items.md) | Custom items, tools, armor and food |
+| 16 | [16-custom-blocks](16-custom-blocks.md) | Custom blocks |
+| 17 | [17-network](17-network.md) | Proxies, NetherNet and resource packs |
+| 18 | [18-from-php](18-from-php.md) | PocketMine equivalents |
+| 19 | [19-develop](19-develop.md) | CoreLight development and tests |
 
-پلاگین‌های نمونه در [examples](../examples) هستند. معرفی پروژه در [README.md](../README.md) است و آنچه هست و نیست در [ROADMAP.md](ROADMAP.md). برای امتحان کردن سرور با بازی واقعی [TEST.md](TEST.md) را قدم‌به‌قدم بروید.
-
-</div>
+Example plugins are in [examples](../examples). See [README.md](../README.md) for the project overview and [ROADMAP.md](ROADMAP.md) for implemented and missing features. Follow [TEST.md](TEST.md) step by step to test the server with a real game client.

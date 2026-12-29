@@ -1,31 +1,23 @@
-<div dir="rtl">
+# Test Plan
 
-# نقشه‌ی تست
+Use this checklist to test the server with the **actual game client**. Start at the top and complete each step in order.
 
-این فهرست برای امتحان کردن سرور با **بازی واقعی** است. از بالا شروع کنید و قدم‌ها را یکی‌یکی انجام دهید.
+- Every step has an ID. If anything differs from the expected result, report its ID with a brief description or screenshot, for example, "4-3: The anvil did not open."
+- You do not need to complete every section in one day. Sections are independent, but **complete Section 0 every time**.
+- Obtain items from the Creative menu, then switch to Survival for testing.
+- If the game crashes or you disconnect from the server, stop at that point and report the step ID.
+- If you see `Someone with this name is already playing` when reconnecting afterward, wait a little and try again.
 
-- هر قدم شماره دارد. اگر چیزی با ستون «باید ببینید» فرق داشت، شماره‌اش را با یک توضیح کوتاه یا عکس بنویسید؛ مثلاً «۴-۳: سندان باز نشد».
-- لازم نیست همه را یک روز انجام دهید. بخش‌ها به هم وابسته نیستند، فقط **بخش ۰ را هر بار** انجام دهید.
-- آیتم‌ها را از منوی creative بردارید، بعد برای تست به survival بروید.
-- اگر بازی بسته شد (کرش) یا از سرور بیرون افتادید، همان‌جا دست نگه دارید و شماره‌ی قدم را بگویید.
-- اگر بعد از آن موقع ورود نوشت `Someone with this name is already playing`، کمی صبر کنید و دوباره وارد شوید.
+## 0. Setup
 
-## ۰. آماده شدن
-
-1. در پنجره‌ی سرور `stop` بزنید و صبر کنید بسته شود. بعد `start.bat` را اجرا کنید.
-2. در پنجره‌ی سرور این را بنویسید (به‌جای `YourName` اسم خودتان):
-
-</div>
+1. Enter `stop` in the server console and wait for it to shut down. Then run `start.bat`.
+2. Enter the following in the server console (replace `YourName` with your player name):
 
 ```
 op YourName
 ```
 
-<div dir="rtl">
-
-3. وارد سرور شوید و این‌ها را یکی‌یکی در چت بزنید:
-
-</div>
+3. Join the server and enter these commands in chat one at a time:
 
 ```
 /world create test flat
@@ -34,140 +26,124 @@ op YourName
 /time set day
 ```
 
-<div dir="rtl">
-
-باید روی یک زمین صاف باشید. هر وقت لازم شد حالت بازی را با این دو عوض کنید:
-
-</div>
+You should be on flat terrain. Switch game modes as needed using these commands:
 
 ```
 /gamemode creative
 /gamemode survival
 ```
 
-<div dir="rtl">
+## 1. Blocks
 
-## ۱. بلاک‌ها
-
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۱-۱ | چند بلاک سنگ، چوب و شیشه بگذارید | همان‌جا که کلیک کردید می‌ماند و غیب نمی‌شود |
-| ۱-۲ | پله، نیم‌بلاک، تنه‌ی درخت و کوره را از چهار طرف بگذارید | جهتشان درست است |
-| ۱-۳ | نرده، دیوار و شیشه‌ی نازک کنار هم بگذارید | به هم وصل می‌شوند |
-| ۱-۴ | در، دریچه و دروازه بگذارید و چند بار باز و بسته کنید | باز و بسته می‌شوند |
-| ۱-۵ | تابلو بگذارید و رویش بنویسید، بعد دوباره رویش کلیک کنید | نوشته می‌ماند و قابل تغییر است |
-| ۱-۶ | مشعل را به دیوار بزنید و دیوار را بشکنید | مشعل می‌افتد |
-| ۱-۷ | با تبر روی تنه‌ی درخت، با بیل روی چمن و با hoe روی خاک کلیک کنید | چوب پوست‌کنده، راه خاکی و زمین کشاورزی می‌شوند |
+| 1-1 | Place several stone, wood, and glass blocks | They remain where you clicked and do not disappear |
+| 1-2 | Place stairs, slabs, logs, and furnaces from all four directions | Their orientation is correct |
+| 1-3 | Place fences, walls, and glass panes next to each other | They connect to each other |
+| 1-4 | Place a door, trapdoor, and gate, then open and close them several times | They open and close |
+| 1-5 | Place a sign, write on it, then click it again | The text persists and can be edited |
+| 1-6 | Attach a torch to a wall and break the wall | The torch drops |
+| 1-7 | Use an axe on a log, a shovel on grass, and a hoe on dirt | The log is stripped, a dirt path is created, and dirt becomes farmland |
 
-## ۲. شکستن و ابزار (در survival)
+## 2. Breaking and Tools (Survival)
 
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۲-۱ | سنگ را با دست و بعد با کلنگ آهنی بشکنید | با دست خیلی کند و بدون دراپ؛ با کلنگ سریع، و cobblestone می‌افتد |
-| ۲-۲ | خاک، چوب و شیشه را بشکنید | خاک و چوب می‌افتند، شیشه نه |
-| ۲-۳ | آیتم افتاده را بردارید | به اینونتوری می‌آید |
-| ۲-۴ | نوار خرابی ابزار را نگاه کنید | با هر بلاک کمی کم می‌شود |
+| 2-1 | Break stone by hand and then with an iron pickaxe | By hand, it is very slow and drops nothing; with a pickaxe, it is fast and drops cobblestone |
+| 2-2 | Break dirt, wood, and glass | Dirt and wood drop, but glass does not |
+| 2-3 | Pick up a dropped item | It appears in your inventory |
+| 2-4 | Observe the tool durability bar | It decreases slightly with each block |
 
-## ۳. صندوق
+## 3. Storage
 
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۳-۱ | صندوق بگذارید، چیزی داخلش بگذارید، ببندید و باز کنید | آیتم‌ها سر جایشان‌اند |
-| ۳-۲ | دو صندوق کنار هم بگذارید | یک صندوق بزرگ می‌شود |
-| ۳-۳ | داخل یک شالکر چیزی بگذارید، در survival بشکنید و دوباره بگذارید | آیتم‌ها داخلش مانده‌اند |
-| ۳-۴ | صندوق پر را در survival بشکنید | همه‌ی آیتم‌ها روی زمین می‌ریزند |
-| ۳-۵ | بشکه و صندوق اندر را باز کنید | باز می‌شوند و آیتم نگه می‌دارند |
+| 3-1 | Place a chest, put something inside, close and reopen it | The items remain in place |
+| 3-2 | Place two chests next to each other | They form a large chest |
+| 3-3 | Put something in a shulker box, break it in Survival, and place it again | The contents remain inside |
+| 3-4 | Break a full chest in Survival | All items drop onto the ground |
+| 3-5 | Open a barrel and an ender chest | They open and store items |
 
-## ۴. کرفت و میزها (در survival)
+## 4. Crafting and Workstations (Survival)
 
-برای تجربه این را بزنید:
-
-</div>
+Use this command to gain experience:
 
 ```
 /xp 50L @s
 ```
 
-<div dir="rtl">
-
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۴-۱ | با چوب در اینونتوری تخته و میز کار بسازید | ساخته می‌شود و مواد کم می‌شوند |
-| ۴-۲ | روی میز کار چند چیز بسازید؛ یک بار با چیدن، یک بار با کتاب دستورها | هر دو راه کار می‌کند |
-| ۴-۳ | روی سندان اسم یک شمشیر را عوض کنید | اسم عوض و تجربه کم می‌شود |
-| ۴-۴ | میز انچنت با چند قفسه‌ی کتاب بگذارید و با لاجورد (lapis) انچنت کنید | سه گزینه می‌آید و انچنت می‌شود |
-| ۴-۵ | سنگ ساب، سنگ‌بر، دستگاه بافندگی و میز آهنگری را باز کنید و با هر کدام یک چیز بسازید | پنجره باز می‌شود و نتیجه درست است |
-| ۴-۶ | در پایه‌ی معجون (brewing stand) پودر بلیز، سه بطری آب و nether wart بگذارید | بعد از ۲۰ ثانیه معجون می‌شود |
+| 4-1 | Craft planks and a crafting table from wood in your inventory | The items are crafted and materials are consumed |
+| 4-2 | Craft several items at a crafting table, first by arranging ingredients and then using the recipe book | Both methods work |
+| 4-3 | Rename a sword using an anvil | The name changes and experience is consumed |
+| 4-4 | Place an enchanting table with several bookshelves and enchant using lapis lazuli | Three options appear and enchanting works |
+| 4-5 | Open a grindstone, stonecutter, loom, and smithing table, and create something at each | The interfaces open and the output is correct |
+| 4-6 | Put blaze powder, three water bottles, and nether wart into a brewing stand | Potions are brewed after 20 seconds |
 
-## ۵. چیزهای تازه
+## 5. Additional Features
 
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۵-۱ | `/time set night` بزنید، تخت بگذارید و رویش کلیک کنید | می‌خوابید، بعد از ۵ ثانیه صبح می‌شود و کنار تخت می‌ایستید |
-| ۵-۲ | بعد از خوابیدن کمی دور شوید و `/kill` بزنید | کنار همان تخت زنده می‌شوید |
-| ۵-۳ | در روز روی تخت کلیک کنید | می‌گوید فقط شب می‌شود خوابید |
-| ۵-۴ | در کوره سه سنگ آهن خام با زغال بگذارید، صبر کنید و آهن را بردارید | تجربه هم می‌گیرید |
-| ۵-۵ | دو کلنگ آهنی خراب‌شده را در میز کار کنار هم بگذارید | یک کلنگ سالم‌تر می‌شود |
-| ۵-۶ | شالکر را با رنگ قرمز (red dye) در میز کار بگذارید | قرمز می‌شود و چیزهای داخلش می‌مانند |
-| ۵-۷ | با book and quill بنویسید و امضا کنید | کتاب نوشته‌شده می‌شود و باز می‌شود |
-| ۵-۸ | همان کتاب را با یک book and quill خالی در میز کار بگذارید | یک کپی می‌گیرید و اصلی می‌ماند |
-| ۵-۹ | کتاب چندصفحه‌ای را روی میز کتاب (lectern) بگذارید و ورق بزنید | باز می‌شود و ورق می‌خورد |
-| ۵-۱۰ | یک مربع ۳×۳ از بلاک آهن بسازید، بیکن را وسطش بگذارید، بازش کنید و با یک شمش آهن Speed را انتخاب کنید | نور بالا می‌رود و سرعت می‌گیرید |
-| ۵-۱۱ | کاغذ، دو باروت و یک ستاره‌ی آتش‌بازی را در میز کار بگذارید؛ ستاره از باروت و یک رنگ ساخته می‌شود | سه موشک می‌گیرید |
-| ۵-۱۲ | موشک را روی زمین روشن کنید | بالا می‌رود و رنگی می‌ترکد |
-| ۵-۱۳ | elytra بپوشید، از جای بلند بپرید و در هوا موشک بزنید | جلو پرت می‌شوید |
-| ۵-۱۴ | نقشه‌ی خالی (empty map) را در دست بگیرید و کلیک کنید، بعد کمی راه بروید | نقشه‌ی زمین و جای خودتان را نشان می‌دهد |
-| ۵-۱۵ | در میز نقشه‌کشی، نقشه را یک بار با کاغذ و یک بار با نقشه‌ی خالی بگذارید | با کاغذ بزرگ‌تر، با نقشه‌ی خالی کپی می‌شود |
-| ۵-۱۶ | نقشه را در قاب آیتم بگذارید | روی قاب دیده می‌شود |
-| ۵-۱۷ | آب بریزید و اسفنج کنارش بگذارید، بعد اسفنج خیس را در کوره بپزید | آب جمع می‌شود؛ در کوره خشک می‌شود |
-| ۵-۱۸ | در دیگ آب بریزید، رنگ بزنید، بعد با کلاه چرمی رویش کلیک کنید | آب رنگی و بعد کلاه رنگی می‌شود |
-| ۵-۱۹ | نقاشی به دیوار بزنید و بعد بشکنید | عکس دیده می‌شود و بعد می‌افتد |
-| ۵-۲۰ | زنگ (bell) و بلاک موسیقی (note block) را بزنید | صدا می‌دهند |
-| ۵-۲۱ | چند بار با گندم یا دانه روی composter کلیک کنید | پر می‌شود و پودر استخوان می‌دهد |
+| 5-1 | Run `/time set night`, place a bed, and click it | You sleep; after 5 seconds it becomes morning and you stand beside the bed |
+| 5-2 | After sleeping, move away and run `/kill` | You respawn beside the same bed |
+| 5-3 | Click a bed during the day | A message says you can only sleep at night |
+| 5-4 | Put three raw iron and coal into a furnace, wait, and collect the iron | You also gain experience |
+| 5-5 | Place two damaged iron pickaxes together in a crafting table | They combine into one pickaxe with higher durability |
+| 5-6 | Place a shulker box and red dye in a crafting table | It becomes red and retains its contents |
+| 5-7 | Write and sign a book and quill | It becomes a written book that can be opened |
+| 5-8 | Place the same book and a blank book and quill in a crafting table | You obtain a copy and retain the original |
+| 5-9 | Place a multi-page book on a lectern and turn the pages | It opens and pages can be turned |
+| 5-10 | Build a 3×3 square of iron blocks, place a beacon in the center, open it, and select Speed with an iron ingot | A beam appears and you gain Speed |
+| 5-11 | Place paper, two gunpowder, and one firework star in a crafting table; the star is made from gunpowder and dye | You obtain three rockets |
+| 5-12 | Launch a rocket from the ground | It rises and bursts into colors |
+| 5-13 | Equip elytra, jump from a high place, and use a rocket in the air | You are propelled forward |
+| 5-14 | Hold an empty map and click, then walk around a little | The map shows the terrain and your position |
+| 5-15 | At a cartography table, combine a map first with paper and then with an empty map | Paper expands the map; an empty map copies it |
+| 5-16 | Place a map in an item frame | The map is displayed on the frame |
+| 5-17 | Place water and a sponge beside it, then heat the wet sponge in a furnace | The water is absorbed; the sponge dries in the furnace |
+| 5-18 | Fill a cauldron with water, add dye, then click it with a leather helmet | The water becomes colored, then the helmet is dyed |
+| 5-19 | Place a painting on a wall and break it | The image is displayed, then drops |
+| 5-20 | Use a bell and a note block | They produce sound |
+| 5-21 | Click a composter several times with wheat or seeds | It fills and produces bone meal |
 
-## ۶. آب، گیاه، آتش
+## 6. Water, Plants, and Fire
 
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۶-۱ | با سطل آب بریزید و دوباره بردارید | پخش می‌شود و بعد جمع می‌شود |
-| ۶-۲ | گدازه کنار آب بریزید | سنگ یا ابسیدین می‌شود |
-| ۶-۳ | نهال و گندم بکارید و پودر استخوان بزنید | رشد می‌کنند |
-| ۶-۴ | گندم را کنار آب بکارید و چند دقیقه صبر کنید | خودش رشد می‌کند |
-| ۶-۵ | شن را در هوا بگذارید | می‌افتد |
-| ۶-۶ | دور از ساخته‌هایتان TNT بگذارید و با فندک روشن کنید | چشمک می‌زند، می‌ترکد و زمین را خراب می‌کند |
-| ۶-۷ | در گلدان گل و در قاب یک شمشیر بگذارید | دیده می‌شوند |
+| 6-1 | Place water using a bucket and pick it back up | It spreads and then recedes |
+| 6-2 | Pour lava beside water | Stone or obsidian forms |
+| 6-3 | Plant a sapling and wheat, then apply bone meal | They grow |
+| 6-4 | Plant wheat beside water and wait a few minutes | It grows on its own |
+| 6-5 | Place sand in the air | It falls |
+| 6-6 | Place TNT away from your builds and ignite it with flint and steel | It flashes, explodes, and damages the terrain |
+| 6-7 | Place a flower in a flower pot and a sword in an item frame | Both are visible |
 
-## ۷. جان، غذا، افکت (در survival)
+## 7. Health, Food, and Effects (Survival)
 
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۷-۱ | از جای بلند بپرید | جان کم می‌شود |
-| ۷-۲ | وارد گدازه یا آتش شوید | می‌سوزید و جان کم می‌شود |
-| ۷-۳ | بمیرید و دکمه‌ی برگشت را بزنید | آیتم‌ها می‌افتند و زنده می‌شوید |
-| ۷-۴ | زیاد بدوید و بعد غذا بخورید | گرسنه می‌شوید و با غذا پر می‌شود |
-| ۷-۵ | دستورهای زیر را بزنید | سریع می‌شوید، بعد عادی |
-| ۷-۶ | یک معجون بخورید و یکی را پرت کنید | اثر می‌کنند |
-
-</div>
+| 7-1 | Jump from a high place | You lose health |
+| 7-2 | Enter lava or fire | You burn and lose health |
+| 7-3 | Die and press the respawn button | Your items drop and you respawn |
+| 7-4 | Sprint for a long time and then eat | Your hunger decreases and eating replenishes it |
+| 7-5 | Run the commands below | You become faster, then return to normal speed |
+| 7-6 | Drink one potion and throw another | Their effects are applied |
 
 ```
 /effect @s speed 30 2
 /effect @s clear
 ```
 
-<div dir="rtl">
+## 8. Projectiles and Entities
 
-## ۸. تیر و موجودات
-
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۸-۱ | با کمان به یک بلاک تیر بزنید و تیر را بردارید | گیر می‌کند و برداشته می‌شود |
-| ۸-۲ | مروارید اندر پرت کنید | به همان‌جا می‌روید |
-| ۸-۳ | دستورهای زیر را بزنید | زامبی، شکل خودتان و یک نوشته ظاهر می‌شوند؛ زامبی راه نمی‌رود، این عادی است |
-| ۸-۴ | زامبی را با شمشیر بکشید | قرمز می‌شود، عقب می‌رود، می‌میرد و تجربه می‌دهد |
-| ۸-۵ | دور آدمک راه بروید | سرش شما را دنبال می‌کند |
-
-</div>
+| 8-1 | Shoot an arrow into a block and pick up the arrow | It sticks to the block and can be collected |
+| 8-2 | Throw an ender pearl | You teleport to its destination |
+| 8-3 | Run the commands below | A zombie, an NPC resembling you, and floating text appear; the zombie does not walk, which is expected |
+| 8-4 | Kill the zombie with a sword | It flashes red, is knocked back, dies, and awards experience |
+| 8-5 | Walk around the NPC | Its head follows you |
 
 ```
 /summon zombie
@@ -175,29 +151,25 @@ op YourName
 /summon text Welcome
 ```
 
-<div dir="rtl">
+## 9. Two-player Testing
 
-## ۹. دو نفره
+Ask another player to join, preferably using a different game version.
 
-یک نفر دیگر باید وارد شود. بهتر است نسخه‌ی بازی‌اش با شما فرق داشته باشد.
-
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۹-۱ | همدیگر را نگاه کنید: راه رفتن، نشستن، زره، چیزی که در دست است | درست و روان دیده می‌شود |
-| ۹-۲ | در survival همدیگر را بزنید | جان کم می‌شود و کمی به عقب پرت می‌شوید |
-| ۹-۳ | یکی بلاک بگذارد و بشکند، دیگری نگاه کند | هر دو یک چیز می‌بینند |
-| ۹-۴ | هر دو یک صندوق را باز کنید و یکی آیتم بردارد | برای هر دو کم می‌شود و دو تا نمی‌شود |
-| ۹-۵ | شب فقط یکی بخوابد، بعد هر دو | با یکی صبح نمی‌شود، با هر دو می‌شود |
+| 9-1 | Observe each other walking, crouching, wearing armor, and holding items | Everything appears correctly and smoothly |
+| 9-2 | Hit each other in Survival | You lose health and experience some knockback |
+| 9-3 | Have one player place and break blocks while the other watches | Both players see the same result |
+| 9-4 | Both open the same chest and have one player remove an item | The item is removed for both players and is not duplicated |
+| 9-5 | At night, have only one player sleep, then both | Morning does not arrive with one player asleep, but does with both |
 
-## ۱۰. دنیا و ذخیره
+## 10. Worlds and Persistence
 
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۱۰-۱ | دستورهای زیر را بزنید و در دنیای تازه بگردید | کوه، درخت و آب طبیعی است |
-| ۱۰-۲ | به `test` برگردید | ساخته‌هایتان سر جایشان‌اند |
-| ۱۰-۳ | `stop` بزنید، سرور را دوباره اجرا کنید، در پنجره‌ی سرور `world load test` بزنید و به `test` بروید | همه‌چیز مانده: بلاک، صندوق، نقشه، نقاشی، اینونتوری |
-
-</div>
+| 10-1 | Run the commands below and explore the new world | Mountains, trees, and water appear natural |
+| 10-2 | Return to `test` | Your builds remain in place |
+| 10-3 | Run `stop`, restart the server, enter `world load test` in the server console, and go to `test` | Everything persists: blocks, chests, maps, paintings, and inventory |
 
 ```
 /world create land normal
@@ -205,14 +177,10 @@ op YourName
 /world tp test
 ```
 
-<div dir="rtl">
+## 11. Example Plugins
 
-## ۱۱. پلاگین نمونه
-
-1. `stop` بزنید. پوشه‌های `ruby` و `shop` را از `examples` در `plugins/local` کپی کنید (اگر `local` نیست، بسازیدش) و `start.bat` را اجرا کنید.
-2. وارد شوید و ریسورس پک را قبول کنید. بعد این‌ها را بزنید:
-
-</div>
+1. Run `stop`. Copy the `ruby` and `shop` directories from `examples` into `plugins/local` (create `local` if it does not exist), then run `start.bat`.
+2. Join the server and accept the resource pack. Then run:
 
 ```
 /give @s example:ruby_ore 5
@@ -223,26 +191,22 @@ op YourName
 /shop
 ```
 
-<div dir="rtl">
-
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۱۱-۱ | آیتم‌ها را نگاه کنید | عکس دارند و بنفش و سیاه نیستند |
-| ۱۱-۲ | سنگ یاقوت را بگذارید و در survival با کلنگ آهنی بکنید | یاقوت می‌افتد |
-| ۱۱-۳ | روی لامپ کلیک کنید | روشن و خاموش می‌شود |
-| ۱۱-۴ | تاج را بپوشید | روی سر دیده می‌شود |
-| ۱۱-۵ | در فروشگاه یک چیز بخرید و سعی کنید خود دکمه‌ها را بردارید | خرید انجام می‌شود، ولی دکمه‌ها برداشته نمی‌شوند |
+| 11-1 | Inspect the items | They have textures and are not purple and black |
+| 11-2 | Place ruby ore and mine it with an iron pickaxe in Survival | Rubies drop |
+| 11-3 | Click the lamp | It turns on and off |
+| 11-4 | Equip the crown | It is visible on your head |
+| 11-5 | Buy something in the shop and attempt to take the menu buttons themselves | The purchase succeeds, but the buttons cannot be taken |
 
-## ۱۲. قبل از باز کردن برای همه
+## 12. Before Opening to the Public
 
-| شماره | چه کار کنید | باید ببینید |
+| ID | Action | Expected result |
 |---|---|---|
-| ۱۲-۱ | با گوشی و با نسخه‌های دیگر بازی وارد شوید | وارد می‌شوند و بلاک‌ها درست‌اند |
-| ۱۲-۲ | در `server.properties` بنویسید `xbox-auth=on` و با اکانت Xbox وارد شوید | وارد می‌شوید؛ بدون اکانت رد می‌شود |
-| ۱۲-۳ | سرور را روی هاست واقعی اجرا کنید | چند روز بدون مشکل روشن می‌ماند |
+| 12-1 | Join using a phone and other game versions | Players can join and blocks appear correctly |
+| 12-2 | Set `xbox-auth=on` in `server.properties` and join with an Xbox account | You can join with an account; connections without an account are rejected |
+| 12-3 | Run the server on a real host | It remains online for several days without problems |
 
-## چیزهایی که کار نمی‌کنند و باگ نیستند
+## Known Unimplemented Features (Not Bugs)
 
-موب‌ها راه نمی‌روند و حمله نمی‌کنند. سیم ردستون، پیستون و هاپر کار نمی‌کنند. کراس‌بو (crossbow)، سپر، چوب ماهی‌گیری و دوربین (spyglass) هنوز ساخته نشده‌اند.
-
-</div>
+Mobs do not walk or attack. Redstone dust, pistons, and hoppers do not function. Crossbows, shields, fishing rods, and spyglasses have not yet been implemented.
