@@ -9,6 +9,7 @@ const meterTicks = 5 * TicksPerSecond // the last 5 seconds
 
 // meter watches how a loop does. The loop writes to it, everyone may read.
 type meter struct {
+	history [60 * TicksPerSecond]sampleTick
 	mu      sync.Mutex
 	started time.Time
 	ticks   int64 // since the start
@@ -53,6 +54,7 @@ func (m *meter) start(first time.Time) {
 func (m *meter) tick(due, at time.Time, took time.Duration, missed int64) {
 	m.mu.Lock()
 	m.ring[m.ticks%meterTicks] = tickRecord{at: at, late: at.Sub(due), took: took, work: m.work, wait: m.wait}
+	m.history[m.ticks%int64(len(m.history))] = sampleTick{at.Add(took).Sub(m.started), took}
 	m.ticks++
 	m.missed += missed
 	m.work, m.wait = 0, 0

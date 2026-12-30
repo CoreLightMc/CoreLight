@@ -138,7 +138,7 @@ func (s *Server) enable(p Plugin) bool {
 	s.mu.Lock()
 	s.plugins = append(s.plugins, c)
 	s.mu.Unlock()
-	c.Log.Info("plugin enabled", "version", p.Version)
+	s.Log.Info("Enabled "+p.Name+" "+p.Version, "category", "PLUGIN")
 	return true
 }
 

@@ -73,6 +73,7 @@ type Compression struct {
 
 // Conn is the connection of one player.
 type Conn struct {
+	bytes    *byteCounts
 	t        Transport
 	sealed   sealed // not nil if the transport encrypts by itself; then batches have no header either
 	settings Compression
@@ -202,6 +203,9 @@ func (c *Conn) Done() <-chan struct{} { return c.done }
 // readBatch waits for the next batch and returns its packets, still encoded.
 func (c *Conn) readBatch() ([][]byte, error) {
 	b, err := c.t.ReadPacket()
+	if c.bytes != nil {
+		c.bytes.down.Add(uint64(len(b)))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -532,14 +536,20 @@ func (c *Conn) writeRaw(b []byte) error {
 	msg[0] = packetHeader
 	msg = append(msg, b...)
 	if c.sealed != nil {
-		_, err := c.t.Write(msg[1:])
+		n, err := c.t.Write(msg[1:])
+		if c.bytes != nil {
+			c.bytes.up.Add(uint64(n))
+		}
 		return err
 	}
 	if c.out != nil {
 		enc := c.out.encrypt(msg[1:])
 		msg = append(msg[:1], enc...)
 	}
-	_, err := c.t.Write(msg)
+	n, err := c.t.Write(msg)
+	if c.bytes != nil {
+		c.bytes.up.Add(uint64(n))
+	}
 	return err
 }
 

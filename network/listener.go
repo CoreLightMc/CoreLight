@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	protocol "github.com/CoreLightMc/BedrockProtocol"
@@ -41,10 +42,12 @@ type Config struct {
 
 // Listener takes players in over RakNet, NetherNet or both.
 type Listener struct {
-	conf   Config
-	raknet *raknet.Listener // or nil
-	nether *netherNet       // or nil
-	key    *ecdsa.PrivateKey
+	bytes      byteCounts
+	ipv4, ipv6 string
+	conf       Config
+	raknet     *raknet.Listener // or nil
+	nether     *netherNet       // or nil
+	key        *ecdsa.PrivateKey
 }
 
 // Listen starts to take players in.
@@ -58,7 +61,7 @@ func Listen(conf Config) (*Listener, error) {
 		return nil, errors.New("there is no way to connect: neither RakNet nor NetherNet is on")
 	}
 	if conf.RakNet {
-		if l.raknet, err = (raknet.ListenConfig{}).Listen(conf.Addr); err != nil {
+		if l.raknet, err = (raknet.ListenConfig{UpstreamPacketListener: socketReporter{l}}).Listen(conf.Addr); err != nil {
 			return nil, fmt.Errorf("listen on %s: %w", conf.Addr, err)
 		}
 		l.raknet.PongDataFunc(func(net.Addr) []byte { return []byte(conf.Pong()) })
@@ -80,6 +83,33 @@ func Listen(conf Config) (*Listener, error) {
 		})
 	}
 	return l, nil
+}
+
+type byteCounts struct{ up, down atomic.Uint64 }
+
+// Bytes counts game transport payloads, excluding lower-level headers and retransmissions.
+func (l *Listener) Bytes() (uint64, uint64) { return l.bytes.up.Load(), l.bytes.down.Load() }
+
+// RakNetAddresses returns the bound UDP endpoints by family.
+func (l *Listener) RakNetAddresses() (string, string) { return l.ipv4, l.ipv6 }
+
+type socketReporter struct{ l *Listener }
+
+func (r socketReporter) ListenPacket(network, address string) (net.PacketConn, error) {
+	c, err := net.ListenPacket(network, address)
+	if err != nil {
+		return nil, err
+	}
+	a := c.LocalAddr().(*net.UDPAddr)
+	if a.IP.To4() != nil {
+		r.l.ipv4 = a.String()
+	} else {
+		r.l.ipv6 = a.String()
+		if a.IP.IsUnspecified() {
+			r.l.ipv4 = mappedAddress(c.(*net.UDPConn), a.Port)
+		}
+	}
+	return c, nil
 }
 
 // ID is the server's number in the list of LAN games.
@@ -132,6 +162,7 @@ func (l *Listener) accept(next func() (Transport, error)) {
 			return // closed
 		}
 		c := newConn(t, l.conf.Compression)
+		c.bytes = &l.bytes
 		c.limits = l.conf.Limits.orDefault()
 		go l.handle(c)
 	}

@@ -32,14 +32,15 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.7.0"
+	Version = "0.7.1"
 )
 
 // Server is a running server.
 type Server struct {
-	Path string // the folder of the server
-	Conf Config
-	Log  *slog.Logger
+	telemetry telemetry
+	Path      string // the folder of the server
+	Conf      Config
+	Log       *slog.Logger
 
 	loop
 	listener     *network.Listener
@@ -100,6 +101,7 @@ func (s *Server) queueLimits() network.Limits {
 // Start loads everything in a folder and starts the server. Plugins must be registered before.
 func Start(path string, log *slog.Logger) (*Server, error) {
 	begin := time.Now()
+	log.Info("Starting " + Name + " v" + Version)
 	if err := errors.Join(block.Close(), item.Close()); err != nil {
 		return nil, fmt.Errorf("custom blocks and items: %w", err)
 	}
@@ -107,6 +109,8 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	log.Info("Supported versions: " + conf.Protocols.Supported())
+	log.Info("Default Game Mode: " + conf.GameMode.String())
 	budget := cpus.Use(int(conf.Performance.CPU))
 	s := &Server{budget: budget, worldGate: newGate(budget.CPUs), Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, players: map[string]*Player{},
 		permissions: map[string]Default{}}
@@ -121,9 +125,10 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	s.disk = &pool{s: s, limit: workers.Files.or(max(2, min(8, budget.CPUs)))}
 	s.async = newAsyncQueue(max(1, budget.CPUs/2), max(1, budget.CPUs*3/4), queues.Async.or(defaultAsync))
 	s.maxWrites = queues.ChunkWrites.or(defaultWrites)
-	log.Info("CPUs", "use", budget.CPUs, "because of", budget.Reason, "chunk workers", s.workers.limit, "calculations", s.calculations.limit, "file workers", s.disk.limit)
+	log.Info(fmt.Sprintf("CPU budget: %d (%s)", budget.CPUs, budget.Reason))
+	log.Info("Workers:", "chunks", s.workers.limit, "calculations", s.calculations.limit, "files", s.disk.limit)
 	s.memory = newMemory(conf.Performance.Memory, cpus.Available())
-	log.Info("memory", "limit MB", s.memory.limit>>20, "because of", s.memory.reason)
+	log.Info(fmt.Sprintf("Memory limit: %d MiB (%s)", s.memory.limit>>20, s.memory.reason))
 	s.files = playerFiles{pool: s.disk, waiting: map[string]*playerFile{}}
 	s.loop.main, s.loop.name = true, "server"
 	s.loop.init()
@@ -146,7 +151,7 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	s.registerCommands()
 	for _, name := range append([]string{conf.LevelName}, conf.Worlds...) {
 		if _, err := s.LoadWorld(name); errors.Is(err, os.ErrNotExist) && name == conf.LevelName {
-			log.Info("creating the world", "name", name, "type", conf.LevelType)
+			log.Info("Creating world", "category", "WORLD", "name", name, "type", conf.LevelType)
 			_, err = s.CreateWorld(name, conf.LevelType, conf.GeneratorSettings, conf.LevelSeed)
 			if err != nil {
 				return nil, err
@@ -160,8 +165,14 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 		}
 	}
 	s.defaultWorld = s.World(conf.LevelName)
+	for _, w := range s.Worlds() {
+		log.Info("Loaded world: "+w.Name(), "category", "WORLD")
+	}
 	s.updatePong()
 	s.enablePlugins()
+	if len(s.Plugins()) == 0 {
+		log.Info("No plugins enabled", "category", "PLUGIN")
+	}
 	var nether *network.NetherNetConfig
 	if slices.Contains(conf.Transports, "nethernet") {
 		n := &conf.NetherNet
@@ -189,10 +200,8 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 		s.shutdown()
 	}()
 	go s.protect("reading the recipes", func() { s.recipeBook() }) // so that the first player doesn't wait for it
-	if a := s.listener.NetherNetAddr(); a != nil {
-		log.Info("NetherNet is on", "tcp", a, "udp", fmt.Sprintf("%d-%d", conf.NetherNet.minPort, conf.NetherNet.maxPort))
-	}
-	log.Info("server is ready", "address", s.listener.Addr(), "took", time.Since(begin).Round(time.Millisecond))
+	s.reportStartup()
+	go s.sampleUsage()
 	return s, nil
 }
 

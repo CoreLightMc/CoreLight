@@ -50,14 +50,20 @@ Each step ends when the use is 10% lower, after at least 20 seconds. Changes are
 
 | Value | Meaning |
 |---|---|
-| TPS | The ticks that really happened per second, up to 20 |
-| Memory | What is really in use, without garbage, and the limit. The system shows more, because garbage is only collected when needed. |
-| busy | How much of the time the world was working, including waiting for a free CPU. Near 100% there is no reserve left. |
+| Current TPS / Average TPS | Completed ticks per second over 5 and 60 seconds respectively, capped at 20. A new loop uses the time since it started. Each window shows the slowest sampled loop, breaking ties by tick load. |
+| Percentage after TPS | Time spent executing those ticks divided by elapsed time, excluding work between ticks. |
+| Tick time | Mean and nearest-rank p99 of that minute's tick durations. World lines use the shorter window. |
+| CPU | Process CPU time divided by elapsed time and the configured logical CPU budget. |
+| Network | Game transport payload sent and received per second, excluding transport headers and retransmissions. Rates need two samples, about one second apart. |
+| Memory | Resident process memory, Go heap objects including uncollected objects, and virtual address space. Missing counters show N/A. |
+| OS threads / Goroutines | Process threads and Go tasks, counted separately. |
+| World | Players, loaded chunks, chunks selected for random ticks, and non-player entities. |
 | ticks late | How much too late the worst tick of the last 5 seconds began |
-| ticks long | The longest tick |
 | work waited | The longest time that something given to `Do` had to wait |
 
-In a plugin, `w.Stats()` and `s.Stats()` return the same values:
+Console output uses local time. Each line in `server.log` includes the date and milliseconds without terminal colours. Set `NO_COLOR` to disable colours or `FORCE_COLOR=1` for an ANSI-aware panel. A dumb terminal stays plain.
+
+Plugins can read the original five-second loop statistics with `w.Stats()` and `s.Stats()`:
 
 ```go
 if st := w.Stats(); st.TPS < 18 {

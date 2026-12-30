@@ -72,6 +72,14 @@ func (p Protocols) Newest() (proto int64, name string) {
 	return p[len(p)-1], VersionName(p[len(p)-1])
 }
 
+// Supported expands an unrestricted selection into the actual supported range.
+func (p Protocols) Supported() string {
+	if len(p) == 0 {
+		p = slices.Sorted(slices.Values(protocol.ACCEPTED_PROTOCOL))
+	}
+	return p.String()
+}
+
 // String names the versions for people, such as "1.21.50 to 1.26.20".
 func (p Protocols) String() string {
 	if len(p) == 0 {

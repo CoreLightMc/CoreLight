@@ -71,19 +71,20 @@ type World struct {
 	TimeStopped bool
 	// NothingGrows turns off what happens to blocks at random moments: plants grow, ice melts, leaves fall, farmland dries out.
 	// It's set from corelight.yml when the world is loaded.
-	NothingGrows bool
-	closed       atomic.Bool
-	work         []laterWork
-	chunkCount   atomic.Int64                // the number of chunks
-	pressed      map[world.BlockPos]int64    // buttons, and when they come out again
-	machines     map[world.BlockPos]struct{} // furnaces that may have something to do
-	plan         schedule                    // blocks with something to do later
-	nowTicking   []*column                   // where things grow
-	lights       *lightSearch
-	systems      []*system
-	growing      int                          // where growing goes on in nowTicking
-	busy         []*column                    // chunks in which something has moved lately
-	places       map[world.ChunkPos][]*Player // who is where, or nil if someone has moved since
+	NothingGrows              bool
+	closed                    atomic.Bool
+	work                      []laterWork
+	entityCount, tickingCount atomic.Int64
+	chunkCount                atomic.Int64                // the number of chunks
+	pressed                   map[world.BlockPos]int64    // buttons, and when they come out again
+	machines                  map[world.BlockPos]struct{} // furnaces that may have something to do
+	plan                      schedule                    // blocks with something to do later
+	nowTicking                []*column                   // where things grow
+	lights                    *lightSearch
+	systems                   []*system
+	growing                   int                          // where growing goes on in nowTicking
+	busy                      []*column                    // chunks in which something has moved lately
+	places                    map[world.ChunkPos][]*Player // who is where, or nil if someone has moved since
 }
 
 // column is a loaded chunk.
@@ -424,6 +425,8 @@ func (w *World) tick() {
 	}()
 	w.happen(players)
 	w.tickSystems(begun)
+	w.entityCount.Store(int64(len(w.entities)))
+	w.tickingCount.Store(int64(len(w.nowTicking)))
 	w.s.protect("sending movements", w.sendTrails)
 	w.cleanUp()
 }
