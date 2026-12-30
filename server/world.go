@@ -50,23 +50,25 @@ type World struct {
 	VoidY float64
 
 	loop
-	s        *Server
-	folder   string
-	now      int64     // ticks since the world was loaded
-	players  []*Player // everyone who is here, also those still loading
-	over     bool
-	err      error // from closing
-	storage  *world.Storage
-	gen      generator
-	chunks   map[world.ChunkPos]*column
-	entities map[int64]Entity
-	writes   serial
-	disk     sync.WaitGroup                     // reads and writes that aren't done
-	coming   map[world.ChunkPos][]func(*column) // chunks that are being read or made, and who waits for them
-	unsaved  unsaved
-	saveAt   int64 // so that not all worlds save in the same tick
-	time     int64
-	readOnly atomic.Bool
+	s              *Server
+	folder         string
+	now            int64     // ticks since the world was loaded
+	players        []*Player // everyone who is here, also those still loading
+	over           bool
+	err            error // from closing
+	storage        *world.Storage
+	gen            generator
+	chunks         map[world.ChunkPos]*column
+	entities       map[int64]Entity
+	writes         serial
+	disk           sync.WaitGroup                     // reads and writes that aren't done
+	coming         map[world.ChunkPos][]func(*column) // chunks that are being read or made, and who waits for them
+	leaving        []world.ChunkPos                   // chunks to remove from the memory, a few in every tick
+	leavingPerTick int
+	unsaved        unsaved
+	saveAt         int64 // so that not all worlds save in the same tick
+	time           int64
+	readOnly       atomic.Bool
 	// TimeStopped keeps the time as it is.
 	TimeStopped bool
 	// NothingGrows turns off what happens to blocks at random moments: plants grow, ice melts, leaves fall, farmland dries out.
@@ -478,22 +480,32 @@ func (w *World) happen(players []*Player) {
 
 // cleanUp takes chunks out of the memory that nobody needs.
 func (w *World) cleanUp() {
-	if w.now%TicksPerSecond != 0 {
-		return
-	}
-	w.chunkCount.Store(int64(len(w.chunks)))
 	patience := int64(30 * TicksPerSecond)
 	if w.s.memory.level.Load() > enough {
 		patience = 2 * TicksPerSecond
 	}
-	for pos, c := range w.chunks {
-		if len(c.viewers) > 0 {
-			c.idle = w.now
-			continue
+	if w.now%TicksPerSecond == 0 {
+		w.chunkCount.Store(int64(len(w.chunks)))
+		w.leaving = w.leaving[:0]
+		for pos, c := range w.chunks {
+			if len(c.viewers) > 0 {
+				c.idle = w.now
+				continue
+			}
+			clear(c.encoded)
+			c.picture = nil
+			if c.saving == 0 && w.now-c.idle >= patience {
+				w.leaving = append(w.leaving, pos)
+			}
 		}
-		clear(c.encoded)
-		c.picture = nil
-		if c.saving > 0 || w.now-c.idle < patience {
+		w.leavingPerTick = (len(w.leaving) + TicksPerSecond - 1) / TicksPerSecond // all of them until the next time
+	}
+	n := min(len(w.leaving), w.leavingPerTick)
+	now := w.leaving[len(w.leaving)-n:]
+	w.leaving = w.leaving[:len(w.leaving)-n]
+	for _, pos := range now {
+		c := w.chunks[pos]
+		if c == nil || len(c.viewers) > 0 || c.saving > 0 || w.now-c.idle < patience { // things have changed since then
 			continue
 		}
 		if c.Changed() && !c.damaged {

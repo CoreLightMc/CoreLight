@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"slices"
 	"sync"
 
 	"corelight/block"
@@ -146,7 +147,14 @@ func (s *simplex) noise3(x, y, z float64) float64 {
 }
 
 // noiseBox is the noise of a chunk from a height up. It's only computed at some points, and between them it's a mixture.
-func (s *simplex) noiseBox(pos world.ChunkPos, from, height int) func(x, y, z int) float64 {
+type noiseBox struct {
+	points             []float64
+	from, height, high int
+	place              [2]int
+	column             []float64 // the points over each other at that place
+}
+
+func (s *simplex) noiseBox(pos world.ChunkPos, from, height int) *noiseBox {
 	high := height/8 + 1
 	points := make([]float64, 5*5*high)
 	for x := range 5 {
@@ -156,19 +164,28 @@ func (s *simplex) noiseBox(pos world.ChunkPos, from, height int) func(x, y, z in
 			}
 		}
 	}
-	return func(x, y, z int) float64 {
-		y -= from
-		if y >= height {
-			return points[(x/4*5+z/4)*high+high-1] // only asked for at the very top
-		}
-		px, py, pz := x/4, y/8, z/4
-		at := func(a, b, c int) float64 { return points[((px+a)*5+pz+c)*high+py+b] }
-		dx, dy, dz := float64(x%4)/4, float64(y%8)/8, float64(z%4)/4
-		mix := func(b, c int) float64 { return at(0, b, c)*(1-dx) + at(1, b, c)*dx }
-		low := mix(0, 0)*(1-dz) + mix(0, 1)*dz
-		top := mix(1, 0)*(1-dz) + mix(1, 1)*dz
-		return (1-dy)*low + dy*top
+	return &noiseBox{points, from, height, high, [2]int{-1, -1}, make([]float64, high)}
+}
+
+// at must be asked for the places of a column one after the other to be fast.
+func (n *noiseBox) at(x, y, z int) float64 {
+	y -= n.from
+	if y >= n.height {
+		return n.points[(x/4*5+z/4)*n.high+n.high-1] // only asked for at the very top
 	}
+	if n.place != [2]int{x, z} {
+		n.place = [2]int{x, z}
+		a := n.points[(x/4*5+z/4)*n.high:][:n.high]
+		b := n.points[((x/4+1)*5+z/4)*n.high:][:n.high]
+		c := n.points[(x/4*5+z/4+1)*n.high:][:n.high]
+		d := n.points[((x/4+1)*5+z/4+1)*n.high:][:n.high]
+		dx, dz := float64(x%4)/4, float64(z%4)/4
+		for i := range n.column {
+			n.column[i] = (a[i]*(1-dx)+b[i]*dx)*(1-dz) + (c[i]*(1-dx)+d[i]*dx)*dz
+		}
+	}
+	dy := float64(y%8) / 8
+	return (1-dy)*n.column[y/8] + dy*n.column[y/8+1]
 }
 
 // ---- biomes
@@ -261,15 +278,24 @@ type landscape struct {
 
 	mu     sync.Mutex
 	bases  map[world.ChunkPos]func() *world.Chunk
-	extras map[world.ChunkPos]func() []extra
+	extras map[world.ChunkPos]func() *extras
 	oldB   []world.ChunkPos
 	oldE   []world.ChunkPos
 }
 
+// extra is a block that a chunk puts somewhere.
 type extra struct {
-	at world.BlockPos
+	at uint32 // number of the cube, then x, z and y in it with 4 bits each
 	id block.ID
 }
+
+// extras are what a chunk puts into itself and into those around it.
+type extras [9][]extra
+
+// cube has the blocks of a cube, ordered like in world.PalettedFrom.
+type cube [4096]block.ID
+
+var cubes = sync.Pool{New: func() any { return new(cube) }}
 
 // remember computes something for a chunk once, and forgets the oldest results after a while.
 func remember[T any](mu *sync.Mutex, m map[world.ChunkPos]func() T, old *[]world.ChunkPos, pos world.ChunkPos, make func() T) T {
@@ -289,7 +315,7 @@ func remember[T any](mu *sync.Mutex, m map[world.ChunkPos]func() T, old *[]world
 }
 
 func newLandscape(seed int64) *landscape {
-	return &landscape{seed: seed, bases: map[world.ChunkPos]func() *world.Chunk{}, extras: map[world.ChunkPos]func() []extra{}}
+	return &landscape{seed: seed, bases: map[world.ChunkPos]func() *world.Chunk{}, extras: map[world.ChunkPos]func() *extras{}}
 }
 
 func (l *landscape) base(pos world.ChunkPos) *world.Chunk {
@@ -298,48 +324,83 @@ func (l *landscape) base(pos world.ChunkPos) *world.Chunk {
 
 // landView is the ground of a chunk and its neighbours with what one chunk has put there.
 type landView struct {
-	l   *landscape
-	mid world.ChunkPos
-	set map[world.BlockPos]block.ID
-	out []extra
-	top map[[2]int32]int32 // the highest block that was put there
+	l    *landscape
+	mid  world.ChunkPos
+	near [9]*world.Chunk           // the ground, as far as it was needed
+	set  [9 * world.SubCount]*cube // what was put there; the ID is one higher, and 0 is nothing. nil if there's nothing at all.
+	top  [48][48]int32             // the highest block that was put there, above MinY; 0 is nothing
+	out  extras
+}
+
+// find returns which of the 9 chunks has a place, and where it is in there.
+func (v *landView) find(p world.BlockPos) (chunk int, at uint32, ok bool) {
+	x, z := p.X>>4-v.mid.X+1, p.Z>>4-v.mid.Z+1
+	if p.Y < world.MinY || p.Y >= world.MaxY || uint32(x) > 2 || uint32(z) > 2 {
+		return 0, 0, false
+	}
+	y := uint32(p.Y - world.MinY)
+	return int(x*3 + z), y>>4<<12 | uint32(p.X&15)<<8 | uint32(p.Z&15)<<4 | y&15, true
+}
+
+func (v *landView) ground(chunk int) *world.Chunk {
+	if v.near[chunk] == nil {
+		v.near[chunk] = v.l.base(world.ChunkPos{X: v.mid.X + int32(chunk/3) - 1, Z: v.mid.Z + int32(chunk%3) - 1})
+	}
+	return v.near[chunk]
 }
 
 func (v *landView) at(p world.BlockPos) block.ID {
-	if id, ok := v.set[p]; ok {
-		return id
-	}
-	c := p.Chunk()
-	if p.Y < world.MinY || p.Y >= world.MaxY || c.X < v.mid.X-1 || c.X > v.mid.X+1 || c.Z < v.mid.Z-1 || c.Z > v.mid.Z+1 {
+	chunk, at, ok := v.find(p)
+	if !ok {
 		return block.Missing
 	}
-	return v.l.base(c).Block(uint8(p.X&15), p.Y, uint8(p.Z&15), 0)
+	if c := v.set[chunk*world.SubCount+int(at>>12)]; c != nil && c[at&4095] != 0 {
+		return c[at&4095] - 1
+	}
+	return v.ground(chunk).Block(uint8(p.X&15), p.Y, uint8(p.Z&15), 0)
 }
 
 func (v *landView) put(p world.BlockPos, id block.ID) {
-	v.set[p] = id
-	v.out = append(v.out, extra{p, id})
-	if k := [2]int32{p.X, p.Z}; id != block.Air() {
-		if y, ok := v.top[k]; !ok || p.Y > y {
-			v.top[k] = p.Y
-		}
+	chunk, at, ok := v.find(p)
+	if !ok {
+		return
 	}
+	c := &v.set[chunk*world.SubCount+int(at>>12)]
+	if *c == nil {
+		*c = cubes.Get().(*cube)
+		clear((*c)[:])
+	}
+	(*c)[at&4095] = id + 1
+	v.out[chunk] = append(v.out[chunk], extra{at, id})
+	if id != block.Air() {
+		top := v.topAt(p.X, p.Z)
+		*top = max(*top, p.Y-world.MinY+1)
+	}
+}
+
+func (v *landView) topAt(x, z int32) *int32 {
+	return &v.top[x-(v.mid.X-1)*16][z-(v.mid.Z-1)*16]
 }
 
 func (v *landView) highest(x, z int32) int32 {
-	c := world.BlockPos{X: x, Z: z}.Chunk()
-	y := v.l.base(c).Highest(uint8(x&15), uint8(z&15))
-	if t, ok := v.top[[2]int32{x, z}]; ok {
-		y = max(y, t)
-	}
-	return y
+	chunk, _, _ := v.find(world.BlockPos{X: x, Z: z})
+	return max(v.ground(chunk).Highest(uint8(x&15), uint8(z&15)), *v.topAt(x, z)+world.MinY-1)
 }
 
-func (l *landscape) extra(pos world.ChunkPos) []extra {
-	return remember(&l.mu, l.extras, &l.oldE, pos, func() []extra {
-		v := &landView{l: l, mid: pos, set: map[world.BlockPos]block.ID{}, top: map[[2]int32]int32{}}
+func (l *landscape) extra(pos world.ChunkPos) *extras {
+	return remember(&l.mu, l.extras, &l.oldE, pos, func() *extras {
+		v := &landView{l: l, mid: pos}
 		l.things(l, pos, l.random(pos), v)
-		return v.out
+		for _, c := range v.set {
+			if c != nil {
+				cubes.Put(c)
+			}
+		}
+		out := new(extras)
+		for i, e := range v.out {
+			out[i] = slices.Clone(e) // without spare room, because it's kept for a while
+		}
+		return out
 	})
 }
 
@@ -349,18 +410,38 @@ func (l *landscape) random(pos world.ChunkPos) *pmRandom {
 
 func (l *landscape) chunk(pos world.ChunkPos) *world.Chunk {
 	c := l.base(pos).Clone()
-	for x := pos.X - 1; x <= pos.X+1; x++ {
-		for z := pos.Z - 1; z <= pos.Z+1; z++ {
-			for _, e := range l.extra(world.ChunkPos{X: x, Z: z}) {
-				if e.at.Chunk() != pos {
-					continue
+	var changed [world.SubCount]*cube
+	var old, id block.ID // of the last comparison
+	keeps, known := false, false
+	for x := range int32(3) {
+		for z := range int32(3) {
+			for _, e := range l.extra(world.ChunkPos{X: pos.X + x - 1, Z: pos.Z + z - 1})[8-(x*3+z)] {
+				i := e.at >> 12
+				if changed[i] == nil {
+					changed[i] = cubes.Get().(*cube)
+					if s := c.Subs[i]; len(s.Layers) > 0 {
+						world.Unpack(s.Layers[0], (*[4096]block.ID)(changed[i]))
+					} else {
+						for j := range changed[i] {
+							changed[i][j] = block.Air()
+						}
+					}
 				}
-				bx, bz := uint8(e.at.X&15), uint8(e.at.Z&15)
-				if old := c.Block(bx, e.at.Y, bz, 0); old.Log() && !e.id.Log() || !e.id.Solid() && old.Solid() {
-					continue // the trees of two chunks grow into each other
+				at := &changed[i][e.at&4095]
+				if !known || old != *at || id != e.id {
+					old, id, known = *at, e.id, true
+					keeps = old.Log() && !id.Log() || !id.Solid() && old.Solid() // the trees of two chunks grow into each other
 				}
-				c.SetBlock(bx, e.at.Y, bz, 0, e.id)
+				if !keeps {
+					*at = e.id
+				}
 			}
+		}
+	}
+	for i, b := range changed {
+		if b != nil {
+			c.Subs[i].Layers = []*world.Paletted{world.PalettedFrom((*[4096]block.ID)(b))}
+			cubes.Put(b)
 		}
 	}
 	c.Populated = true
@@ -417,13 +498,17 @@ func (l *landscape) ore(x, y, z int, k oreKind, r *pmRandom, v *landView) {
 		radius := ((math.Sin(f*(math.Pi/size))+1)*r.Float64()*size/16 + 1) / 2
 		square := func(at int, c float64) float64 { d := (float64(at) + 0.5 - c) / radius; return d * d }
 		for xx := int(cx - radius); xx <= int(cx+radius); xx++ {
+			dx := square(xx, cx)
 			for yy := max(1, int(cy-radius)); yy <= int(cy+radius); yy++ {
-				if square(xx, cx)+square(yy, cy) >= 1 {
+				dxy := dx + square(yy, cy)
+				if dxy >= 1 {
 					continue
 				}
 				for zz := int(cz - radius); zz <= int(cz+radius); zz++ {
-					if p := (world.BlockPos{X: int32(xx), Y: int32(yy), Z: int32(zz)}); square(xx, cx)+square(yy, cy)+square(zz, cz) < 1 && v.at(p) == k.in {
-						v.put(p, k.id)
+					if dxy+square(zz, cz) < 1 {
+						if p := (world.BlockPos{X: int32(xx), Y: int32(yy), Z: int32(zz)}); v.at(p) == k.in {
+							v.put(p, k.id)
+						}
 					}
 				}
 			}
@@ -542,18 +627,13 @@ func normalGround(pos world.ChunkPos, noise *simplex, biomeAt func(x, z int) *bi
 			one = one && near[x][z] == near[0][0]
 		}
 	}
-	first := world.NewPaletted(near[0][0].id)
-	for x := range uint8(16) {
-		for z := range uint8(16) {
-			if id := near[x+pad][z+pad].id; id != near[0][0].id {
-				for y := range uint8(16) {
-					first.Set(x, y, z, id)
-				}
-			}
+	if one {
+		c = world.NewChunk(near[0][0].id)
+	} else {
+		all := world.PalettedOf(func(x, _, z uint8) uint32 { return near[x+pad][z+pad].id })
+		for _, s := range c.Subs {
+			s.Biomes = all.Clone()
 		}
-	}
-	for _, s := range c.Subs {
-		s.Biomes = first.Clone()
 	}
 
 	var low, high [16][16]float64
@@ -589,60 +669,83 @@ func normalGround(pos world.ChunkPos, noise *simplex, biomeAt func(x, z int) *bi
 		}
 	}
 	from, to := int(math.Floor(math.Floor(lowest)/8))*8, int(math.Ceil(math.Ceil(highest)/8))*8
-	at := noise.noiseBox(pos, from, to-from)
-	stone, water, bedrock := block.Of("stone"), block.Of("water"), block.Of("bedrock")
-	full := from >> 4
-	for y := range full { // whole subchunks of stone
-		c.Subs[y-world.MinY>>4].Layers = []*world.Paletted{world.NewPaletted(uint32(stone))}
-	}
+	box := noise.noiseBox(pos, from, to-from)
+	air, stone, water, bedrock := block.Air(), block.Of("stone"), block.Of("water"), block.Of("bedrock")
+	full := from >> 4 << 4 // it's all stone up to there
+	land := lands.Get().(*[256][landTop]block.ID)
+	defer lands.Put(land)
 	for x := range 16 {
 		for z := range 16 {
-			set := func(y int, id block.ID) { c.SetBlock(uint8(x), int32(y), uint8(z), 0, id) }
-			set(0, bedrock)
+			col := land[x<<4|z][:]
+			for y := range col {
+				col[y] = air
+			}
+			for y := range full {
+				col[y] = stone
+			}
+			col[0] = bedrock
 			a, b := low[x][z], high[x][z]
 			half := (b - a) / 2
-			for y := full * 16; float64(y) < a; y++ {
-				set(y, stone)
+			for y := full; float64(y) < a; y++ {
+				col[y] = stone
 			}
 			for y := int(math.Floor(a)); float64(y) <= math.Max(b, seaLevel); y++ {
 				v := -1.0
 				if y <= to {
-					v = at(x, y, z) - 1/half*(float64(y)-half-a)
+					v = box.at(x, y, z) - 1/half*(float64(y)-half-a)
 				}
 				if v > 0 {
-					set(y, stone)
+					col[y] = stone
 				} else if y <= seaLevel {
-					set(y, water)
+					col[y] = water
 				}
 			}
-			cover(c, uint8(x), uint8(z), near[x+pad][z+pad].cover)
+			cover(col, near[x+pad][z+pad].cover, air, water)
+		}
+	}
+	var blocks [4096]block.ID
+	for i := range landTop / 16 {
+		some := false
+		for j := range land {
+			part := land[j][i*16:][:16]
+			copy(blocks[j*16:], part)
+			for _, id := range part {
+				some = some || id != air
+			}
+		}
+		if some {
+			c.Subs[i-world.MinY>>4].Layers = []*world.Paletted{world.PalettedFrom(&blocks)}
 		}
 	}
 	return c
 }
 
-// cover puts grass, sand, ... on the stone.
-func cover(c *world.Chunk, x, z uint8, with []block.ID) {
-	y := c.Highest(x, z)
-	for ; y > 0 && c.Block(x, y, z, 0).Transparent(); y-- {
+// landTop is above the highest place that the ground of a normal world can reach.
+const landTop = 128
+
+var lands = sync.Pool{New: func() any { return new([256][landTop]block.ID) }}
+
+// cover puts grass, sand, ... on the stone of a column.
+func cover(col []block.ID, with []block.ID, air, water block.ID) {
+	y := len(col) - 1
+	for ; y > 0 && (col[y] == air || col[y] == water); y-- {
 	}
 	if !with[0].Solid() {
 		y++
 	}
-	y = min(127, y)
+	y = min(len(col)-1, y)
 	for i, id := range with {
-		at := y - int32(i)
+		at := y - i
 		if at < 0 {
 			return
 		}
-		old := c.Block(x, at, z, 0)
-		if old == block.Air() && id.Solid() {
+		if col[at] == air && id.Solid() {
 			return
 		}
-		if old.Liquid() && !id.Solid() {
+		if col[at] == water && !id.Solid() {
 			continue
 		}
-		c.SetBlock(x, at, z, 0, id)
+		col[at] = id
 	}
 }
 
@@ -654,14 +757,14 @@ func newNether(seed int64) *landscape {
 	bedrock, rack, lava := block.Of("bedrock"), block.Of("netherrack"), block.Of("lava")
 	l.ground = func(pos world.ChunkPos) *world.Chunk {
 		c := world.NewChunk(8)
-		at := noise.noiseBox(pos, 0, 128)
+		noise := noise.noiseBox(pos, 0, 128)
 		for i := range 8 {
 			c.Subs[i-world.MinY>>4].Layers = []*world.Paletted{world.PalettedOf(func(bx, by, bz uint8) uint32 {
 				x, y, z := int(bx), i*16+int(by), int(bz)
 				switch {
 				case y == 0 || y == 127:
 					return uint32(bedrock)
-				case math.Abs(float64(64-y))/64-at(x, y, z)-0.5 > 0:
+				case math.Abs(float64(64-y))/64-noise.at(x, y, z)-0.5 > 0:
 					return uint32(rack)
 				case y <= 32:
 					return uint32(lava)

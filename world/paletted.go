@@ -18,12 +18,22 @@ func NewPaletted(v uint32) *Paletted { return &Paletted{palette: []uint32{v}} }
 
 // PalettedOf makes a cube of all its values at once, which is faster than setting them one by one.
 func PalettedOf(value func(x, y, z uint8) uint32) *Paletted {
+	var values [4096]uint32
+	for i := range values {
+		values[i] = value(uint8(i>>8), uint8(i&15), uint8(i>>4&15))
+	}
+	return PalettedFrom(&values)
+}
+
+// PalettedFrom makes a cube of values that are ordered by x, then z, then y.
+func PalettedFrom[T ~uint32](values *[4096]T) *Paletted {
 	p := &Paletted{}
 	var slots [4096]uint16
-	last := -1
-	for i := range slots {
-		v := value(uint8(i>>8), uint8(i&15), uint8(i>>4&15))
-		if last < 0 || p.palette[last] != v {
+	last, before := 0, uint32(values[0])
+	p.palette = append(p.palette, before)
+	for i, v := range values {
+		if v := uint32(v); v != before {
+			before = v
 			if last = slices.Index(p.palette, v); last < 0 {
 				last = len(p.palette)
 				p.palette = append(p.palette, v)
@@ -33,11 +43,38 @@ func PalettedOf(value func(x, y, z uint8) uint32) *Paletted {
 	}
 	if p.bits = bitsFor(len(p.palette)); p.bits != 0 {
 		p.words = make([]uint32, wordCount(p.bits))
-		for i, s := range slots {
-			p.setSlot(i, int(s))
+		per := 32 / int(p.bits)
+		for i := range p.words {
+			w := uint32(0)
+			for j, s := range slots[i*per : min(4096, (i+1)*per)] {
+				w |= uint32(s) << (j * int(p.bits))
+			}
+			p.words[i] = w
 		}
 	}
 	return p
+}
+
+// Unpack writes all values of a cube, ordered by x, then z, then y.
+func Unpack[T ~uint32](p *Paletted, to *[4096]T) {
+	if p.bits == 0 {
+		for i := range to {
+			to[i] = T(p.palette[0])
+		}
+		return
+	}
+	per, mask := 32/int(p.bits), uint32(1)<<p.bits-1
+	for i, w := range p.words {
+		part := to[i*per : min(4096, (i+1)*per)]
+		for j := range part {
+			s := w & mask
+			if int(s) >= len(p.palette) { // only in damaged worlds
+				s = 0
+			}
+			part[j] = T(p.palette[s])
+			w >>= p.bits
+		}
+	}
 }
 
 func wordCount(b uint8) int {
@@ -123,7 +160,7 @@ func (p *Paletted) resize(b uint8) {
 
 // collect drops values that don't occur any more.
 func (p *Paletted) collect() {
-	if p.bits == 0 {
+	if p.bits == 0 || p.tidy() {
 		return
 	}
 	used := make([]int, 1<<p.bits)
@@ -158,6 +195,33 @@ func (p *Paletted) collect() {
 		}
 	}
 	*p = *n
+}
+
+// tidy tells whether every value of the palette is there once and occurs in the cube. That's so for most cubes, and quick to see.
+func (p *Paletted) tidy() bool {
+	if len(p.palette) > 64 {
+		return false // collect finds out
+	}
+	for i, v := range p.palette {
+		if slices.Contains(p.palette[:i], v) {
+			return false
+		}
+	}
+	per, mask := 32/int(p.bits), uint32(1)<<p.bits-1
+	all, seen := uint64(1)<<len(p.palette)-1, uint64(0) // a shift by 64 makes 0, so that all is right for 64 as well
+	for i, w := range p.words {
+		for range min(per, 4096-i*per) {
+			if int(w&mask) >= len(p.palette) {
+				return false
+			}
+			seen |= 1 << (w & mask)
+			w >>= p.bits
+		}
+		if seen == all {
+			break // damaged indexes further on are left to At
+		}
+	}
+	return seen == all
 }
 
 // Only returns the value the whole cube consists of, if there's just one.
