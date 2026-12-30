@@ -15,7 +15,7 @@ This chapter is not required for plugin development.
 | `protocol/`, `nbt/` | Everything of BedrockProtocol under one short name, for plugins. |
 | `launcher/` | Builds the plugins in the server's folder into the server when it starts. |
 | `plugins/`, `examples/` | Bundled server plugins and sample plugins. |
-| `tools/` | Plugin discovery, generation of `protocol/` and `nbt/`, and test bots. |
+| `tools/` | Plugin discovery, generation of `protocol/` and `nbt/`, test bots, and the plugin with [fake players](20-performance.md#fake-players). |
 
 ## The Three Repositories
 

@@ -110,6 +110,25 @@ World world: 20.0 TPS, 31.4% busy, 1200 ticks, 5.90 ms on average, 14.20 ms at m
 
 What the network does, such as compressing and encrypting, runs outside the loops and isn't measured. Times are real time, so they are too long if other programs take the CPU away. On Windows the clock goes in steps of about half a millisecond, so single short calls show 0 there; over many calls the sum is still about right. Measuring costs about 0.1 µs for each call in the list; without it, the server only checks that nobody is measuring. `SCALE_TIMINGS=1` lets `TestScale` measure all the time, to see the difference.
 
+
+## Fake players
+
+A server without players has nothing to measure. The plugin in `tools/fakeplayers` brings some in. Copy that folder into the folder `plugins` of the server and restart it. Operators and the console can use:
+
+| Command | Meaning |
+|---|---|
+| `/fake add 20` | 20 fake players come to you, a few each second |
+| `/fake add 20 explorer` | All of them do one thing: `player` (a bit of everything), `walker`, `explorer`, `miner`, `builder`, `fighter`, `social` or `afk` |
+| `/fake add 20 miner lobby` | They start in the world `lobby` |
+| `/fake do fighter` | All fake players do something else from now on |
+| `/fake come` | All of them come to you |
+| `/fake list` | How many there are, where, and how much is sent to them |
+| `/fake remove 5`, `/fake remove all` | The newest five leave, or all |
+
+A useful test is `/fake add 50`, then `/timings 60` when all have joined. In the report, the server's work for them is in the same lines as for real players. What the fake players themselves need is in the lines of the plugin `FakePlayers` and, for calling each of them in every tick, in the server's own loop. Real players don't cause that, so the server can take a few more of them than the test shows. The network itself isn't part of the test.
+
+They dig and build for real, but every block comes back after a minute and when the server stops. If the server crashes, it doesn't, so use a world that may change. They count for `max-players`, and other plugins take them for real players. Everything else is in `plugin_data/FakePlayers/config.yml`.
+
 ## Finding the cause
 
 Take timings first; they name the part. These are the usual cases:

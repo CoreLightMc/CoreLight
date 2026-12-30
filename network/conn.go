@@ -81,6 +81,8 @@ type Conn struct {
 	protocol int64
 	Login    *Login
 
+	simulated *Simulated // nil for real players
+
 	compressed bool
 	in, out    *direction
 
@@ -353,12 +355,16 @@ func compress(proto int64, c Compression, raw []byte) []byte {
 // Send queues packets as one batch. They are encoded later, so they must not be changed after this.
 func (c *Conn) Send(packets ...packet.Packet) {
 	if len(packets) > 0 {
+		c.show(packets)
 		c.enqueue(batch{packets: packets, size: 64 * len(packets)})
 	}
 }
 
 // SendShared queues packets that go to several players.
-func (c *Conn) SendShared(s *Shared) { c.enqueue(batch{shared: s, size: 64 * len(s.packets)}) }
+func (c *Conn) SendShared(s *Shared) {
+	c.show(s.packets)
+	c.enqueue(batch{shared: s, size: 64 * len(s.packets)})
+}
 
 // SendMany queues much that is shared, such as all that has moved near a player. Packets about the player with the number except
 // are left out. The list must not be changed after this.

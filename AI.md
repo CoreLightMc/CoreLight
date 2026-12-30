@@ -501,10 +501,10 @@ Ask the user for the lines of the log around the error, but never for `corelight
 | [docs/13-tasks.md](docs/13-tasks.md) | timers, slow work, web requests |
 | [docs/14-database.md](docs/14-database.md) | MySQL, Redis |
 | [docs/15-custom-items.md](docs/15-custom-items.md), [docs/16-custom-blocks.md](docs/16-custom-blocks.md) | custom items and blocks |
-| [docs/17-network.md](docs/17-network.md) | proxies, NetherNet, resource packs, packets |
+| [docs/17-network.md](docs/17-network.md) | proxies, NetherNet, resource packs, packets, simulated players |
 | [docs/18-from-php.md](docs/18-from-php.md) | what the parts of a PHP plugin are called here |
 | [docs/19-develop.md](docs/19-develop.md) | working on CoreLight itself |
-| [docs/20-performance.md](docs/20-performance.md) | CPUs, memory, `w.Stats()`, `s.Memory()`, finding what is slow with `/timings` |
+| [docs/20-performance.md](docs/20-performance.md) | CPUs, memory, `w.Stats()`, `s.Memory()`, finding what is slow with `/timings`, tests with fake players (`tools/fakeplayers`) |
 | [docs/21-architecture.md](docs/21-architecture.md) | how CoreLight itself is built; not needed for plugins |
 | [examples/hello](examples/hello/hello.go) | config, events, command, form, task |
 | [examples/shop](examples/shop/shop.go) | a shop in a chest menu |

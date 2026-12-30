@@ -17,6 +17,7 @@ import (
 	"corelight/world"
 
 	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/nbt"
 	"github.com/CoreLightMc/BedrockProtocol/packet"
 	"github.com/CoreLightMc/BedrockProtocol/types"
 	"github.com/google/uuid"
@@ -248,6 +249,11 @@ func (p *Player) sendBlock(pos world.BlockPos, id block.ID) {
 // fetchData reads the player's file, which takes too long for a loop.
 func (p *Player) fetchData() {
 	data, err := (*playerData)(nil), errors.New("the file is damaged")
+	if p.Simulated() { // and must not get what a real player with this name has
+		data = &playerData{tag: &nbt.Compound{}, new: true}
+		p.fetch = func() (*playerData, error) { return data, nil }
+		return
+	}
 	p.s.protect("reading a player's file", func() { data, err = p.s.files.load(p.s.Path, p.Name()) })
 	p.fetch = func() (*playerData, error) { return data, err }
 }
@@ -503,7 +509,7 @@ func (p *Player) Transfer(address string, port int) {
 }
 
 func (p *Player) save() {
-	if p.data == nil || !p.s.Conf.SavePlayerData {
+	if p.data == nil || !p.s.Conf.SavePlayerData || p.Simulated() {
 		return
 	}
 	p.data.set(p)
