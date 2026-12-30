@@ -173,7 +173,7 @@ func (p *Player) wake(tell bool) {
 		}
 	}
 	if !tell || p.closed.Load() {
-		p.loc.Pos = to
+		w.places, p.loc.Pos = nil, to
 	} else {
 		p.relocate(to)
 		p.s.send(append(p.Viewers(), p), packet.AnimatePacket_Create(p.id, packet.AnimatePacket_ACTION_STOP_SLEEP, 0, nil, types.HandSlot_MAINHAND))

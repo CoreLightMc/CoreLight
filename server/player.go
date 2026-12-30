@@ -105,8 +105,14 @@ type Player struct {
 	hurry        bool        // the chunks are to come faster, until all are there
 	sentChunks   int
 
-	seen   map[*Player]struct{}
-	hidden map[int64]struct{}
+	seen     map[*Player]struct{}
+	watchers []*Player // those who have this player in seen
+	hidden   map[int64]struct{}
+	trail    trail
+	frame    []*network.Shared // the movements for the end of the tick
+	steps    int               // how many there were lately
+	crowded  int               // see stepsApart
+	behind   bool              // movements may be missing, because the pace has changed
 
 	onGround, sneaking, sprinting, swimming, gliding, crawling, flying bool
 	allowFlight, invisible, immobile, noClip                           bool
@@ -173,6 +179,7 @@ func newPlayer(s *Server, c *network.Conn) *Player {
 		known: map[world.ChunkPos]struct{}{}, loading: map[world.ChunkPos]struct{}{}, seen: map[*Player]struct{}{}, hidden: map[int64]struct{}{},
 		attachments: map[string]bool{}, forms: map[int64]Form{}, joinedAt: time.Now(),
 		health: 20, maxHealth: 20, food: 20, saturation: 20, air: fullAir, effects: map[effect.Type]effect.Effect{}}
+	p.trail = trail{owner: p, id: p.id}
 	p.SetDisplayName(c.Login.Name)
 	p.makeInventories()
 	return p
@@ -278,7 +285,7 @@ func (p *Player) enter() {
 				p.mode = m
 			}
 			if w := p.loc.World; strings.EqualFold(w.folder, p.data.world()) {
-				p.loc = p.data.location(w)
+				p.setPlace(p.data.location(w))
 			}
 			p.data.loadItems(p)
 			p.data.loadLife(p)
@@ -426,7 +433,7 @@ func (p *Player) leave(reason string) {
 		clear(p.known)
 		p.vanish()
 	}
-	clear(p.seen)
+	p.unseeAll()
 	if p.joined.Load() {
 		s.removeOnline(p)
 		s.protect("goodbye", func() {
@@ -446,11 +453,10 @@ func (p *Player) vanish() {
 	p.wake(false)
 	w := p.home.Load()
 	w.players = slices.DeleteFunc(w.players, func(o *Player) bool { return o == p })
-	for _, o := range w.players {
-		if _, ok := o.seen[p]; ok {
-			delete(o.seen, p)
-			o.Send(packet.RemoveActorPacket_Create(p.id))
-		}
+	w.places, p.trail.col, p.frame = nil, nil, nil
+	for _, o := range p.Viewers() {
+		o.unsee(p)
+		o.Send(packet.RemoveActorPacket_Create(p.id))
 	}
 }
 
@@ -470,7 +476,7 @@ func (p *Player) disappear() {
 	for o := range p.seen {
 		p.Send(packet.RemoveActorPacket_Create(o.id))
 	}
-	clear(p.seen)
+	p.unseeAll()
 	p.vanish()
 }
 
@@ -534,7 +540,9 @@ func (p *Player) setViewDistance(chunks int) {
 
 // orderChunks works out which chunks the player needs now and drops those that are too far away.
 func (p *Player) orderChunks() {
-	p.center = p.loc.Block().Chunk()
+	if at := p.loc.Block().Chunk(); at != p.center {
+		p.center, p.behind = at, true
+	}
 	need := map[world.ChunkPos]struct{}{}
 	p.wanted = p.wanted[:0]
 	for _, o := range chunkOffsets(p.viewDistance) {
@@ -699,13 +707,13 @@ func (p *Player) updateOne(o *Player) {
 	_, sees := p.seen[o]
 	switch {
 	case should && !sees:
-		p.seen[o] = struct{}{}
+		p.see(o)
 		p.Send(o.addPacket(p.Protocol()), o.offHandPacket(p.Protocol()), o.armorPacket(p.Protocol()))
 		if v, ok := p.views[o.id]; ok {
 			p.Send(o.tagPacket(v))
 		}
 	case !should && sees:
-		delete(p.seen, o)
+		p.unsee(o)
 		p.Send(packet.RemoveActorPacket_Create(o.id))
 	}
 }
@@ -718,17 +726,7 @@ func (p *Player) addPacket(proto int64) packet.Packet {
 // Viewers returns the players who see this one.
 func (p *Player) Viewers() []*Player {
 	p.mine()
-	w := p.home.Load()
-	if w == nil {
-		return nil
-	}
-	var out []*Player
-	for _, o := range w.players {
-		if _, ok := o.seen[p]; ok {
-			out = append(out, o)
-		}
-	}
-	return out
+	return slices.Clone(p.watchers)
 }
 
 // HidePlayer makes another player invisible for this one, and ShowPlayer undoes it. The other one may be in another world.
@@ -762,7 +760,8 @@ func (p *Player) shownPos() Vec3 {
 // relocate changes where the player is, without telling anyone.
 func (p *Player) relocate(to Vec3) {
 	old := p.loc.Block().Chunk()
-	p.loc.Pos, p.moved, p.fallen = to, false, 0
+	p.setPlace(Location{World: p.loc.World, Pos: to, Yaw: p.loc.Yaw, Pitch: p.loc.Pitch})
+	p.moved, p.fallen, p.trail.col = false, 0, nil
 	if p.loc.Block().Chunk() != old && p.viewDistance > 0 {
 		p.orderChunks()
 		if p.joined.Load() {
@@ -786,7 +785,18 @@ func (p *Player) broadcastMove(teleport bool) {
 	if teleport {
 		flags |= packet.MoveActorAbsolutePacket_FLAG_TELEPORT
 	}
-	p.s.send(p.Viewers(), packet.MoveActorAbsolutePacket_Create(p.id, p.shownPos(), p.loc.Pitch, p.loc.Yaw, p.headYaw, flags))
+	pk := packet.MoveActorAbsolutePacket_Create(p.id, p.shownPos(), p.loc.Pitch, p.loc.Yaw, p.headYaw, flags)
+	w := p.loc.World
+	t := &p.trail
+	t.at = w.now
+	c := w.chunks[p.loc.Block().Chunk()]
+	if teleport || c == nil || p.mode == Spectator || p.gone() || p.s.oneByOne() { // at once, or not to everyone
+		t.col = nil
+		p.s.send(p.watchers, pk)
+		return
+	}
+	t.place = pk
+	w.leaveTrail(t, c)
 }
 
 // Teleport moves the player. It returns false if a plugin prevented it. To another world the player only goes when the
@@ -813,7 +823,8 @@ func (p *Player) put(to Location) {
 		return
 	}
 	to = p.landing(to)
-	p.loc, p.headYaw = to, to.Yaw
+	p.setPlace(to)
+	p.headYaw = to.Yaw
 }
 
 func (p *Player) teleport(to Location, force bool) bool {
@@ -841,7 +852,8 @@ func (p *Player) teleport(to Location, force bool) bool {
 	p.stay()
 	p.WakeUp()
 	to = p.landing(to)
-	p.loc, p.headYaw = to, to.Yaw
+	p.setPlace(to)
+	p.headYaw = to.Yaw
 	p.moved, p.fallen = false, 0
 	if p.stage == stagePacks || p.viewDistance == 0 {
 		return true
@@ -924,7 +936,8 @@ func (p *Player) move(pos Vec3, yaw, pitch, headYaw float64) {
 		p.exhaust(0.01*d, ExhaustSprinting)
 	}
 	old := before.Block().Chunk()
-	p.loc, p.headYaw, p.moved = to, headYaw, true
+	p.setPlace(to)
+	p.headYaw, p.moved = headYaw, true
 	if now := to.Block().Chunk(); now != old {
 		p.orderChunks()
 		p.updateSeen()

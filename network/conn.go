@@ -78,41 +78,21 @@ type Conn struct {
 	ended   bool
 	wake    chan struct{}
 	closing bool
+	held    bool // see Hold
 	done    chan struct{}
 	once    sync.Once
 	reason  atomic.Pointer[string]
 }
 
-// batch is one thing to send: packets, a Shared or a ready batch.
+// batch is one thing to send: packets, something shared or a ready batch.
 type batch struct {
 	packets []packet.Packet
 	shared  *Shared
+	many    []*Shared // see SendMany
+	except  int64
 	ready   []byte // already compressed, from Batch
 	sent    func()
 	size    int
-}
-
-// Shared holds packets for many players. They are encoded only once for each version.
-type Shared struct {
-	packets []packet.Packet
-	mu      sync.Mutex
-	encoded map[int64][]byte
-}
-
-// Share prepares packets that are sent to several players. They must not be changed after this.
-func Share(packets ...packet.Packet) *Shared {
-	return &Shared{packets: packets, encoded: map[int64][]byte{}}
-}
-
-func (s *Shared) encode(proto int64) ([]byte, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if b, ok := s.encoded[proto]; ok {
-		return b, nil
-	}
-	b, err := encode(proto, s.packets)
-	s.encoded[proto] = b
-	return b, err
 }
 
 func newConn(t Transport, c Compression) *Conn {
@@ -133,6 +113,62 @@ func (nobody) Write(b []byte) (int, error) { return len(b), nil }
 func (nobody) Close() error                { return nil }
 func (nobody) RemoteAddr() net.Addr        { return &net.UDPAddr{} }
 func (nobody) Latency() time.Duration      { return 0 }
+
+// Drain is a connection that does all the work of sending, and then only counts what it would have sent. It's for measuring.
+func Drain(proto int64, comp Compression) (*Conn, *Traffic) {
+	t := &Traffic{end: make(chan struct{})}
+	c := newConn(t, comp)
+	c.protocol, c.compressed = proto, true
+	c.out, _ = newDirection(make([]byte, 32))
+	go c.write(func(error) { t.Failed.Add(1) })
+	return c, t
+}
+
+// Spy is a connection that reads what it gets like the game does and gives it to f, one packet after the other. It's for tests.
+func Spy(proto int64, comp Compression, f func(packet.Packet, error)) *Conn {
+	t := &Traffic{end: make(chan struct{})}
+	r := &Conn{protocol: proto}
+	t.read = func(b []byte) {
+		b, err := r.decompress(b[1:])
+		if err != nil {
+			f(nil, err)
+			return
+		}
+		for len(b) > 0 {
+			n, used := binary.Uvarint(b)
+			if used <= 0 || n > uint64(len(b)-used) {
+				f(nil, errors.New("batch ends too early"))
+				return
+			}
+			f(packet.Decode(b[used:used+int(n)], proto, false))
+			b = b[used+int(n):]
+		}
+	}
+	c := newConn(t, comp)
+	c.protocol, c.compressed = proto, true
+	go c.write(func(err error) { f(nil, err) })
+	return c
+}
+
+// Traffic counts what a Drain got.
+type Traffic struct {
+	Bytes, Batches, Failed atomic.Int64
+	end                    chan struct{}
+	read                   func([]byte)
+}
+
+func (t *Traffic) ReadPacket() ([]byte, error) { <-t.end; return nil, io.EOF }
+func (t *Traffic) Write(b []byte) (int, error) {
+	t.Bytes.Add(int64(len(b)))
+	t.Batches.Add(1)
+	if t.read != nil {
+		t.read(b)
+	}
+	return len(b), nil
+}
+func (t *Traffic) Close() error         { close(t.end); return nil }
+func (*Traffic) RemoteAddr() net.Addr   { return &net.UDPAddr{} }
+func (*Traffic) Latency() time.Duration { return 0 }
 
 // Protocol is the number of the player's version.
 func (c *Conn) Protocol() int64 { return c.protocol }
@@ -249,13 +285,18 @@ func (c *Conn) Read(f func(packet.Packet), bad func(error) error) error {
 
 var deflaters [10]sync.Pool
 
-func deflate(dst *bytes.Buffer, b []byte, level int) {
+func deflater(dst *bytes.Buffer, level int) *flate.Writer {
 	w, _ := deflaters[level].Get().(*flate.Writer)
 	if w == nil {
 		w, _ = flate.NewWriter(dst, level)
 	} else {
 		w.Reset(dst)
 	}
+	return w
+}
+
+func deflate(dst *bytes.Buffer, b []byte, level int) {
+	w := deflater(dst, level)
 	w.Write(b) // a buffer never fails
 	w.Close()
 	deflaters[level].Put(w)
@@ -270,20 +311,9 @@ func Batch(proto int64, c Compression, packets ...packet.Packet) ([]byte, error)
 	return compress(proto, c, raw), nil
 }
 
-func encode(proto int64, packets []packet.Packet) ([]byte, error) {
-	var out []byte
-	var failed error
-	w := protocol.NewWriter()
-	for _, pk := range packets {
-		w.Reset()
-		if err := packet.Encode(w, pk, proto); err != nil {
-			failed = errors.Join(failed, err) // leave it out; the other packets are still fine
-			continue
-		}
-		out = binary.AppendUvarint(out, uint64(len(w.Bytes())))
-		out = append(out, w.Bytes()...)
-	}
-	return out, failed
+func encode(proto int64, packets []packet.Packet) (out []byte, err error) {
+	err = encodeEach(proto, packets, &out, nil)
+	return out, err
 }
 
 func compress(proto int64, c Compression, raw []byte) []byte {
@@ -311,6 +341,40 @@ func (c *Conn) Send(packets ...packet.Packet) {
 // SendShared queues packets that go to several players.
 func (c *Conn) SendShared(s *Shared) { c.enqueue(batch{shared: s, size: 64 * len(s.packets)}) }
 
+// SendMany queues much that is shared, such as all that has moved near a player. Packets about the player with the number except
+// are left out. The list must not be changed after this.
+func (c *Conn) SendMany(l []*Shared, except int64) {
+	if len(l) > 0 {
+		c.enqueue(batch{many: l, except: except, size: 64 * len(l)})
+	}
+}
+
+// Hold keeps back what is sent until Release, so that it becomes one batch: that's much less work than many small ones.
+func (c *Conn) Hold() {
+	c.mu.Lock()
+	c.held = true
+	c.mu.Unlock()
+}
+
+// Release sends what was kept back.
+func (c *Conn) Release() {
+	c.mu.Lock()
+	c.held = false
+	some := len(c.queue) > 0
+	c.mu.Unlock()
+	if some {
+		c.start()
+	}
+}
+
+// start wakes the writer.
+func (c *Conn) start() {
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
 // SendBatch queues a batch made with Batch for this version. sent is called when it's on its way; it may be nil.
 func (c *Conn) SendBatch(b []byte, sent func()) { c.enqueue(batch{ready: b, sent: sent, size: len(b)}) }
 
@@ -320,7 +384,7 @@ func (c *Conn) enqueue(b batch) {
 		c.mu.Unlock()
 		return
 	}
-	first := len(c.queue) == 0
+	first := len(c.queue) == 0 && !c.held
 	c.queue = append(c.queue, b)
 	c.queued += b.size
 	full := c.count()
@@ -329,12 +393,8 @@ func (c *Conn) enqueue(b batch) {
 		c.end("the connection is too slow")
 		return
 	}
-	if !first { // write takes the whole queue, and the first one has woken it
-		return
-	}
-	select {
-	case c.wake <- struct{}{}:
-	default:
+	if first { // write takes the whole queue, so the others needn't wake it
+		c.start()
 	}
 }
 
@@ -354,23 +414,35 @@ func (c *Conn) count() (full bool) {
 // write sends what is queued until the connection ends. report is called for packets that can't be encoded.
 func (c *Conn) write(report func(error)) {
 	size := 0
+	var a assembler
+	level := max(1, min(9, c.settings.Level))
 	for {
 		c.mu.Lock()
 		c.queued -= size // that's what was written in the last turn
 		c.count()
 		q, closing := c.queue, c.closing
-		c.queue, size = nil, c.queued
+		if c.held && !closing { // Release wakes the writer
+			q, size = nil, 0
+		} else {
+			c.queue, size = nil, c.queued
+		}
 		c.mu.Unlock()
-		var raw []byte
 		count := 0
 		// Neighbouring packets go in one batch: that's less work and compresses better.
 		flush := func() bool {
-			if len(raw) == 0 {
+			if a.size == 0 {
 				return true
 			}
-			b := compress(c.protocol, c.settings, raw)
-			raw, count = raw[:0], 0
-			return c.writeOrEnd(b)
+			count = 0
+			return c.writeOrEnd(a.batch(c.protocol, c.settings))
+		}
+		// room begins another batch if this one is full.
+		room := func(packets, bytes int) bool {
+			if count > 0 && (count+packets > 1000 || a.size+bytes > 1<<20) && !flush() {
+				return false
+			}
+			count += packets
+			return true
 		}
 		for _, b := range q {
 			if b.ready != nil {
@@ -382,21 +454,36 @@ func (c *Conn) write(report func(error)) {
 				}
 				continue
 			}
-			var enc []byte
-			var err error
+			if b.packets != nil {
+				enc, err := encode(c.protocol, b.packets)
+				if err != nil {
+					report(err)
+				}
+				if !room(len(b.packets), len(enc)) {
+					return
+				}
+				a.add(piece{raw: enc})
+				continue
+			}
+			for _, s := range b.many {
+				f := s.form(c.protocol, level)
+				if f.err != nil {
+					report(f.err)
+				}
+				if !room(len(s.packets), len(f.raw)) {
+					return
+				}
+				a.addShared(s, f, b.except)
+			}
 			if b.shared != nil {
-				enc, err = b.shared.encode(c.protocol)
-				count += len(b.shared.packets)
-			} else {
-				enc, err = encode(c.protocol, b.packets)
-				count += len(b.packets)
-			}
-			if err != nil {
-				report(err)
-			}
-			raw = append(raw, enc...)
-			if (count > 500 || len(raw) > 1<<20) && !flush() {
-				return
+				f := b.shared.form(c.protocol, level)
+				if f.err != nil {
+					report(f.err)
+				}
+				if !room(len(b.shared.packets), len(f.raw)) {
+					return
+				}
+				a.addShared(b.shared, f, 0)
 			}
 		}
 		if !flush() {
@@ -447,10 +534,7 @@ func (c *Conn) Close(reason string) {
 	c.mu.Lock()
 	c.closing = true
 	c.mu.Unlock()
-	select {
-	case c.wake <- struct{}{}:
-	default:
-	}
+	c.start()
 	time.AfterFunc(3*time.Second, c.finish)
 }
 

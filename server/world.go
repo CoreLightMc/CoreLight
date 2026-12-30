@@ -79,6 +79,8 @@ type World struct {
 	plan         schedule                    // blocks with something to do later
 	nowTicking   []*column                   // where things grow
 	lights       *lightSearch
+	busy         []*column                    // chunks in which something has moved lately
+	places       map[world.ChunkPos][]*Player // who is where, or nil if someone has moved since
 }
 
 // column is a loaded chunk.
@@ -95,6 +97,8 @@ type column struct {
 	encoding map[int64]*chunkWait               // by version
 	boxes    map[world.BlockPos]*blockInventory // what is in the chests that were opened
 	at       world.ChunkPos
+	trails   []*trail    // what has moved here lately
+	busy     bool        // whether it's in the world's list
 	sky      *[256]int16 // see skyAt
 }
 
@@ -326,7 +330,7 @@ func (w *World) add(pos world.ChunkPos, c *world.Chunk, err error) *column {
 		w.s.Log.Error("chunk couldn't be loaded", "world", w.folder, "err", err)
 		c = world.NewChunk(world.Ocean)
 	}
-	col := &column{Chunk: c, viewers: map[*Player]struct{}{}, entities: map[int64]Entity{}, idle: w.now, encoded: map[int64]encodedChunk{}, encoding: map[int64]*chunkWait{}, damaged: err != nil, boxes: map[world.BlockPos]*blockInventory{}}
+	col := &column{Chunk: c, at: pos, viewers: map[*Player]struct{}{}, entities: map[int64]Entity{}, idle: w.now, encoded: map[int64]encodedChunk{}, encoding: map[int64]*chunkWait{}, damaged: err != nil, boxes: map[world.BlockPos]*blockInventory{}}
 	w.chunks[pos] = col
 	w.takeEntities(col)
 	w.joinBorders(pos)
@@ -391,7 +395,24 @@ func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 
 func (w *World) tick() {
 	w.now++
-	for _, p := range slices.Clone(w.players) {
+	w.places = nil
+	players := slices.Clone(w.players)
+	for _, p := range players {
+		p.conn.Hold() // all of this tick goes out as one batch
+	}
+	defer func() {
+		for _, p := range players {
+			p.conn.Release()
+		}
+	}()
+	w.happen(players)
+	w.s.protect("sending movements", w.sendTrails)
+	w.cleanUp()
+}
+
+// happen is everything that happens in a tick.
+func (w *World) happen(players []*Player) {
+	for _, p := range players {
 		w.s.protect("tick of a player", p.tick)
 	}
 	if n := int64(w.s.Conf.AutosaveMinutes) * 60 * TicksPerSecond; n > 0 && (w.now+w.saveAt)%n == 0 && !w.s.noSaving.Load() {
@@ -413,6 +434,10 @@ func (w *World) tick() {
 	w.runLater()
 	w.tickScheduled()
 	w.tickRandomly()
+}
+
+// cleanUp takes chunks out of the memory that nobody needs.
+func (w *World) cleanUp() {
 	if w.now%TicksPerSecond != 0 {
 		return
 	}

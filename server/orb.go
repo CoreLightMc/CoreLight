@@ -70,13 +70,14 @@ func (o *Orb) tick() {
 		if o.target != nil {
 			best = dist2(o.target.loc.Pos, o.pos)
 		}
-		for _, p := range o.w.players {
+		o.w.playersNear(o.pos, orbSight, func(p *Player) bool {
 			if p.touchable(o.w) {
 				if d := dist2(p.loc.Pos, o.pos); d < best {
 					o.target, best = p, d
 				}
 			}
-		}
+			return true
+		})
 	}
 	if o.target != nil {
 		to := middle(o.target)

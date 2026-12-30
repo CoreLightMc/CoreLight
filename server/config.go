@@ -50,6 +50,7 @@ type Config struct {
 	CompressionLevel     int      `yaml:"compression-level"`
 	CompressionThreshold int      `yaml:"compression-threshold"`
 	ChunksPerTick        int      `yaml:"chunks-per-tick"`
+	MovesPerTick         int      `yaml:"moves-per-tick"`
 	AutosaveMinutes      int      `yaml:"autosave-minutes"`
 	SavePlayerData       bool     `yaml:"save-player-data"`
 	DisabledPlugins      []string `yaml:"disabled-plugins"`
@@ -130,6 +131,9 @@ compression-level: 1
 compression-threshold: 256
 # How many chunks each player gets per tick (there are 20 ticks in a second).
 chunks-per-tick: 4
+# How many movements per tick a player gets on average before those that are farther away are sent less often. This matters
+# where hundreds of players are close together. Less saves CPU and bandwidth, more is smoother.
+moves-per-tick: 150
 # 0 turns saving at intervals off; the worlds are always saved when the server stops.
 autosave-minutes: 5
 save-player-data: true
@@ -185,7 +189,7 @@ func fileOr(path, def string) ([]byte, error) {
 }
 
 func loadConfig(path string) (Config, error) {
-	c := Config{Encryption: true, CompressionLevel: 1, CompressionThreshold: 256, ChunksPerTick: 4, AutosaveMinutes: 5, SavePlayerData: true, Transports: []string{"raknet"}}
+	c := Config{Encryption: true, CompressionLevel: 1, CompressionThreshold: 256, ChunksPerTick: 4, MovesPerTick: 150, AutosaveMinutes: 5, SavePlayerData: true, Transports: []string{"raknet"}}
 	c.Ticking.Radius, c.Ticking.Blocks = 3, 3
 	b, err := fileOr(filepath.Join(path, "server.properties"), defaultProperties)
 	if err != nil {
@@ -268,6 +272,7 @@ func loadConfig(path string) (Config, error) {
 			bad = errors.Join(bad, fmt.Errorf("server.yml: nethernet addresses must be IPs, not %q", a))
 		}
 	}
+	c.MovesPerTick = max(10, c.MovesPerTick)
 	c.ChunksPerTick, c.CompressionLevel = max(1, c.ChunksPerTick), max(1, min(9, c.CompressionLevel))
 	c.Ticking.Radius, c.Ticking.Blocks = max(0, min(16, c.Ticking.Radius)), max(0, min(4096, c.Ticking.Blocks))
 	return c, bad

@@ -72,6 +72,8 @@ type body struct {
 	fire       int  // ticks
 	heavy      bool // water doesn't carry it along
 	dirty      bool // its looks have changed
+	personal   bool // players may see it move in different ways
+	trail      trail
 	tag        *nbt.Compound
 }
 
@@ -138,7 +140,7 @@ func (b *body) Remove() {
 }
 
 func (b *body) forget() {
-	b.removed = true
+	b.removed, b.trail.col = true, nil
 	delete(b.col.entities, b.id)
 	delete(b.w.entities, b.id)
 }
@@ -152,6 +154,7 @@ func (b *body) Teleport(to Location) bool {
 	b.pos, b.yaw, b.pitch, b.motion, b.rest, b.onGround = to.Pos, to.Yaw, to.Pitch, Vec3{}, 0, false
 	b.changed()
 	b.changeColumn()
+	b.trail.col = nil
 	b.sendMove(b.col.watching(), b.yaw, b.pitch, packet.MoveActorAbsolutePacket_FLAG_TELEPORT)
 	b.sentAt, b.sentYaw, b.sentPitch = b.pos, b.yaw, b.pitch
 	return true
@@ -331,10 +334,14 @@ func (b *body) addPackets(proto int64) []packet.Packet {
 }
 
 func (b *body) sendMove(to []*Player, yaw, pitch float64, flags int64) {
+	b.w.s.send(to, b.movement(yaw, pitch, flags))
+}
+
+func (b *body) movement(yaw, pitch float64, flags int64) packet.Packet {
 	if b.onGround {
 		flags |= packet.MoveActorAbsolutePacket_FLAG_GROUND
 	}
-	b.w.s.send(to, packet.MoveActorAbsolutePacket_Create(b.id, b.shown(b.pos), pitch, yaw, yaw, flags))
+	return packet.MoveActorAbsolutePacket_Create(b.id, b.shown(b.pos), pitch, yaw, yaw, flags)
 }
 
 // broadcast sends what has changed in this tick.
@@ -342,14 +349,26 @@ func (b *body) broadcast() {
 	if b.removed {
 		return
 	}
+	direct := b.personal || b.w.s.oneByOne()
+	t := &b.trail
 	turned := math.Abs(b.yaw-b.sentYaw) > 1 || math.Abs(b.pitch-b.sentPitch) > 1
 	if to := b.pos; turned || dist2(to, b.sentAt) > 1e-4 || b.sentAt != to && b.motion == (Vec3{}) {
 		b.sentAt, b.sentYaw, b.sentPitch = to, b.yaw, b.pitch
-		b.sendMove(b.col.watching(), b.yaw, b.pitch, 0)
+		if t.id, t.at = b.id, b.w.now; direct {
+			b.sendMove(b.col.watching(), b.yaw, b.pitch, 0)
+		} else {
+			t.place = b.movement(b.yaw, b.pitch, 0)
+			b.w.leaveTrail(t, b.col)
+		}
 	}
 	if dist2(b.motion, b.sent) > 0.0025 || b.sent != b.motion && b.motion == (Vec3{}) {
 		b.sent = b.motion
-		b.w.s.send(b.col.watching(), packet.SetActorMotionPacket_Create(b.id, b.motion, 0))
+		if pk := packet.SetActorMotionPacket_Create(b.id, b.motion, 0); direct {
+			b.w.s.send(b.col.watching(), pk)
+		} else {
+			t.id, t.push, t.pushed = b.id, pk, b.w.now
+			b.w.leaveTrail(t, b.col)
+		}
 	}
 	if b.dirty {
 		b.dirty = false

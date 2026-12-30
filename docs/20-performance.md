@@ -56,11 +56,23 @@ if st := w.Stats(); st.TPS < 18 {
 - `Async` work that waits is nearly free. While the CPUs are busy, only a little new `Async` work is started.
 - Queues have limits: 512 unwritten chunks per world, 1024 running pieces of `Async` work, 64 MB per slow player, and 512 MB for all slow players together.
 
+## Many players in one world
+
+When 500 players see each other, there are 250,000 movements to send in every tick. CoreLight keeps this small:
+
+- Movements are collected per chunk. At the end of the tick, each chunk's movements are encoded and compressed once per game version, and everyone near gets the same bytes in one batch.
+- Movements up to 3 chunks away are sent in every tick, up to 7 chunks away in every second, and farther away in every fourth; the client fills the steps in between. If a player gets more than `moves-per-tick` on average, these distances shrink in two steps. The last position is always sent.
+- Things that look for players, such as dropped items and projectiles, look only near them.
+
+A plugin that handles `PacketSendEvent` turns the first two off, because it wants to see each packet. Avoid that event on a full server.
+
 ## Why one world is not split
 
 In a world with 100 walking players and 2000 moving mobs, only the movement of entities could be calculated in parallel without changing the order of events. It was 16% of a tick, so a tick could become at most 1.2 times as fast, with any number of CPUs. Splitting a world into regions would allow more, but events that affect two regions (explosions, projectiles, players who hit each other) would need locks or delays, and plugins could no longer rely on "one world, one loop". Use several worlds for areas that are independent of each other.
 
 ## Measuring
+
+`square-500` and `city-500` are 500 players in one world, close together and spread over a town. [The changelog of v0.6.7](../changelog/CHANGELOG-v0.6.7.md) has their results.
 
 `TestScale` puts a server under artificial load without a network. It is not part of the normal tests.
 

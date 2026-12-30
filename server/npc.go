@@ -88,6 +88,7 @@ func (w *World) SpawnNPC(at Location, name string, skin *Skin) *NPC {
 
 func (w *World) newNPC(at Location, name string, skin *Skin) *NPC {
 	n := &NPC{body: w.newBody("minecraft:player", "", at, 0.6, 1.8, 0, 0), skin: skin, uuid: uuid.New()}
+	n.personal = true // see Watches
 	n.name, n.alwaysName, n.up = name, true, eyeHeight
 	return n
 }
@@ -186,7 +187,7 @@ func (n *NPC) tick() {
 		}
 		_, before := n.lookingFor[p]
 		switch near := Distance(p.loc.Pos, n.pos) <= n.Watches; {
-		case near && (p.moved || !before || n.w.now%60 < 3):
+		case near && (n.w.now-p.trail.at < 3 || !before || n.w.now%60 < 3):
 			if n.lookingFor == nil {
 				n.lookingFor = map[*Player]struct{}{}
 			}

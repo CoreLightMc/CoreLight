@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"runtime"
+	"runtime/pprof"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/CoreLightMc/BedrockProtocol/nbt"
 	"github.com/CoreLightMc/BedrockProtocol/packet"
 	"github.com/CoreLightMc/BedrockProtocol/types"
+	"github.com/google/uuid"
 )
 
 // TestScale measures how the server does under different loads. It isn't part of the normal tests, as its results depend on the
@@ -49,6 +51,9 @@ var loads = []struct {
 	{"crowded", func(g *gauge) { g.worlds(16, 24000) }},     // far too much for one CPU
 	{"one-world", func(g *gauge) { g.worlds(1, 40000) }},    // no other CPU can help
 	{"full-world", (*gauge).fullWorld},                      // 100 players who walk among 2000 mobs that are pushed around
+	{"square-500", func(g *gauge) { g.crowd(500, 64) }},     // 500 players who all see each other
+	{"city-500", func(g *gauge) { g.crowd(500, 700) }},      // 500 players in one world, spread over a town
+	{"city-200", func(g *gauge) { g.crowd(200, 440) }},      // the same with 200
 	{"lopsided", (*gauge).lopsided},                         // one world needs everything
 	{"idle", func(g *gauge) { g.worlds(8, 0) }},             // what it costs to do nothing
 	{"land-apart", func(g *gauge) { g.join(24, 90) }},       // everyone needs other new land
@@ -96,9 +101,13 @@ func (g *gauge) start() {
 }
 
 func (g *gauge) player(w *World, i int, at Vec3, view int) *Player {
-	s, name := g.s, fmt.Sprint("player", i)
 	c := network.Nobody([]int64{766, 748, 800}[i%3])
-	c.Login = &network.Login{Name: name}
+	c.Login = &network.Login{Name: fmt.Sprint("player", i)}
+	return g.playerWith(w, c, at, view)
+}
+
+func (g *gauge) playerWith(w *World, c *network.Conn, at Vec3, view int) *Player {
+	s, name := g.s, c.Login.Name
 	p := newPlayer(s, c)
 	p.loc, p.stage = Location{World: w, Pos: at}, stagePlaying
 	p.joined.Store(true)
@@ -237,6 +246,94 @@ func (g *gauge) fullWorld() {
 		return fmt.Sprintf("tick=%.2f ticks=%.0f%% load=%.0f%%", float64(st.Tick.Microseconds())/1000, st.TickLoad*100, st.Load*100)
 	})
 	over.Store(true)
+}
+
+// crowd is many players in one world who walk, look around and sometimes swing their arm, on a square with a side of so many blocks.
+// The server does all it does for real players, but what it would send is only counted.
+func (g *gauge) crowd(n int, side float64) {
+	g.start()
+	w := worlds(g.t, g.s, 2)[1]
+	var ps []*Player
+	var lines []*network.Traffic
+	row := int(math.Ceil(math.Sqrt(float64(n))))
+	step := side / float64(row)
+	place := func(i int) (x, z float64) { return float64(i%row) * step, float64(i/row) * step }
+	for i := range n {
+		w.Wait(func() {
+			c, t := network.Drain([]int64{766, 800, 975}[i%3], g.s.compression())
+			c.Login = &network.Login{Name: fmt.Sprint("player", i), UUID: uuid.New(), Skin: &types.SkinData{}}
+			x, z := place(i)
+			ps, lines = append(ps, g.playerWith(w, c, Vec3{X: x, Y: 4, Z: z}, 8)), append(lines, t)
+		})
+	}
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		left := 0
+		w.Wait(func() {
+			for _, p := range ps {
+				left += len(p.wanted) + len(p.loading)
+			}
+		})
+		if left == 0 {
+			break
+		}
+	}
+	w.Wait(func() {
+		for _, p := range ps {
+			p.updateSeen()
+		}
+	})
+	time.Sleep(time.Second)
+	var over atomic.Bool
+	const senders = 8 // so that the packets don't come all at once
+	for part := range senders {
+		go func() {
+			time.Sleep(tickTime * time.Duration(part) / senders)
+			for next, k := time.Now(), 0; !over.Load(); k++ {
+				for i := part; i < n; i += senders {
+					p, turn := ps[i], float64(k+i*7)/20
+					x, z := place(i)
+					at := Vec3{X: x + 4*math.Cos(turn), Y: 4 + eyeHeight, Z: z + 4*math.Sin(turn)}
+					in := types.NewBitSet(128)
+					if (k+i)%40 == 0 {
+						in.Set(types.PlayerAuthInputFlags_MISSED_SWING, true)
+					}
+					p.Do(func() {
+						p.handle(&packet.PlayerAuthInputPacket{Position: at, Yaw: math.Mod(turn*57, 360), HeadYaw: math.Mod(turn*57, 360), InputFlags: in})
+					})
+				}
+				next = next.Add(tickTime)
+				time.Sleep(time.Until(next))
+			}
+		}()
+	}
+	time.Sleep(time.Second)
+	sent := func() (b int64) {
+		for _, t := range lines {
+			b += t.Bytes.Load()
+		}
+		return b
+	}
+	if f := os.Getenv("SCALE_PROFILE"); f != "" {
+		o, _ := os.Create(f)
+		pprof.StartCPUProfile(o)
+		defer pprof.StopCPUProfile()
+	}
+	g.measure(5*time.Second, []*World{w}, func() string {
+		before := sent()
+		time.Sleep(4900 * time.Millisecond)
+		st, seen, bad := w.Stats(), 0, int64(0)
+		w.Wait(func() {
+			for _, p := range ps {
+				seen += len(p.seen)
+			}
+		})
+		for _, t := range lines {
+			bad += t.Failed.Load()
+		}
+		over.Store(true)
+		return fmt.Sprintf("tick=%.2f ticks=%.0f%% load=%.0f%% seen=%d kB/s=%.0f failed=%d", float64(st.Tick.Microseconds())/1000, st.TickLoad*100, st.Load*100, seen/n,
+			float64(sent()-before)/4.9/float64(n)/1000, bad)
+	})
 }
 
 func (g *gauge) land() *World {

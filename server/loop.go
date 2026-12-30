@@ -358,9 +358,11 @@ func (p *Player) arrive(to Location) {
 		defer p.call()
 	}
 	w.players = append(w.players, p)
+	p.trail = trail{owner: p, id: p.id} // every world counts its ticks by itself
 	p.stay()
 	to = p.landing(to)
-	p.loc, p.headYaw, p.moved, p.fallen = to, to.Yaw, false, 0
+	p.setPlace(to)
+	p.headYaw, p.moved, p.fallen, p.behind = to.Yaw, false, 0, true
 	switch {
 	case p.s.stopping.Load():
 		p.leave("Server closed")

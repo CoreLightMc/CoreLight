@@ -41,6 +41,7 @@ Everything is in the server directory (`run`). Restart the server after modifyin
 | `encryption` | Connection encryption |
 | `compression-level`, `compression-threshold` | Compression |
 | `chunks-per-tick` | Chunks sent per player per tick |
+| `moves-per-tick` | Movements per player and tick before distant ones are sent less often; [Performance](20-performance.md) |
 | `autosave-minutes` | Autosave interval in minutes; 0 means save only at shutdown |
 | `save-player-data` | Save player data |
 | `performance` | CPUs and workers; `auto` suits almost every server. [Performance](20-performance.md) |

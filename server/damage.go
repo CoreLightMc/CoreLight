@@ -621,7 +621,7 @@ func (p *Player) Respawn() {
 		return
 	}
 	for _, o := range p.Viewers() { // they see a body, if anything
-		delete(o.seen, p)
+		o.unsee(p)
 		o.Send(packet.RemoveActorPacket_Create(p.id))
 	}
 	p.dead, p.lastDamage = false, nil

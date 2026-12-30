@@ -188,14 +188,16 @@ func (a *Projectile) tick() {
 	e := &ProjectileHitEvent{Projectile: a}
 	var thing strikable // a painting or an end crystal in the way
 	if !a.spent {
-		for _, p := range a.w.players {
+		// The middle of the way, and half of it.
+		a.w.playersNear(along(from, way, 0.5), max(math.Abs(way.X), math.Abs(way.Z))/2+2, func(p *Player) bool {
 			if !p.touchable(a.w) || p == a.owner && a.age < 5 {
-				continue
+				return true
 			}
 			if t, _, ok := p.box().grow(0.3, 0.3, 0.3).ray(from, way); ok && t < end {
 				end, e.Player, e.Mob = t, p, nil
 			}
-		}
+			return true
+		})
 		reach := math.Sqrt(way.X*way.X+way.Z*way.Z) + 4
 		a.w.around(from, reach, func(o Entity) {
 			if s, ok := o.(strikable); ok {

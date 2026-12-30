@@ -124,14 +124,13 @@ func (d *DroppedItem) tick() {
 	if d.delay != 0 {
 		return
 	}
-	for _, p := range d.w.players {
+	d.w.playersNear(d.pos, 2, func(p *Player) bool {
 		if v := p.loc.Pos; p.touchable(d.w) && math.Abs(v.X-d.pos.X) < 1.3+itemSize/2 && math.Abs(v.Z-d.pos.Z) < 1.3+itemSize/2 &&
 			d.pos.Y < v.Y+2.3 && d.pos.Y+itemSize > v.Y-0.5 {
-			if d.pickUp(p); d.removed {
-				return
-			}
+			d.pickUp(p)
 		}
-	}
+		return !d.removed
+	})
 }
 
 // hurt destroys the item after a while.

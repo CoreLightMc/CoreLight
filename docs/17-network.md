@@ -41,4 +41,4 @@ The server generates the custom item and block pack automatically. It need not b
 
 ## Packets (Advanced)
 
-`server.PacketReceiveEvent` and `server.PacketSendEvent` expose network packets; `p.Send(…)` sends packets. Packet types are in `corelight/protocol`. Use these only when a simpler API is unavailable: these events fire frequently, and packets differ between game versions. `p.Protocol()` returns the player's protocol version (766 corresponds to 1.21.50).
+`server.PacketReceiveEvent` and `server.PacketSendEvent` expose network packets; `p.Send(…)` sends packets. Packet types are in `corelight/protocol`. Use these only when a simpler API is unavailable: these events fire frequently, and packets differ between game versions. While a plugin handles `PacketSendEvent`, movements can't be sent for many players together, which costs a lot of CPU time in a world with hundreds of players. `p.Protocol()` returns the player's protocol version (766 corresponds to 1.21.50).

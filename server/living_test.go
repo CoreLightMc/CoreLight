@@ -30,7 +30,8 @@ func duel(t *testing.T, proto int64) (s *Server, a, b *Player, sent *[]packet.Pa
 		at.Pos.Z += 2
 		b.loc = at
 		b.mode = Survival
-		a.seen[b], b.seen[a] = struct{}{}, struct{}{}
+		a.see(b)
+		b.see(a)
 		a.known[a.loc.Block().Chunk()], b.known[a.loc.Block().Chunk()] = struct{}{}, struct{}{}
 		On(&Context{Server: s}, Monitor, func(e *PacketSendEvent) { *sent = append(*sent, e.Packet) })
 	})
@@ -139,9 +140,9 @@ func TestFight(t *testing.T) {
 			a.loc.Yaw = 180
 			nothing("behind the back")
 			a.loc.Yaw = 0
-			delete(a.seen, b)
+			a.unsee(b)
 			nothing("someone invisible")
-			a.seen[b] = struct{}{}
+			a.see(b)
 
 			// Thorns, and a fire sword.
 			pass(hurtCooldown+1, a, b)
