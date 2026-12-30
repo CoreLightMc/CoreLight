@@ -122,7 +122,8 @@ func (w *World) saveChunk(pos world.ChunkPos, c *column) {
 	c.BlocksChanged, c.BiomesChanged, c.OtherChanged = false, false, false
 	c.saving++
 	w.write(func() {
-		err := w.storage.Save(pos, snapshot, false)
+		var err error
+		w.s.timed("saving", "writing chunks", func() { err = w.storage.Save(pos, snapshot, false) })
 		if err != nil {
 			w.s.Log.Error("chunk couldn't be saved", "world", w.folder, "err", err)
 		}

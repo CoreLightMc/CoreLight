@@ -162,7 +162,13 @@ func (s *Server) Execute(by CommandSender, line string) {
 		return
 	}
 	err := errors.New("the command crashed; the staff can find out more in the log")
-	s.protect("command /"+cmd.Name, func() { err = cmd.Run(by, args[1:]) })
+	group := "commands"
+	if cmd.ctx != nil {
+		group = pluginGroup + cmd.ctx.Plugin.Name
+	}
+	s.timed(group, "command /"+cmd.Name, func() {
+		s.protect("command /"+cmd.Name, func() { err = cmd.Run(by, args[1:]) })
+	})
 	cmd.answer(by, err)
 }
 

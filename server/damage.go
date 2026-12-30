@@ -422,7 +422,7 @@ func (p *Player) touchEntity(e Entity, attack bool) {
 		return
 	}
 	if n != nil && n.OnClick != nil {
-		n.OnClick(p)
+		p.s.callback("click on an NPC", n.OnClick, func() { n.OnClick(p) })
 	}
 	switch e := e.(type) {
 	case *Mob:

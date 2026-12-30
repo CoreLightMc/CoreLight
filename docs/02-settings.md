@@ -94,6 +94,7 @@ chunk-ticking:
 | Command | Purpose |
 |---|---|
 | `/help`, `/list`, `/version`, `/plugins`, `/status` | Information |
+| `/timings` | Measures which world, plugin and part of the game needs the time; [Performance](20-performance.md) |
 | `/op`, `/deop`, `/kick`, `/ban`, `/pardon`, `/banlist`, `/ban-ip`, `/pardon-ip`, `/whitelist` | Player administration |
 | `/me`, `/tell`, `/say`, `/title` | Messaging |
 | `/gamemode`, `/defaultgamemode`, `/spawnpoint`, `/give`, `/clear`, `/enchant`, `/effect`, `/xp`, `/kill` | Players |

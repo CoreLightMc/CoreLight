@@ -206,6 +206,7 @@ func TestCommandsAndPermissions(t *testing.T) {
 }
 
 func TestForms(t *testing.T) {
+	p := &Player{s: &Server{}}
 	var got []any
 	menu := &Menu{Buttons: []Button{{Text: "a"}, {Text: "b", OnClick: func(*Player) { got = append(got, "b") }}}, OnClose: func(*Player) { got = append(got, "closed") }}
 	form := &CustomForm{Fields: []Field{Label{"x"}, Input{}, Toggle{}, Slider{Min: 1, Max: 5}, Dropdown{Options: []string{"p", "q"}}},
@@ -224,7 +225,7 @@ func TestForms(t *testing.T) {
 	}
 	for _, x := range tests {
 		got = nil
-		if ok := x.f.answer(nil, []byte(x.data)); ok != x.ok || !reflect.DeepEqual(got, x.want) {
+		if ok := x.f.answer(p, []byte(x.data)); ok != x.ok || !reflect.DeepEqual(got, x.want) {
 			t.Errorf("%s: %v %v", x.data, ok, got)
 		}
 	}

@@ -221,7 +221,9 @@ func (v *inventoryView) dropMenu() *ChestMenu {
 func (m *ChestMenu) left(p *Player) {
 	m.exit(p)
 	if m.OnClose != nil {
-		p.s.protect("closing a menu", func() { m.OnClose(p) })
+		p.s.callback("closing a chest menu", m.OnClose, func() {
+			p.s.protect("closing a menu", func() { m.OnClose(p) })
+		})
 	}
 }
 
@@ -276,7 +278,9 @@ func (v *inventoryView) clicks(changes []SlotChange) bool {
 			f = o.OnClick
 		}
 		if f != nil {
-			v.p.s.protect("a click in a menu", func() { f(c) })
+			v.p.s.callback("click in a chest menu", f, func() {
+				v.p.s.protect("a click in a menu", func() { f(c) })
+			})
 		}
 		ok = ok && c.allow
 	}

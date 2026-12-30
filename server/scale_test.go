@@ -98,6 +98,9 @@ func (g *gauge) start() {
 	if os.Getenv("SCALE_NOGATE") != "" {
 		g.s.workers.gate = nil
 	}
+	if os.Getenv("SCALE_TIMINGS") != "" { // to see what taking them costs
+		_ = g.s.takeTimings(time.Hour, func(string, string, error) {})
+	}
 }
 
 func (g *gauge) player(w *World, i int, at Vec3, view int) *Player {

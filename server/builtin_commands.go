@@ -296,6 +296,43 @@ func (s *Server) registerCommands() {
 		}
 		return nil
 	}, "tps")
+	add("timings", "[seconds|stop]", "Measures what needs the time", [][]Param{{{Name: "seconds", Type: Integer, Optional: true}}, {{Name: "action", Options: []string{"stop"}}}},
+		func(by CommandSender, args []string) error {
+			seconds := 60
+			switch {
+			case len(args) > 1:
+				return ErrUsage
+			case len(args) == 1 && strings.EqualFold(args[0], "stop"):
+				r := s.recording.Load()
+				if r == nil {
+					return errors.New("no timings are being taken")
+				}
+				r.end()
+				return nil
+			case len(args) == 1:
+				n, err := strconv.Atoi(args[0])
+				if err != nil {
+					return ErrUsage
+				}
+				if n < 1 || n > 3600 {
+					return errors.New("timings can be taken for 1 to 3600 seconds")
+				}
+				seconds = n
+			}
+			err := s.takeTimings(time.Duration(seconds)*time.Second, func(short, file string, err error) {
+				if err != nil {
+					s.Log.Error("timings couldn't be saved", "err", err)
+				} else {
+					s.Log.Info("timings are ready", "file", file)
+					short += "\n§6Everything is in the file§f " + file
+				}
+				by.SendMessage(short)
+			})
+			if err == nil {
+				by.SendMessage(fmt.Sprintf("Timings are being taken for %d seconds. Play as usual; /timings stop shows them earlier.", seconds))
+			}
+			return err
+		})
 	add("gamemode", "<mode> [player]", "Changes the game mode", [][]Param{{{Name: "mode", Options: modes}, {Name: "player", Type: Target, Optional: true}}},
 		func(by CommandSender, args []string) error {
 			if len(args) == 0 {

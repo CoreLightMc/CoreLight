@@ -30,6 +30,9 @@ type loop struct {
 	meter  meter
 	gate   *gate // nil if the loop needs no place
 	place  *place
+
+	recording *recording // that the clock belongs to
+	clock     *clock     // nil if nobody wants to know
 }
 
 func (l *loop) init() { l.wake, l.ended = make(chan struct{}, 1), make(chan struct{}) }
@@ -100,16 +103,21 @@ func (l *loop) run(s *Server, tick func(), over func() bool) {
 				continue
 			}
 			l.enter(next)
+			l.keepTime(s)
 			l.work(s, next, true)
 			l.leave()
 			continue
 		}
 		l.enter(next)
+		l.keepTime(s)
 		now = time.Now()
+		at := l.clock.begin("other", "the rest of the ticks")
 		s.protect("tick", tick)
 		l.depart(s)
+		l.clock.end(at)
 		end := time.Now()
 		took := end.Sub(now)
+		l.clock.ticked(took)
 		due := next
 		// One tick that is late is made up for. If there are more, the time for them is lost.
 		next = next.Add(tickTime)
@@ -128,6 +136,7 @@ func (l *loop) run(s *Server, tick func(), over func() bool) {
 		}
 		l.leave()
 	}
+	l.stopTime()
 }
 
 func (l *loop) enter(due time.Time) {
@@ -169,8 +178,10 @@ func (l *loop) work(s *Server, until time.Time, yield bool) {
 		l.doing[l.at] = nil
 		l.at++
 		any = true
+		at := l.clock.begin("other", "work between the ticks")
 		s.protect("work", f)
 		l.depart(s)
+		l.clock.end(at)
 		if now = time.Now(); !until.IsZero() && !now.Before(until) {
 			break
 		}

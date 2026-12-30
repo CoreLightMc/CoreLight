@@ -52,10 +52,10 @@ func (m *Menu) answer(p *Player, data []byte) bool {
 	}
 	if i == nil {
 		if m.OnClose != nil {
-			m.OnClose(p)
+			p.s.callback("form", m.OnClose, func() { m.OnClose(p) })
 		}
 	} else if f := m.Buttons[*i].OnClick; f != nil {
-		f(p)
+		p.s.callback("form", f, func() { f(p) })
 	}
 	return true
 }
@@ -76,7 +76,7 @@ func (d *Dialog) answer(p *Player, data []byte) bool {
 		return false
 	}
 	if d.OnAnswer != nil {
-		d.OnAnswer(p, yes != nil && *yes)
+		p.s.callback("form", d.OnAnswer, func() { d.OnAnswer(p, yes != nil && *yes) })
 	}
 	return true
 }
@@ -186,7 +186,7 @@ func (c *CustomForm) answer(p *Player, data []byte) bool {
 	}
 	if values == nil {
 		if c.OnClose != nil {
-			c.OnClose(p)
+			p.s.callback("form", c.OnClose, func() { c.OnClose(p) })
 		}
 		return true
 	}
@@ -210,7 +210,7 @@ func (c *CustomForm) answer(p *Player, data []byte) bool {
 		return false
 	}
 	if c.OnSubmit != nil {
-		c.OnSubmit(p, out)
+		p.s.callback("form", c.OnSubmit, func() { c.OnSubmit(p, out) })
 	}
 	return true
 }

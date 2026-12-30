@@ -401,10 +401,15 @@ func (w *World) tickEntities() {
 
 // tickEntity is protect without making a text for each entity.
 func (w *World) tickEntity(e Entity) {
+	c, at := w.clock, 0
+	if c != nil {
+		at = c.begin("entities", e.Kind())
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			w.s.Log.Error("tick of "+e.Kind()+" crashed", "panic", r, "stack", stack())
 		}
+		c.end(at)
 	}()
 	e.tick()
 }

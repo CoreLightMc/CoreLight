@@ -516,7 +516,10 @@ func (p *Player) tick() {
 	if p.closed.Load() || p.stage == stagePacks || p.viewDistance == 0 {
 		return
 	}
+	c := p.loc.World.clock
+	at := c.begin("chunks", "sending")
 	p.sendChunks()
+	c.end(at)
 	p.checkArrival()
 	if p.joined.Load() {
 		if p.live(); p.closed.Load() {
@@ -633,13 +636,17 @@ func (w *World) encode(pos world.ChunkPos, c *column, proto int64, ps *chunkWait
 	snapshot, comp := c.Clone(), w.s.compression()
 	work := func() (b []byte) {
 		err := errors.New("encoding it failed")
-		w.s.protect("encoding a chunk", func() { b, err = encodeChunk(pos, snapshot, proto, comp) })
+		w.s.timed("chunks", "encoding", func() {
+			w.s.protect("encoding a chunk", func() { b, err = encodeChunk(pos, snapshot, proto, comp) })
+		})
 		if err != nil {
 			w.s.Log.Error("chunk couldn't be sent", "world", w.folder, "x", pos.X, "z", pos.Z, "err", err)
 		}
 		return b
 	}
 	done := func(b []byte) {
+		at := w.clock.begin("chunks", "sending")
+		defer w.clock.end(at)
 		c.encoded[proto] = encodedChunk{snapshot.Version, b}
 		if ps.players = slices.DeleteFunc(ps.players, func(p *Player) bool { return !p.wants(w, pos) }); len(ps.players) > 0 && c.Version != snapshot.Version { // changed meanwhile
 			ps.tries++

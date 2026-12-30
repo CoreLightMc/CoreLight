@@ -54,4 +54,5 @@ PHP plugins cannot run directly and must be rewritten in Go. The main difference
 | libasynql, `mysqli` | `ctx.MySQL()` with `server.AsyncFor`; [databases](14-database.md). |
 | InvMenu | `server.NewChestMenu("Title", 27)`, `p.OpenMenu(m)`; [chest menus](08-chest-menu.md). |
 | Customies | `item.Register(…)`, `block.Register(…)`; custom [items](15-custom-items.md) and [blocks](16-custom-blocks.md). |
+| `/timings on`, `/timings paste` | `/timings 60`; the result is a file in `timings/` ([Performance](20-performance.md)) |
 | `plugin.yml`: `depend`, `permissions`, `commands` | `Plugin.Depend`, `s.AddPermission`, `ctx.AddCommand` |

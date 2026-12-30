@@ -73,7 +73,47 @@ if st := w.Stats(); st.TPS < 18 {
 
 `s.Memory()` returns the memory in use and the limit in bytes.
 
+## Timings: what needs the time
+
+`/status` tells which world is slow. `/timings` tells why. It needs the permission `pocketmine.command.timings`, which operators have, and also works in the console.
+
+| Command | What it does |
+|---|---|
+| `/timings` | Measures for 60 seconds |
+| `/timings 300` | Measures for 300 seconds; up to 3600 |
+| `/timings stop` | Ends it early and shows the result |
+
+Measure while the server is as busy as when it's slow. At the end you get a short report, and everything is in a file such as `timings/2026-12-30_19-07-54.txt` in the server's folder:
+
+```
+World world: 20.0 TPS, 31.4% busy, 1200 ticks, 5.90 ms on average, 14.20 ms at most, 0 longer than 50 ms
+     Time   ms/tick      Calls   Average ms   Longest ms   Part
+   18.20%     9.100      24000       0.4550       12.300   plugin Shop: event PlayerMoveEvent
+    6.10%     3.050     360000       0.0102        0.900   entities: minecraft:zombie
+```
+
+- Each world has its own table, the busiest first. A world has 50 ms for a tick, so all parts together should stay well below 100%.
+- **Time** is how long the world was occupied with this part. What ran within it counts for itself: a plugin's event isn't in the time of the packet that caused it.
+- **Longest** is the longest single call. If it's more than about 20 ms, everyone in that world can feel it, even if the average is small.
+- At the end of the file are the sums of all plugins, and the work outside the loops, such as `Async` and chunks. That doesn't hold up a world; for a database, much of it is waiting.
+
+| Part | Meaning |
+|---|---|
+| `plugin Shop: event …`, `task`, `async task`, `command /…`, `form`, … | Code of this plugin. `async task` in a world is what is done with the result. |
+| `packets: …` | What players do. `PlayerAuthInputPacket` is walking and looking. |
+| `players: ticks`, `players: sending movements` | Hunger, effects and the like; telling players where the others are |
+| `entities: …` | Each kind of entity |
+| `blocks: …`, `systems: …` | Water, sand, furnaces, growing plants |
+| `chunks: …`, `saving: …` | Loading, sending and saving the land |
+| `chunks: needed at once, so the world waited for the disk` | A plugin or command wants a block where nothing is loaded |
+| `other: …` | What isn't listed on its own |
+
+What the network does, such as compressing and encrypting, runs outside the loops and isn't measured. Times are real time, so they are too long if other programs take the CPU away. On Windows the clock goes in steps of about half a millisecond, so single short calls show 0 there; over many calls the sum is still about right. Measuring costs about 0.1 µs for each call in the list; without it, the server only checks that nobody is measuring. `SCALE_TIMINGS=1` lets `TestScale` measure all the time, to see the difference.
+
 ## Finding the cause
+
+Take timings first; they name the part. These are the usual cases:
+
 
 | What you see | Likely cause |
 |---|---|

@@ -474,7 +474,7 @@ When the user has an error:
 | a panic that says that something is used outside its loop | rule 1 of section 4 |
 | `fatal error: concurrent map writes` | rule 4 of section 4 |
 | the log warns of a database used in a game loop | put it into `server.AsyncFor` |
-| `a tick took very long`, `work has to wait for very long` | a plugin does too much in that loop; see [docs/20-performance.md](docs/20-performance.md) |
+| `a tick took very long`, `work has to wait for very long` | a plugin does too much in that loop. `/timings 60` measures which one and in which event; the report is in `timings/`. See [docs/20-performance.md](docs/20-performance.md) |
 | players see "Unknown command" | the command needs a permission that they don't have |
 
 Ask the user for the lines of the log around the error, but never for `corelight.yml`, `nethernet.key` or passwords.
@@ -501,7 +501,7 @@ Ask the user for the lines of the log around the error, but never for `corelight
 | [docs/17-network.md](docs/17-network.md) | proxies, NetherNet, resource packs, packets |
 | [docs/18-from-php.md](docs/18-from-php.md) | what the parts of a PHP plugin are called here |
 | [docs/19-develop.md](docs/19-develop.md) | working on CoreLight itself |
-| [docs/20-performance.md](docs/20-performance.md) | CPUs, memory, `w.Stats()`, `s.Memory()`, finding what is slow |
+| [docs/20-performance.md](docs/20-performance.md) | CPUs, memory, `w.Stats()`, `s.Memory()`, finding what is slow with `/timings` |
 | [docs/21-architecture.md](docs/21-architecture.md) | how CoreLight itself is built; not needed for plugins |
 | [examples/hello](examples/hello/hello.go) | config, events, command, form, task |
 | [examples/shop](examples/shop/shop.go) | a shop in a chest menu |

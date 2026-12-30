@@ -51,7 +51,12 @@ func (c *Context) atEnd(f func()) {
 }
 
 func (c *Context) protect(what string, f func()) {
-	c.Server.protect(what+" of plugin "+c.Plugin.Name, f)
+	name := what + " of plugin " + c.Plugin.Name
+	if c.Server.recording.Load() == nil {
+		c.Server.protect(name, f)
+		return
+	}
+	c.Server.timed(pluginGroup+c.Plugin.Name, what, func() { c.Server.protect(name, f) })
 }
 
 // Folder is where the plugin keeps its files: plugin_data/<name>. It's made if needed.

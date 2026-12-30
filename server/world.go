@@ -359,8 +359,10 @@ func (w *World) column(pos world.ChunkPos) *column {
 	w.mine()
 	c := w.chunks[pos]
 	if c == nil {
+		at := w.clock.begin("chunks", "needed at once, so the world waited for the disk")
 		raw, err := w.read(pos)
 		c = w.add(pos, raw, err)
+		w.clock.end(at)
 	}
 	c.idle = w.now
 	return c
@@ -379,6 +381,8 @@ func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 	}
 	arrive := func(c *world.Chunk, err error) {
 		w.Do(func() {
+			at := w.clock.begin("chunks", "arriving")
+			defer w.clock.end(at)
 			fs := w.coming[pos]
 			delete(w.coming, pos)
 			col := w.add(pos, c, err)
@@ -392,7 +396,9 @@ func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 		c, err := (*world.Chunk)(nil), errors.New("reading it failed")
 		func() {
 			defer w.disk.Done()
-			w.s.protect("reading a chunk", func() { c, err = w.load(pos) })
+			w.s.timed("chunks", "reading", func() {
+				w.s.protect("reading a chunk", func() { c, err = w.load(pos) })
+			})
 		}()
 		if !errors.Is(err, world.ErrNoChunk) {
 			arrive(c, err)
@@ -404,7 +410,9 @@ func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 			}
 			saved := c
 			c, err := (*world.Chunk)(nil), errors.New("making it failed")
-			w.s.protect("making a chunk", func() { c, err = w.make(pos, saved), nil })
+			w.s.timed("chunks", "making new ones", func() {
+				w.s.protect("making a chunk", func() { c, err = w.make(pos, saved), nil })
+			})
 			arrive(c, err)
 		})
 	})
@@ -427,20 +435,28 @@ func (w *World) tick() {
 	w.tickSystems(begun)
 	w.entityCount.Store(int64(len(w.entities)))
 	w.tickingCount.Store(int64(len(w.nowTicking)))
+	at := w.clock.begin("players", "sending movements")
 	w.s.protect("sending movements", w.sendTrails)
+	w.clock.end(at)
+	at = w.clock.begin("chunks", "leaving the memory")
 	w.cleanUp()
+	w.clock.end(at)
 }
 
 // happen is everything that happens in a tick.
 func (w *World) happen(players []*Player) {
 	for _, p := range players {
+		at := w.clock.begin("players", "ticks")
 		w.s.protect("tick of a player", p.tick)
+		w.clock.end(at)
 	}
+	at := w.clock.begin("saving", "collecting what has changed")
 	if n := int64(w.s.Conf.AutosaveMinutes) * 60 * TicksPerSecond; n > 0 && (w.now+w.saveAt)%n == 0 && !w.s.noSaving.Load() {
 		w.saveAll()
 	} else {
 		w.saveMore()
 	}
+	w.clock.end(at)
 	if !w.TimeStopped {
 		w.time++
 	}
@@ -451,9 +467,13 @@ func (w *World) happen(players []*Player) {
 	}
 	w.tickSleep()
 	w.tickEntities()
+	at = w.clock.begin("blocks", "furnaces and the like")
 	w.tickMachines()
+	w.clock.end(at)
 	w.runLater()
+	at = w.clock.begin("blocks", "planned ticks")
 	w.tickScheduled()
+	w.clock.end(at)
 }
 
 // cleanUp takes chunks out of the memory that nobody needs.

@@ -83,7 +83,9 @@ func (w *World) tickSystems(begun time.Time) {
 		if least := time.Now().Add(systemsLeast); t.until.Before(least) {
 			t.until = least
 		}
+		at := w.clock.begin("systems", s.name)
 		w.s.protect(s.name, func() { s.turn(&t) })
+		w.clock.end(at)
 		if t.over {
 			s.cut++
 		}

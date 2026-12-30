@@ -41,6 +41,7 @@ Goal: A standalone server software capable of hosting a complete server without 
 - Guides for each subsystem in `docs/` and a comprehensive [AI.md](../AI.md) for AI agents; the code in the guides is compiled during tests.
 - **Multi-core:** each world has its own loop, with safe player transfers between worlds.
 - **One CPU budget:** ticks, chunks and calculations share the CPUs, with 1 CPU as well; files are read and written outside the loops, and `/status` shows the real number of ticks.
+- **Timings:** `/timings` measures how much time each world, plugin, event, entity and packet needs.
 - Ideas from Dragonfly: read-only worlds, scheduling that follows players, per-viewer names, boss bars, hiding parts of the HUD, movement locking, item cooldowns, and named particles and sounds.
 
 ## Remaining work, in order

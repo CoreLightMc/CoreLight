@@ -32,7 +32,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.7.1"
+	Version = "0.7.2"
 )
 
 // Server is a running server.
@@ -74,7 +74,8 @@ type Server struct {
 	memory       *memory
 	maxWrites    int // how many chunks of a world may wait for the disk
 	worldGate    *gate
-	disk         *pool // work that waits for files
+	recording    atomic.Pointer[recording] // nil unless timings are being taken
+	disk         *pool                     // work that waits for files
 	files        playerFiles
 
 	mu          sync.RWMutex // for what follows
@@ -481,7 +482,12 @@ func (s *Server) accept(c *network.Conn) {
 		}
 		p.Do(func() {
 			defer func() { <-waiting }()
+			c, at := p.loop().clock, 0
+			if c != nil {
+				at = c.begin("packets", pk.PacketName())
+			}
 			p.handle(pk)
+			c.end(at)
 		})
 	}, func(err error) error {
 		s.Log.Debug("packet not understood", "player", p.Name(), "err", err)
