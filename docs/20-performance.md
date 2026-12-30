@@ -113,6 +113,10 @@ SCALE=mixed,crowded GOMAXPROCS=2 go test ./server -run TestScale -v
 
 `GOMAXPROCS` limits Go. To limit the whole process, use `taskset -c 0,1` on Linux or `start /affinity 3` on Windows. Always compare two versions on the same computer, in turns, and more than once: other programs and the temperature of the CPU change the results. The loads show which version is better, not how many players a server can hold.
 
+### Real connections
+
+160 bots of four game versions in one flat world, over RakNet on the same computer (Windows, 8 CPUs, one run each): v0.6.6 kept 20 TPS with the world 14 to 15% busy, v0.6.9 kept 20 TPS with 2 to 4%. The bots needed CPU time of their own, and there was no real network in between. 500 real connections have not been measured yet.
+
 ### Results of v0.6.6
 
 Before (v0.6.0) and after, on a shared Linux server with a Xeon E5-2667 v4, at the lowest priority on 1, 2, 4 and 8 logical CPUs. Each cell has the ticks per second of the slowest world and the longest gap between two ticks in 99% of cases. All values are the averages of two runs, except in the last three rows, which were measured once.
