@@ -47,6 +47,7 @@ type handler struct {
 	plugin         *Context
 	priority       Priority
 	evenIfCanceled bool
+	what           string // for the log and the timings
 	call           func(any)
 }
 
@@ -90,19 +91,31 @@ func OnAll[E any](ctx *Context, p Priority, f func(*E)) { listen(ctx, p, true, f
 func listen[E any](ctx *Context, p Priority, all bool, f func(*E)) {
 	t := reflect.TypeFor[E]()
 	ctx.Server.events.change(func(m map[reflect.Type][]handler) {
-		hs := append(slices.Clone(m[t]), handler{ctx, p, all, func(e any) { f(e.(*E)) }})
+		hs := append(slices.Clone(m[t]), handler{ctx, p, all, "event " + t.Name(), func(e any) { f(e.(*E)) }})
 		slices.SortStableFunc(hs, func(a, b handler) int { return int(a.priority - b.priority) })
 		m[t] = hs
 	})
 }
 
 // Call passes an event to its handlers and returns it. Plugins can call events of their own types as well.
-func Call[E any](s *Server, e *E) *E {
+func Call[E any](s *Server, e *E) *E { return callIn(nil, s, e) }
+
+// emit is Call for an event of a player or world, in the loop where they are. While timings are taken it's much faster, because
+// it needn't find out which loop this is.
+func emit[E any](at interface{ calling() (*Server, *loop) }, e *E) *E {
+	s, l := at.calling()
+	return callIn(l, s, e)
+}
+
+func (p *Player) calling() (*Server, *loop) { return p.s, p.loop() }
+func (w *World) calling() (*Server, *loop)  { return w.s, &w.loop }
+
+func callIn[E any](l *loop, s *Server, e *E) *E {
 	for _, h := range s.events.of(reflect.TypeFor[E]()) {
 		if c, ok := any(e).(cancellable); ok && c.Cancelled() && !h.evenIfCanceled {
 			continue
 		}
-		h.plugin.protect("event "+reflect.TypeFor[E]().Name(), func() { h.call(e) })
+		h.plugin.protectIn(l, h.what, func() { h.call(e) })
 	}
 	return e
 }

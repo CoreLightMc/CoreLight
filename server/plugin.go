@@ -50,13 +50,20 @@ func (c *Context) atEnd(f func()) {
 	c.ends = append(c.ends, f)
 }
 
-func (c *Context) protect(what string, f func()) {
-	name := what + " of plugin " + c.Plugin.Name
+func (c *Context) protect(what string, f func()) { c.protectIn(nil, what, f) }
+
+// protectIn is protect in a loop that is known, or nil.
+func (c *Context) protectIn(l *loop, what string, f func()) {
 	if c.Server.recording.Load() == nil {
-		c.Server.protect(name, f)
+		c.run(what, f)
 		return
 	}
-	c.Server.timed(pluginGroup+c.Plugin.Name, what, func() { c.Server.protect(name, f) })
+	c.Server.timedIn(l, pluginGroup+c.Plugin.Name, what, func() { c.run(what, f) })
+}
+
+func (c *Context) run(what string, f func()) {
+	defer c.Server.rescue(what, c.Plugin.Name)
+	f()
 }
 
 // Folder is where the plugin keeps its files: plugin_data/<name>. It's made if needed.

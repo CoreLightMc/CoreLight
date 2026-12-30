@@ -98,7 +98,7 @@ func (p *Player) startBreaking(pos world.BlockPos, face int64) {
 	if id == block.Air() || face < 0 || face > 5 {
 		return
 	}
-	if Call(p.s, &PlayerInteractEvent{Player: p, World: w, Pos: pos, Block: id, Face: int(face), Left: true, Item: p.HeldItem()}).Cancelled() {
+	if emit(p, &PlayerInteractEvent{Player: p, World: w, Pos: pos, Block: id, Face: int(face), Left: true, Item: p.HeldItem()}).Cancelled() {
 		p.resend(pos, id)
 		return
 	}
@@ -246,7 +246,7 @@ func (p *Player) breakBlock(pos world.BlockPos) bool {
 	} else if isShulker(id.Name()) && w.Tile(pos).GetListTag("Items").Len() > 0 {
 		e.Drops = w.drops(pos, id, tool)
 	}
-	if Call(p.s, e).Cancelled() {
+	if emit(p, e).Cancelled() {
 		p.resend(pos, id)
 		return false
 	}

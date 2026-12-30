@@ -21,7 +21,7 @@ func Async[T any](c *Context, work func() T, done func(T)) {
 		if ok && done != nil {
 			c.Server.Do(func() {
 				if c.enabled.Load() {
-					c.protect("async task", func() { done(v) })
+					c.protectIn(&c.Server.loop, "async task", func() { done(v) })
 				}
 			})
 		}
@@ -54,7 +54,7 @@ func outside[T any](c *Context, at Place, work func() (T, error), done func(T, e
 		}
 		return
 	}
-	at.Do(c.guarded(func() { done(v, err) }))
+	at.Do(c.guarded(at, func() { done(v, err) }))
 }
 
 const (

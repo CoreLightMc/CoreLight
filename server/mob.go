@@ -106,7 +106,7 @@ func (w *World) SpawnMob(kind string, at Location) *Mob {
 		return nil
 	}
 	m := w.newMob(kind, at)
-	if Call(w.s, &MobSpawnEvent{Mob: m, World: w}).Cancelled() || !w.spawn(m) {
+	if emit(w, &MobSpawnEvent{Mob: m, World: w}).Cancelled() || !w.spawn(m) {
 		return nil
 	}
 	return m
@@ -333,7 +333,7 @@ func (m *Mob) hurt(e *MobDamageEvent) bool {
 	if cooling && m.last >= base || m.Invulnerable && e.Cause != BySuicide {
 		e.Cancel()
 	}
-	if Call(m.w.s, e).Cancelled() || !m.Alive() {
+	if emit(m.w, e).Cancelled() || !m.Alive() {
 		return false
 	}
 	m.last = base
@@ -398,7 +398,7 @@ func (m *Mob) die(cause Cause, by *Player) {
 			}
 		}
 	}
-	Call(m.w.s, e)
+	emit(m.w, e)
 	if m.removed {
 		return
 	}

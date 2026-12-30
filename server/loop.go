@@ -382,7 +382,7 @@ func (p *Player) arrive(to Location) {
 	default:
 		p.appear()
 		if p.joined.Load() {
-			Call(p.s, &PlayerChangeWorldEvent{Player: p, From: from, To: w})
+			emit(p, &PlayerChangeWorldEvent{Player: p, From: from, To: w})
 		}
 	}
 	if f := p.arrived; f != nil && !p.left && p.to == nil {

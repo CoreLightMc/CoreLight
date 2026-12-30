@@ -134,7 +134,7 @@ func (p *Player) editBook(pk *packet.BookEditPacket) {
 	if signed && old.CustomName() != "" {
 		now = now.WithCustomName(old.CustomName())
 	}
-	e := Call(p.s, &PlayerEditBookEvent{Player: p, Old: old, New: now, Signed: signed})
+	e := emit(p, &PlayerEditBookEvent{Player: p, Old: old, New: now, Signed: signed})
 	if e.Cancelled() || !p.inv.Item(slot).Equal(old) {
 		refuse()
 		return
@@ -199,7 +199,7 @@ func (p *Player) turnPage(pk *packet.LecternUpdatePacket) {
 	if err != nil || t.GetCompoundTag("book").Len() == 0 || pk.Page < 0 || int(pk.Page) >= max(1, len(BookPages(s))) || pk.Page == t.GetInt("page") {
 		return
 	}
-	e := Call(p.s, &LecternPageChangeEvent{Player: p, World: w, Pos: pos, Page: int(pk.Page)})
+	e := emit(p, &LecternPageChangeEvent{Player: p, World: w, Pos: pos, Page: int(pk.Page)})
 	if e.Cancelled() || w.loaded(pos) != id {
 		w.refresh(pos)
 		return

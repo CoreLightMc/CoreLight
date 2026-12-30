@@ -342,7 +342,7 @@ func (v *inventoryView) forgetBox() {
 	for _, part := range b.parts {
 		part.look(v.p, false)
 	}
-	Call(v.p.s, &InventoryCloseEvent{Player: v.p, World: b.parts[0].w, Pos: b.parts[0].pos, Inventory: b.parts[0].Inventory})
+	emit(v.p, &InventoryCloseEvent{Player: v.p, World: b.parts[0].w, Pos: b.parts[0].pos, Inventory: b.parts[0].Inventory})
 }
 
 func (v *inventoryView) setClosing(on bool) {

@@ -39,13 +39,13 @@ type Place interface{ Do(func()) bool }
 // LaterFor is Later for work with a player or world: f runs in the right loop, wherever the player is by then. If the
 // player has left or the world is closed, f doesn't run.
 func (c *Context) LaterFor(at Place, ticks int64, f func()) *Task {
-	return c.Later(ticks, func() { at.Do(c.guarded(f)) })
+	return c.Later(ticks, func() { at.Do(c.guarded(at, f)) })
 }
 
 // EveryFor is Every for work with a player or world. It ends by itself when the player leaves or the world is closed.
 func (c *Context) EveryFor(at Place, ticks int64, f func()) *Task {
 	t := &Task{ctx: c, period: max(1, ticks)}
-	work := c.guarded(func() {
+	work := c.guarded(at, func() {
 		if !t.done.Load() {
 			f()
 		}
@@ -59,12 +59,26 @@ func (c *Context) EveryFor(at Place, ticks int64, f func()) *Task {
 	return t
 }
 
-func (c *Context) guarded(f func()) func() {
+// guarded is what at.Do gets for a task.
+func (c *Context) guarded(at Place, f func()) func() {
 	return func() {
 		if c.enabled.Load() {
-			c.protect("task", f)
+			c.protectIn(loopOf(at), "task", f)
 		}
 	}
+}
+
+// loopOf is the loop where at.Do runs, for what runs there. It's nil if nobody knows.
+func loopOf(at Place) *loop {
+	switch at := at.(type) {
+	case *Player:
+		return at.loop()
+	case *World:
+		return &at.loop
+	case *Server:
+		return &at.loop
+	}
+	return nil
 }
 
 func (c *Context) schedule(delay, period int64, f func()) *Task {
@@ -134,7 +148,7 @@ func (s *Server) runTasks() {
 		if t.period == 0 {
 			t.done.Store(true)
 		}
-		t.ctx.protect("task", t.run)
+		t.ctx.protectIn(&s.loop, "task", t.run)
 	}
 	s.mu.Lock()
 	for _, t := range due {

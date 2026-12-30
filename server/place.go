@@ -65,7 +65,7 @@ func (p *Player) clickBlock(d *types.UseItemTransactionData) {
 		p.showAround(pos, face)
 		return
 	}
-	if Call(p.s, &PlayerInteractEvent{Player: p, World: w, Pos: pos, Block: id, Face: int(face), Item: p.HeldItem()}).Cancelled() {
+	if emit(p, &PlayerInteractEvent{Player: p, World: w, Pos: pos, Block: id, Face: int(face), Item: p.HeldItem()}).Cancelled() {
 		p.showAround(pos, face)
 		return
 	}
@@ -129,7 +129,7 @@ func (p *Player) place(clicked world.BlockPos, face block.Face, hit Vec3) bool {
 			return false
 		}
 	}
-	e := Call(p.s, &BlockPlaceEvent{Player: p, World: w, Pos: at, Block: changes[0].Block, Item: held, Against: clicked})
+	e := emit(p, &BlockPlaceEvent{Player: p, World: w, Pos: at, Block: changes[0].Block, Item: held, Against: clicked})
 	if e.Cancelled() || p.closed.Load() || p.loc.World != w || !p.HeldItem().Equal(held) {
 		return false
 	}

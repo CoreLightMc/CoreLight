@@ -253,7 +253,7 @@ func (p *Player) selectSlot(slot int) bool {
 	if slot == p.held {
 		return true
 	}
-	if Call(p.s, &PlayerItemHeldEvent{Player: p, Slot: slot, Item: p.inv.Item(slot)}).Cancelled() {
+	if emit(p, &PlayerItemHeldEvent{Player: p, Slot: slot, Item: p.inv.Item(slot)}).Cancelled() {
 		return false
 	}
 	p.held = slot
@@ -267,7 +267,7 @@ func (p *Player) pickBlock(s item.Stack) {
 	if s.Empty() || slot < 0 && p.mode != Creative {
 		return
 	}
-	if Call(p.s, &PlayerBlockPickEvent{Player: p, Item: s}).Cancelled() {
+	if emit(p, &PlayerBlockPickEvent{Player: p, Item: s}).Cancelled() {
 		return
 	}
 	if slot < 0 {
@@ -297,7 +297,7 @@ func (p *Player) useHeld() {
 		p.view.sendAll = true
 		return
 	}
-	if Call(p.s, &PlayerItemUseEvent{Player: p, Item: s}).Cancelled() {
+	if emit(p, &PlayerItemUseEvent{Player: p, Item: s}).Cancelled() {
 		return
 	}
 	if c := s.Custom(); c != nil && c.Cooldown > 0 && c.Food == nil {

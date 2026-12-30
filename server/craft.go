@@ -79,7 +79,7 @@ func (p *Player) openTable(at world.BlockPos, id block.ID) (done bool) {
 	if k.station == stationBeacon {
 		t.accepts = func(_ int, s item.Stack) bool { return beaconPayment(s) }
 	}
-	if Call(p.s, &InventoryOpenEvent{Player: p, World: w, Pos: at, Inventory: t.Inventory}).Cancelled() {
+	if emit(p, &InventoryOpenEvent{Player: p, World: w, Pos: at, Inventory: t.Inventory}).Cancelled() {
 		return true
 	}
 	v := p.view
@@ -115,7 +115,7 @@ func (v *inventoryView) forgetTable() {
 			v.p.Give(s)
 		}
 	}
-	Call(v.p.s, &InventoryCloseEvent{Player: v.p, World: t.w, Pos: t.pos, Inventory: t.Inventory})
+	emit(v.p, &InventoryCloseEvent{Player: v.p, World: t.w, Pos: t.pos, Inventory: t.Inventory})
 }
 
 // station is where the player is making things.
@@ -337,7 +337,7 @@ func (w *World) shelves(p world.BlockPos) (n int) {
 
 func (p *Player) offerEnchantments(t *openTable) {
 	options := item.EnchantOptions(t.Item(0), p.enchantSeed, t.w.shelves(t.pos))
-	options = Call(p.s, &PlayerEnchantOptionsEvent{Player: p, World: t.w, Pos: t.pos, Item: t.Item(0), Options: options}).Options
+	options = emit(p, &PlayerEnchantOptionsEvent{Player: p, World: t.w, Pos: t.pos, Item: t.Item(0), Options: options}).Options
 	t.offers = map[int64]enchantOffer{}
 	list := []*types.EnchantOption{}
 	last := int64(item.ForProtocol(int32(p.Protocol())).LastEnchantment())
@@ -421,7 +421,7 @@ func (t *transaction) anvil(name *string) error {
 	if with.Empty() {
 		c.Cost = min(c.Cost, mostLevels) // a new name is always possible
 	}
-	e := Call(p.s, &PlayerUseAnvilEvent{Player: p, World: table.w, Pos: table.pos, Item: in, Material: with.WithCount(c.Used), Result: c.Item, Cost: c.Cost})
+	e := emit(p, &PlayerUseAnvilEvent{Player: p, World: table.w, Pos: table.pos, Item: in, Material: with.WithCount(c.Used), Result: c.Item, Cost: c.Cost})
 	if e.Cancelled() {
 		return errCancelled
 	}

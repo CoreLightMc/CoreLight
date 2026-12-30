@@ -99,17 +99,17 @@ func (t *transaction) run(request int64) error {
 	if !p.view.clicks(t.changes) {
 		return errCancelled
 	}
-	if Call(p.s, &InventoryTransactionEvent{Player: p, Changes: t.changes, Dropped: t.dropped, Destroyed: t.destroyed}).Cancelled() {
+	if emit(p, &InventoryTransactionEvent{Player: p, Changes: t.changes, Dropped: t.dropped, Destroyed: t.destroyed}).Cancelled() {
 		return errCancelled
 	}
 	for _, s := range t.dropped {
-		if Call(p.s, &PlayerDropItemEvent{Player: p, Item: s}).Cancelled() {
+		if emit(p, &PlayerDropItemEvent{Player: p, Item: s}).Cancelled() {
 			return errCancelled
 		}
 	}
 	m := t.making
 	if m != nil {
-		if Call(p.s, &CraftItemEvent{Player: p, Station: m.station, Recipe: m.recipe, Times: m.times, Input: m.used, Output: m.output}).Cancelled() {
+		if emit(p, &CraftItemEvent{Player: p, Station: m.station, Recipe: m.recipe, Times: m.times, Input: m.used, Output: m.output}).Cancelled() {
 			return errCancelled
 		}
 	}

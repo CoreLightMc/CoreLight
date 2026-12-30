@@ -165,7 +165,7 @@ func (f *furnace) tick(b *blockInventory) bool {
 		fits = done.Empty() || done.SameType(out) && done.Count+out.Count <= out.MaxCount()
 	}
 	if f.left <= 0 && fits && fuel.FuelTime() > 0 {
-		e := Call(s, &FurnaceBurnEvent{World: b.w, Pos: b.pos, Fuel: fuel, Time: fuel.FuelTime()})
+		e := emit(b.w, &FurnaceBurnEvent{World: b.w, Pos: b.pos, Fuel: fuel, Time: fuel.FuelTime()})
 		if !e.Cancelled() && e.Time > 0 {
 			f.left = min(e.Time, 32767)
 			f.max = f.left
@@ -189,7 +189,7 @@ func (f *furnace) tick(b *blockInventory) bool {
 		if !done.Empty() {
 			out = done.WithCount(done.Count + out.Count)
 		}
-		if e := Call(s, &FurnaceSmeltEvent{World: b.w, Pos: b.pos, Source: raw, Result: out}); !e.Cancelled() {
+		if e := emit(b.w, &FurnaceSmeltEvent{World: b.w, Pos: b.pos, Source: raw, Result: out}); !e.Cancelled() {
 			b.SetItem(slotSmelted, e.Result)
 			f.earn(r.Output[0])
 			if raw.Name == "minecraft:wet_sponge" && b.Item(slotFuel).Name == "minecraft:bucket" {
@@ -305,7 +305,7 @@ func (f *brewing) tick(b *blockInventory) bool {
 		if made[i].Empty() {
 			continue
 		}
-		if e := Call(b.w.s, &BrewItemEvent{World: b.w, Pos: b.pos, Ingredient: with, Source: b.Item(i), Result: made[i]}); !e.Cancelled() {
+		if e := emit(b.w, &BrewItemEvent{World: b.w, Pos: b.pos, Ingredient: with, Source: b.Item(i), Result: made[i]}); !e.Cancelled() {
 			b.SetItem(i, e.Result)
 		}
 	}

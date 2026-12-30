@@ -32,7 +32,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.7.5"
+	Version = "0.7.6"
 )
 
 // Server is a running server.
@@ -212,12 +212,18 @@ func (s *Server) compression() network.Compression {
 
 // protect keeps a bug in one part from stopping the server.
 func (s *Server) protect(what string, f func()) {
-	defer func() {
-		if r := recover(); r != nil {
-			s.Log.Error(what+" crashed", "panic", r, "stack", stack())
-		}
-	}()
+	defer s.rescue(what, "")
 	f()
+}
+
+// rescue must be deferred itself.
+func (s *Server) rescue(what, plugin string) {
+	if r := recover(); r != nil {
+		if plugin != "" {
+			what += " of plugin " + plugin
+		}
+		s.Log.Error(what+" crashed", "panic", r, "stack", stack())
+	}
 }
 
 func stack() string {

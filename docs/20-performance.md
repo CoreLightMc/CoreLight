@@ -108,7 +108,7 @@ World world: 20.0 TPS, 31.4% busy, 1200 ticks, 5.90 ms on average, 14.20 ms at m
 | `chunks: needed at once, so the world waited for the disk` | A plugin or command wants a block where nothing is loaded |
 | `other: …` | What isn't listed on its own |
 
-What the network does, such as compressing and encrypting, runs outside the loops and isn't measured. Times are real time, so they are too long if other programs take the CPU away. On Windows the clock goes in steps of about half a millisecond, so single short calls show 0 there; over many calls the sum is still about right. Measuring costs about 0.1 µs for each call in the list; without it, the server only checks that nobody is measuring. `SCALE_TIMINGS=1` lets `TestScale` measure all the time, to see the difference.
+What the network does, such as compressing and encrypting, runs outside the loops and isn't measured. Times are real time, so they are too long if other programs take the CPU away. On Windows the clock goes in steps of about half a millisecond, so single short calls show 0 there; over many calls the sum is still about right. Measuring costs about 0.1 µs for each call in the list, and some more for events that a plugin calls itself with `server.Call`; without it, the server only checks that nobody is measuring. `SCALE_TIMINGS=1` lets `TestScale` measure all the time, to see the difference.
 
 
 ## Fake players

@@ -113,7 +113,7 @@ func bellRings(id block.ID, face block.Face, hit Vec3) bool {
 }
 
 func (w *World) ringBell(pos world.BlockPos, face block.Face, by *Player) bool {
-	if Call(w.s, &BellRingEvent{World: w, Pos: pos, Player: by}).Cancelled() {
+	if emit(w, &BellRingEvent{World: w, Pos: pos, Player: by}).Cancelled() {
 		return true
 	}
 	id := w.loaded(pos)
@@ -188,7 +188,7 @@ func (w *World) moveEgg(pos world.BlockPos, id block.ID) {
 		if to.Y < world.MinY || to.Y >= world.MaxY || w.loaded(to) != block.Air() {
 			continue
 		}
-		e := Call(w.s, &BlockTeleportEvent{World: w, Pos: pos, To: to, Teleport: id})
+		e := emit(w, &BlockTeleportEvent{World: w, Pos: pos, To: to, Teleport: id})
 		if e.Cancelled() || w.loaded(pos) != id || w.loaded(e.To) == block.Missing {
 			return
 		}
@@ -324,7 +324,7 @@ func (p *Player) useCopper(pos world.BlockPos, id block.ID) bool {
 	if to == "" || !ok {
 		return false
 	}
-	e := Call(p.s, &BlockPlaceEvent{Player: p, World: w, Pos: pos, Block: now, Item: held, Against: pos})
+	e := emit(p, &BlockPlaceEvent{Player: p, World: w, Pos: pos, Block: now, Item: held, Against: pos})
 	if e.Cancelled() || w.Block(pos) != id || !p.HeldItem().Equal(held) {
 		return true
 	}
@@ -372,7 +372,7 @@ func (w *World) soak(pos world.BlockPos) bool {
 	if len(wet) == 0 {
 		return false
 	}
-	e := Call(w.s, &SpongeAbsorbEvent{World: w, Pos: pos, Water: wet})
+	e := emit(w, &SpongeAbsorbEvent{World: w, Pos: pos, Water: wet})
 	if e.Cancelled() || w.loaded(pos).Vanilla() != "sponge" {
 		return false
 	}
@@ -662,7 +662,7 @@ func loadCrystal(w *World, t *nbt.Compound, at Location) Entity {
 func (c *EndCrystal) struck(*Player) {
 	w, at := c.w, c.pos
 	c.Remove()
-	if e := Call(w.s, &EntityPreExplodeEvent{Entity: c, Radius: 6, Blocks: true}); !e.Cancelled() {
+	if e := emit(w, &EntityPreExplodeEvent{Entity: c, Radius: 6, Blocks: true}); !e.Cancelled() {
 		w.explode(at, e.Radius, e.Blocks, false, c)
 	}
 }

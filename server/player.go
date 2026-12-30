@@ -489,7 +489,7 @@ func (p *Player) disappear() {
 
 // Kick throws the player out with a message, unless a plugin prevents it.
 func (p *Player) Kick(reason string) bool {
-	e := Call(p.s, &PlayerKickEvent{Player: p, Reason: reason})
+	e := emit(p, &PlayerKickEvent{Player: p, Reason: reason})
 	if e.Cancelled() {
 		return false
 	}
@@ -849,7 +849,7 @@ func (p *Player) teleport(to Location, force bool) bool {
 	if to.World.closed.Load() || !finite(to.Pos.X, to.Pos.Y, to.Pos.Z, to.Yaw, to.Pitch) {
 		return false
 	}
-	e := Call(p.s, &PlayerTeleportEvent{Player: p, From: p.loc, To: to})
+	e := emit(p, &PlayerTeleportEvent{Player: p, From: p.loc, To: to})
 	if e.Cancelled() && !force {
 		return false
 	}
@@ -929,7 +929,7 @@ func (p *Player) move(pos Vec3, yaw, pitch, headYaw float64) {
 		return
 	}
 	if hasHandlers[PlayerMoveEvent](p.s) {
-		e := Call(p.s, &PlayerMoveEvent{Player: p, From: p.loc, To: to})
+		e := emit(p, &PlayerMoveEvent{Player: p, From: p.loc, To: to})
 		if p.closed.Load() || p.to != nil || p.loc != e.From {
 			return // a plugin moved the player
 		}
@@ -976,7 +976,7 @@ func (p *Player) SetGameMode(m GameMode) bool {
 	if m == p.mode {
 		return true
 	}
-	if Call(p.s, &PlayerGameModeChangeEvent{Player: p, Mode: m}).Cancelled() {
+	if emit(p, &PlayerGameModeChangeEvent{Player: p, Mode: m}).Cancelled() {
 		return false
 	}
 	p.mode = m

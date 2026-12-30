@@ -171,7 +171,7 @@ func (c *Context) Subscribe(r *redis.Client, f func(channel, message string), ch
 	stop = r.Subscribe(func(channel, message string) {
 		c.Server.Do(func() {
 			if c.enabled.Load() {
-				c.protect("Redis message", func() { f(channel, message) })
+				c.protectIn(&c.Server.loop, "Redis message", func() { f(channel, message) })
 			}
 		})
 	}, func(err error) { c.Log.Warn("the connection for Redis messages broke, trying again", "err", err) }, channels...)

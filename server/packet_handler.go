@@ -18,7 +18,7 @@ func (p *Player) handle(pk packet.Packet) {
 	if p.s.Conf.Debug && pk.PID() != packet.PlayerAuthInputPacket_NETWORK_ID {
 		p.s.Log.Debug("packet", "player", p.Name(), "name", pk.PacketName())
 	}
-	if hasHandlers[PacketReceiveEvent](p.s) && Call(p.s, &PacketReceiveEvent{Player: p, Packet: pk}).Cancelled() {
+	if hasHandlers[PacketReceiveEvent](p.s) && emit(p, &PacketReceiveEvent{Player: p, Packet: pk}).Cancelled() {
 		return
 	}
 	switch pk := pk.(type) {
@@ -129,11 +129,11 @@ func (p *Player) input(pk *packet.PlayerAuthInputPacket) {
 		return true
 	}
 	if toggle(&p.sneaking, types.PlayerAuthInputFlags_START_SNEAKING, types.PlayerAuthInputFlags_STOP_SNEAKING) {
-		Call(p.s, &PlayerToggleSneakEvent{Player: p, On: p.sneaking})
+		emit(p, &PlayerToggleSneakEvent{Player: p, On: p.sneaking})
 	}
 	if toggle(&p.sprinting, types.PlayerAuthInputFlags_START_SPRINTING, types.PlayerAuthInputFlags_STOP_SPRINTING) {
 		p.sendAttributes()
-		Call(p.s, &PlayerToggleSprintEvent{Player: p, On: p.sprinting})
+		emit(p, &PlayerToggleSprintEvent{Player: p, On: p.sprinting})
 	}
 	toggle(&p.swimming, types.PlayerAuthInputFlags_START_SWIMMING, types.PlayerAuthInputFlags_STOP_SWIMMING)
 	toggle(&p.gliding, types.PlayerAuthInputFlags_START_GLIDING, types.PlayerAuthInputFlags_STOP_GLIDING)
@@ -150,7 +150,7 @@ func (p *Player) input(pk *packet.PlayerAuthInputPacket) {
 		p.toggleFlight(false)
 	}
 	if in.Get(types.PlayerAuthInputFlags_START_JUMPING) {
-		if Call(p.s, &PlayerJumpEvent{Player: p}); p.sprinting {
+		if emit(p, &PlayerJumpEvent{Player: p}); p.sprinting {
 			p.exhaust(0.2, ExhaustJumping)
 		} else {
 			p.exhaust(0.05, ExhaustJumping)
@@ -205,7 +205,7 @@ func (p *Player) toggleFlight(on bool) {
 	if on == p.flying {
 		return
 	}
-	if !p.allowFlight && on || p.noClip && !on || Call(p.s, &PlayerToggleFlightEvent{Player: p, On: on}).Cancelled() {
+	if !p.allowFlight && on || p.noClip && !on || emit(p, &PlayerToggleFlightEvent{Player: p, On: on}).Cancelled() {
 		p.sendAbilities()
 		return
 	}
@@ -252,7 +252,7 @@ func (s *Server) chat(p *Player, message string) {
 	for _, o := range s.onlineNow() {
 		to = append(to, o)
 	}
-	e := Call(s, &PlayerChatEvent{Player: p, Message: message, Recipients: to,
+	e := emit(p, &PlayerChatEvent{Player: p, Message: message, Recipients: to,
 		Format: func(p *Player, m string) string { return "<" + p.DisplayName() + "> " + m }})
 	if e.Cancelled() {
 		return

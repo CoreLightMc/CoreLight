@@ -166,7 +166,7 @@ func (w *World) flowTo(p world.BlockPos, id block.ID, from world.BlockPos) {
 	if was.Liquid() {
 		return
 	}
-	e := Call(w.s, &BlockSpreadEvent{BlockChange: w.becomes(p, id), Source: from})
+	e := emit(w, &BlockSpreadEvent{BlockChange: w.becomes(p, id), Source: from})
 	if e.Cancelled() || w.loaded(p) != was {
 		return
 	}
@@ -304,7 +304,7 @@ func (p *Player) pour(pos world.BlockPos, id block.ID, face block.Face) (done bo
 		default:
 			return false
 		}
-		e := Call(p.s, &PlayerBucketFillEvent{Player: p, World: w, Pos: pos, Block: id, Bucket: held, Result: item.Must(full, 1)})
+		e := emit(p, &PlayerBucketFillEvent{Player: p, World: w, Pos: pos, Block: id, Bucket: held, Result: item.Must(full, 1)})
 		if !e.Cancelled() && w.Block(pos) == id && p.swap(held, e.Result) {
 			w.SetBlock(pos, block.Air())
 			w.Update(pos)
@@ -338,7 +338,7 @@ func (p *Player) pour(pos world.BlockPos, id block.ID, face block.Face) (done bo
 		if was == block.Missing || !was.Replaceable() {
 			return true
 		}
-		e := Call(p.s, &PlayerBucketEmptyEvent{Player: p, World: w, Pos: at, Block: now, Bucket: held, Result: item.Must("bucket", 1)})
+		e := emit(p, &PlayerBucketEmptyEvent{Player: p, World: w, Pos: at, Block: now, Bucket: held, Result: item.Must("bucket", 1)})
 		if !e.Cancelled() && w.Block(at) == was && p.swap(held, e.Result) {
 			if !was.Liquid() && was != block.Air() {
 				w.fallApart(at, was)

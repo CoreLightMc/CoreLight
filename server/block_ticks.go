@@ -201,7 +201,7 @@ func (w *World) grow(p world.BlockPos, id block.ID, by *Player) bool {
 	if p.Y < world.MinY || p.Y >= world.MaxY {
 		return false
 	}
-	e := Call(w.s, &BlockGrowEvent{BlockChange: w.becomes(p, id), Player: by})
+	e := emit(w, &BlockGrowEvent{BlockChange: w.becomes(p, id), Player: by})
 	return e.apply()
 }
 
@@ -209,17 +209,17 @@ func (w *World) spread(p world.BlockPos, id block.ID, from world.BlockPos) bool 
 	if p.Y < world.MinY || p.Y >= world.MaxY {
 		return false
 	}
-	e := Call(w.s, &BlockSpreadEvent{BlockChange: w.becomes(p, id), Source: from})
+	e := emit(w, &BlockSpreadEvent{BlockChange: w.becomes(p, id), Source: from})
 	return e.apply()
 }
 
 func (w *World) form(p world.BlockPos, id block.ID, cause world.BlockPos) bool {
-	e := Call(w.s, &BlockFormEvent{BlockChange: w.becomes(p, id), Source: cause})
+	e := emit(w, &BlockFormEvent{BlockChange: w.becomes(p, id), Source: cause})
 	return e.apply()
 }
 
 func (w *World) melt(p world.BlockPos, id block.ID) bool {
-	e := Call(w.s, &BlockMeltEvent{BlockChange: w.becomes(p, id)})
+	e := emit(w, &BlockMeltEvent{BlockChange: w.becomes(p, id)})
 	return e.apply()
 }
 

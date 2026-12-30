@@ -57,7 +57,7 @@ func (p *Player) exhaust(amount float64, cause ExhaustCause) {
 		return
 	}
 	if hasHandlers[PlayerExhaustEvent](p.s) {
-		e := Call(p.s, &PlayerExhaustEvent{Player: p, Amount: amount, Cause: cause})
+		e := emit(p, &PlayerExhaustEvent{Player: p, Amount: amount, Cause: cause})
 		if e.Cancelled() {
 			return
 		}
@@ -182,7 +182,7 @@ func (p *Player) finishUsing() {
 	if !p.canEat(f) {
 		e.Cancel()
 	}
-	if Call(p.s, e).Cancelled() || !p.HeldItem().Equal(s) || p.dead {
+	if emit(p, e).Cancelled() || !p.HeldItem().Equal(s) || p.dead {
 		p.dirtyAttributes, p.view.sendAll = true, true
 		return
 	}
@@ -259,7 +259,7 @@ func (p *Player) AddEffect(e effect.Effect) bool {
 	if had && (e.Amplifier < old.Amplifier || e.Amplifier == old.Amplifier && e.Duration != effect.Forever && (old.Duration == effect.Forever || e.Duration < old.Duration)) {
 		ev.Cancel()
 	}
-	if Call(p.s, ev).Cancelled() || p.dead {
+	if emit(p, ev).Cancelled() || p.dead {
 		return false
 	}
 	e = ev.Effect
@@ -304,7 +304,7 @@ func (p *Player) RemoveEffect(t effect.Type) bool {
 	if !ok {
 		return false
 	}
-	if Call(p.s, &PlayerEffectRemoveEvent{Player: p, Effect: e}).Cancelled() {
+	if emit(p, &PlayerEffectRemoveEvent{Player: p, Effect: e}).Cancelled() {
 		if e.Duration != effect.Forever && e.Duration < 1 { // it would have ended by itself
 			e.Duration = 1
 			p.effects[t] = e
@@ -482,7 +482,7 @@ func (p *Player) AddXP(points int) bool {
 }
 
 func (p *Player) setXP(level int, progress float64) bool {
-	e := Call(p.s, &PlayerExperienceChangeEvent{Player: p, Level: max(0, min(level, maxLevel)), Progress: progress})
+	e := emit(p, &PlayerExperienceChangeEvent{Player: p, Level: max(0, min(level, maxLevel)), Progress: progress})
 	if e.Cancelled() {
 		return false
 	}

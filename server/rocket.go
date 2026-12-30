@@ -87,7 +87,7 @@ func (r *Rocket) tick() {
 		r.broadcast()
 		return
 	}
-	if !Call(r.w.s, &FireworkExplodeEvent{Rocket: r}).Cancelled() && !r.removed {
+	if !emit(r.w, &FireworkExplodeEvent{Rocket: r}).Cancelled() && !r.removed {
 		r.explode()
 	}
 	r.Remove()

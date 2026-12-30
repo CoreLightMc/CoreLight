@@ -95,7 +95,7 @@ func (p *Player) useBed(pos world.BlockPos, id block.ID) {
 		p.translated("tile.bed.tooFar")
 		return
 	case w.Nether():
-		if !Call(p.s, &PlayerBedEnterEvent{Player: p, World: w, Pos: head}).Cancelled() && w.Block(pos) == id {
+		if !emit(p, &PlayerBedEnterEvent{Player: p, World: w, Pos: head}).Cancelled() && w.Block(pos) == id {
 			w.SetBlock(head, block.Air())
 			w.SetBlock(foot, block.Air())
 			w.Update(head, foot)
@@ -121,7 +121,7 @@ func (p *Player) useBed(pos world.BlockPos, id block.ID) {
 // sleepIn lays the player down in a bed.
 func (p *Player) sleepIn(head world.BlockPos) bool {
 	w := p.loc.World
-	if p.asleep != nil || p.dead || Call(p.s, &PlayerBedEnterEvent{Player: p, World: w, Pos: head}).Cancelled() || w.Block(head).Vanilla() != "bed" ||
+	if p.asleep != nil || p.dead || emit(p, &PlayerBedEnterEvent{Player: p, World: w, Pos: head}).Cancelled() || w.Block(head).Vanilla() != "bed" ||
 		p.closed.Load() || p.dead || p.loc.World != w {
 		return false
 	}
@@ -181,7 +181,7 @@ func (p *Player) wake(tell bool) {
 		p.sendPosition(packet.MovePlayerPacket_MODE_TELEPORT)
 		p.broadcastMove(true)
 	}
-	Call(p.s, &PlayerBedLeaveEvent{Player: p, World: w, Pos: s.at})
+	emit(p, &PlayerBedLeaveEvent{Player: p, World: w, Pos: s.at})
 }
 
 // tickSleep wakes those whose bed is gone, and ends the night when all sleep.
@@ -206,7 +206,7 @@ func (w *World) tickSleep() {
 		return
 	}
 	if all && w.Night() {
-		if Call(w.s, &NightSkipEvent{World: w}).Cancelled() {
+		if emit(w, &NightSkipEvent{World: w}).Cancelled() {
 			return
 		}
 		if !w.TimeStopped {
@@ -288,7 +288,7 @@ func (p *Player) useAnchor(pos world.BlockPos, id block.ID) bool {
 	if charge == 0 {
 		return false
 	}
-	e := Call(p.s, &PlayerRespawnAnchorUseEvent{Player: p, World: w, Pos: pos, Explodes: !w.Nether()})
+	e := emit(p, &PlayerRespawnAnchorUseEvent{Player: p, World: w, Pos: pos, Explodes: !w.Nether()})
 	if e.Cancelled() || w.Block(pos) != id {
 		return true
 	}

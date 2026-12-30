@@ -169,16 +169,23 @@ func (l *loop) stopTime() {
 	l.recording, l.clock = nil, nil
 }
 
-// timed runs f as a part of the loop that this is called in, or as work outside the loops. Where the loop is known, its clock is
-// the faster way.
-func (s *Server) timed(group, name string, f func()) {
+// timed runs f as a part of the loop that this is called in, or as work outside the loops.
+func (s *Server) timed(group, name string, f func()) { s.timedIn(nil, group, name, f) }
+
+// timedIn is timed in a loop that is known. To find it out takes longer than most of what is measured.
+func (s *Server) timedIn(l *loop, group, name string, f func()) {
 	r := s.recording.Load()
 	if r == nil {
 		f()
 		return
 	}
-	if l, ok := loops.Load(goroutine()); ok {
-		c := l.(*loop).clock
+	if l != nil {
+		l.check(s, "a clock")
+	} else if in, ok := loops.Load(goroutine()); ok {
+		l = in.(*loop)
+	}
+	if l != nil {
+		c := l.clock
 		at := c.begin(group, name)
 		f()
 		c.end(at)

@@ -111,7 +111,7 @@ func (p *Player) useCauldron(pos world.BlockPos, id block.ID) bool {
 
 	// do gives the player something for the held item and changes the cauldron.
 	do := func(result item.Stack, what string, to int, event int64, other func(*nbt.Compound)) bool {
-		e := Call(p.s, &CauldronUseEvent{Player: p, World: w, Pos: pos, Item: held, Result: result, Level: max(0, min(6, to))})
+		e := emit(p, &CauldronUseEvent{Player: p, World: w, Pos: pos, Item: held, Result: result, Level: max(0, min(6, to))})
 		if e.Cancelled() || w.Block(pos) != id || !p.HeldItem().Equal(held) {
 			p.view.sendAll = true
 			return true

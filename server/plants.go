@@ -173,7 +173,7 @@ func (w *World) farmland(p world.BlockPos, id block.ID) {
 		w.SetBlock(p, block.Of("dirt"))
 		w.Update(p)
 	case now != old:
-		e := Call(w.s, &FarmlandHydrationEvent{World: w, Pos: p, Old: old, New: now})
+		e := emit(w, &FarmlandHydrationEvent{World: w, Pos: p, Old: old, New: now})
 		if !e.Cancelled() && w.loaded(p) == id {
 			w.change(p, id.WithInt("moisturized_amount", max(0, min(7, e.New))))
 		}
@@ -283,7 +283,7 @@ func (w *World) growAll(p world.BlockPos, blocks map[world.BlockPos]block.ID, by
 		return false
 	}
 	was := w.loaded(p)
-	e := Call(w.s, &StructureGrowEvent{World: w, Pos: p, Blocks: blocks, Player: by})
+	e := emit(w, &StructureGrowEvent{World: w, Pos: p, Blocks: blocks, Player: by})
 	if e.Cancelled() || w.loaded(p) != was {
 		return false
 	}
@@ -526,7 +526,7 @@ func (w *World) leaves(p world.BlockPos, id block.ID) {
 	}
 	alive := w.woodNear(p)
 	if !alive && hasHandlers[LeavesDecayEvent](w.s) {
-		alive = Call(w.s, &LeavesDecayEvent{World: w, Pos: p, Block: id}).Cancelled()
+		alive = emit(w, &LeavesDecayEvent{World: w, Pos: p, Block: id}).Cancelled()
 		if w.loaded(p) != id {
 			return
 		}
@@ -630,7 +630,7 @@ func (w *World) coral(p world.BlockPos, id block.ID) {
 	for name := range id.Data().States {
 		now = now.With(name, id.Property(name))
 	}
-	if e := Call(w.s, &BlockDeathEvent{BlockChange: w.becomes(p, now)}); !e.Cancelled() && w.loaded(p) == id {
+	if e := emit(w, &BlockDeathEvent{BlockChange: w.becomes(p, now)}); !e.Cancelled() && w.loaded(p) == id {
 		w.change(p, e.New)
 	}
 }

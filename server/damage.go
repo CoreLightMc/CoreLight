@@ -149,7 +149,7 @@ func (p *Player) Heal(amount float64, cause HealCause) bool {
 	if p.dead || amount <= 0 || p.health >= p.maxHealth {
 		return false
 	}
-	e := Call(p.s, &PlayerHealEvent{Player: p, Amount: amount, Cause: cause})
+	e := emit(p, &PlayerHealEvent{Player: p, Amount: amount, Cause: cause})
 	if e.Cancelled() {
 		return false
 	}
@@ -194,7 +194,7 @@ func (p *Player) hurt(e *PlayerDamageEvent) bool {
 		p.protect(e)
 	}
 	attacker := e.Attacker
-	if Call(p.s, e).Cancelled() || p.dead || p.closed.Load() || attacker != nil && attacker.closed.Load() {
+	if emit(p, e).Cancelled() || p.dead || p.closed.Load() || attacker != nil && attacker.closed.Load() {
 		return false
 	}
 	final := e.Final()
@@ -369,7 +369,7 @@ func (p *Player) SetMotion(v Vec3) {
 	if !finite(v.X, v.Y, v.Z) || p.dead {
 		return
 	}
-	e := Call(p.s, &PlayerMotionEvent{Player: p, Motion: v})
+	e := emit(p, &PlayerMotionEvent{Player: p, Motion: v})
 	if e.Cancelled() {
 		return
 	}
@@ -396,7 +396,7 @@ func (p *Player) clickEntity(d *types.UseItemOnEntityTransactionData) {
 	switch d.ActionType {
 	case types.UseItemOnEntityTransactionData_ACTION_INTERACT:
 		if p.mode != Spectator && p.canReach(target.loc.Pos) {
-			Call(p.s, &PlayerInteractPlayerEvent{Player: p, Target: target, Item: p.HeldItem()})
+			emit(p, &PlayerInteractPlayerEvent{Player: p, Target: target, Item: p.HeldItem()})
 		}
 	case types.UseItemOnEntityTransactionData_ACTION_ATTACK:
 		p.Attack(target)
@@ -418,7 +418,7 @@ func (p *Player) touchEntity(e Entity, attack bool) {
 		}
 		p.lastTouched, p.touchedAt = b.id, p.now
 	}
-	if Call(p.s, &PlayerClickEntityEvent{Player: p, Entity: e, Attack: attack, Item: p.HeldItem()}).Cancelled() || b.removed || p.closed.Load() {
+	if emit(p, &PlayerClickEntityEvent{Player: p, Entity: e, Attack: attack, Item: p.HeldItem()}).Cancelled() || b.removed || p.closed.Load() {
 		return
 	}
 	if n != nil && n.OnClick != nil {
@@ -520,7 +520,7 @@ func (p *Player) die() {
 			}
 		}
 	}
-	Call(p.s, e)
+	emit(p, e)
 	if !e.KeepInventory {
 		for _, inv := range bags {
 			for i, s := range inv.Items() {
@@ -616,7 +616,7 @@ func (p *Player) Respawn() {
 	if !p.dead || p.closed.Load() {
 		return
 	}
-	e := Call(p.s, &PlayerRespawnEvent{Player: p, To: p.spawnPoint()})
+	e := emit(p, &PlayerRespawnEvent{Player: p, To: p.spawnPoint()})
 	if p.closed.Load() || !p.dead {
 		return
 	}
@@ -718,7 +718,7 @@ func (p *Player) land(at Vec3) {
 	case n == "minecraft:bed" && !p.sneaking:
 		far *= 0.5
 	case n == "minecraft:farmland" && rand.Float64() < far-0.5:
-		if !Call(p.s, &FarmlandTrampleEvent{Player: p, World: w, Pos: pos}).Cancelled() {
+		if !emit(p, &FarmlandTrampleEvent{Player: p, World: w, Pos: pos}).Cancelled() {
 			w.SetBlock(pos, block.Of("dirt"))
 			w.Update(pos)
 		}
@@ -872,7 +872,7 @@ func (p *Player) SetOnFire(seconds int) {
 	if p.dead || p.mode == Creative || p.mode == Spectator || seconds*TicksPerSecond <= p.fire {
 		return
 	}
-	e := Call(p.s, &PlayerIgniteEvent{Player: p, Seconds: seconds})
+	e := emit(p, &PlayerIgniteEvent{Player: p, Seconds: seconds})
 	if e.Cancelled() || e.Seconds <= 0 {
 		return
 	}

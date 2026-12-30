@@ -79,7 +79,7 @@ func (w *World) beacon(p world.BlockPos, id block.ID) {
 	if len(list) == 0 {
 		return
 	}
-	e := Call(w.s, &BeaconActivateEvent{World: w, Pos: p, Level: level, Range: 10 + 10*level, Effects: list})
+	e := emit(w, &BeaconActivateEvent{World: w, Pos: p, Level: level, Range: 10 + 10*level, Effects: list})
 	if e.Cancelled() {
 		return
 	}

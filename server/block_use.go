@@ -118,7 +118,7 @@ func (p *Player) useOn(pos world.BlockPos, id block.ID, face block.Face) (done b
 		return false
 	}
 	now := t.States[0].With("pillar_axis", id.Property("pillar_axis"))
-	e := Call(p.s, &BlockPlaceEvent{Player: p, World: w, Pos: pos, Block: now, Item: held, Against: pos})
+	e := emit(p, &BlockPlaceEvent{Player: p, World: w, Pos: pos, Block: now, Item: held, Against: pos})
 	if e.Cancelled() || w.Block(pos) != id || !p.HeldItem().Equal(held) {
 		return true
 	}

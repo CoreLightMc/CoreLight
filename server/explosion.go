@@ -93,7 +93,7 @@ func (t *TNT) tick() {
 	}
 	w, at := t.w, Vec3{X: t.pos.X, Y: t.pos.Y + 0.49, Z: t.pos.Z}
 	t.Remove()
-	e := Call(w.s, &EntityPreExplodeEvent{Entity: t, Radius: 4, Blocks: true})
+	e := emit(w, &EntityPreExplodeEvent{Entity: t, Radius: 4, Blocks: true})
 	if !e.Cancelled() {
 		w.explode(at, e.Radius, e.Blocks, t.water, t)
 	}
@@ -172,7 +172,7 @@ func (w *World) explode(at Vec3, radius float64, breaks, inWater bool, by Entity
 	if breaks {
 		blocks = w.blast(at, radius, inWater)
 	}
-	e := Call(w.s, &ExplodeEvent{World: w, Entity: by, At: at, Blocks: blocks, Yield: math.Min(100, 100/radius)})
+	e := emit(w, &ExplodeEvent{World: w, Entity: by, At: at, Blocks: blocks, Yield: math.Min(100, 100/radius)})
 	if e.Cancelled() {
 		return
 	}
@@ -393,7 +393,7 @@ func (w *World) burn(p, fire world.BlockPos, bound, age int) {
 	if id == block.Missing || rand.IntN(bound+1) >= id.Type().Flammability {
 		return
 	}
-	if Call(w.s, &BlockBurnEvent{World: w, Pos: p, Block: id, Fire: fire}).Cancelled() || w.loaded(p) != id {
+	if emit(w, &BlockBurnEvent{World: w, Pos: p, Block: id, Fire: fire}).Cancelled() || w.loaded(p) != id {
 		return
 	}
 	if isTNT(id) {
@@ -438,7 +438,7 @@ func (p *Player) light(pos world.BlockPos, id block.ID, face block.Face) (done b
 		if at.Y < world.MinY || at.Y >= world.MaxY || w.loaded(at) != block.Air() {
 			return true
 		}
-		e := Call(p.s, &BlockPlaceEvent{Player: p, World: w, Pos: at, Block: block.Of("fire"), Item: held, Against: pos})
+		e := emit(p, &BlockPlaceEvent{Player: p, World: w, Pos: at, Block: block.Of("fire"), Item: held, Against: pos})
 		if e.Cancelled() || !p.HeldItem().Equal(held) || !w.setFire(at) {
 			return true
 		}
@@ -517,7 +517,7 @@ func (w *World) plate(p world.BlockPos, id block.ID) {
 		now = 15
 	}
 	if now != old {
-		e := Call(w.s, &PressurePlateUpdateEvent{BlockChange: w.becomes(p, id.WithInt("redstone_signal", now)), On: others, By: players})
+		e := emit(w, &PressurePlateUpdateEvent{BlockChange: w.becomes(p, id.WithInt("redstone_signal", now)), On: others, By: players})
 		if w.loaded(p) != id {
 			return
 		}

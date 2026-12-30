@@ -1,6 +1,7 @@
 package server
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -122,6 +123,65 @@ func TestTimings(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-results
+}
+
+// To find out in which loop something runs takes longer than most of what is measured, so nobody may do it for the events of a world
+// or player and for tasks.
+func TestTimingsKnowTheLoop(t *testing.T) {
+	var ctx *Context
+	calls := 0
+	s := start(t, t.TempDir(), Plugin{Name: "Quick", Enable: func(c *Context) error {
+		ctx = c
+		On(c, Normal, func(*timingsEvent) { calls++ })
+		return nil
+	}})
+	defer stop(t, s)
+	w := worlds(t, s, 2)[1]
+	ended := make(chan struct{})
+	if err := s.takeTimings(time.Minute, func(string, string, error) { close(ended) }); err != nil {
+		t.Fatal(err)
+	}
+	w.Wait(func() {}) // the clock comes with the next work
+	w.Wait(func() {
+		id := w.id.Load()
+		loops.Delete(id) // so that nobody can find it out
+		defer loops.Store(id, &w.loop)
+		emit(w, &timingsEvent{})
+		ctx.guarded(w, func() { calls++ })()
+		for _, name := range []string{"event timingsEvent", "task"} {
+			if p := w.clock.parts[part{"plugin Quick", name}]; p == nil || p.calls != 1 {
+				t.Errorf("%s: %+v", name, p)
+			}
+		}
+	})
+	if calls != 2 {
+		t.Errorf("%d calls", calls)
+	}
+	s.recording.Load().end()
+	<-ended
+}
+
+// A crash is in the log with the plugin's name, and the timings go on.
+func TestCrashOfAPlugin(t *testing.T) {
+	var ctx *Context
+	s := start(t, t.TempDir(), Plugin{Name: "Bad", Enable: func(c *Context) error {
+		ctx = c
+		On(c, Normal, func(*timingsEvent) { panic("no") })
+		return nil
+	}})
+	defer stop(t, s)
+	var log strings.Builder
+	w := s.DefaultWorld()
+	w.Wait(func() {
+		s.Log = slog.New(slog.NewTextHandler(&log, nil))
+		emit(w, &timingsEvent{})
+		ctx.guarded(w, func() { panic("no") })()
+	})
+	for _, want := range []string{"event timingsEvent of plugin Bad crashed", "task of plugin Bad crashed"} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("%q isn't in the log", want)
+		}
+	}
 }
 
 // A world that hangs doesn't keep the others' timings from being seen, and one that is closed meanwhile is in them.

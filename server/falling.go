@@ -92,7 +92,7 @@ func (f *FallingBlock) tick() {
 		w.spill(at, item.Drops(f.id, item.Stack{}))
 		w.blockSound(at, types.LevelSoundEvent_BREAK, f.id)
 	default:
-		e := Call(w.s, &EntityBlockChangeEvent{BlockChange: w.becomes(at, now), Entity: f})
+		e := emit(w, &EntityBlockChangeEvent{BlockChange: w.becomes(at, now), Entity: f})
 		if e.Cancelled() || w.loaded(at) != old {
 			return
 		}

@@ -115,7 +115,7 @@ func (w *World) Launch(kind string, by *Player, at, motion Vec3, s item.Stack) *
 }
 
 func (w *World) launch(a *Projectile) bool {
-	if Call(w.s, &ProjectileLaunchEvent{Projectile: a, Player: a.owner}).Cancelled() || a.owner != nil && a.owner.closed.Load() {
+	if emit(w, &ProjectileLaunchEvent{Projectile: a, Player: a.owner}).Cancelled() || a.owner != nil && a.owner.closed.Load() {
 		return false
 	}
 	return w.spawn(a)
@@ -237,7 +237,7 @@ func (a *Projectile) tick() {
 		e.Block = &hit
 	}
 	e.At = a.pos
-	if Call(a.w.s, e); !a.removed {
+	if emit(a.w, e); !a.removed {
 		a.land(e)
 	}
 	if !a.removed {
@@ -503,7 +503,7 @@ func (a *Projectile) collect() {
 		if into.Room(s) < s.Count && p.mode != Creative || a.Pickup == PickupNone || a.Pickup == PickupCreative && p.mode != Creative {
 			e.Cancel()
 		}
-		if Call(p.s, e).Cancelled() || a.removed {
+		if emit(p, e).Cancelled() || a.removed {
 			continue
 		}
 		p.s.send(a.col.watching(), packet.TakeItemActorPacket_Create(p.id, a.id))
@@ -625,7 +625,7 @@ func (p *Player) release() {
 	if force < 0.1 || ticks < 5 {
 		e.Cancel()
 	}
-	if Call(p.s, e).Cancelled() || p.closed.Load() || p.loc.World != w || !w.launch(a) {
+	if emit(p, e).Cancelled() || p.closed.Load() || p.loc.World != w || !w.launch(a) {
 		return
 	}
 	w.s.send(w.watching(blockAt(at)), packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_BOW, at, false, -1))

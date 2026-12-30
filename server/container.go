@@ -287,7 +287,7 @@ func (p *Player) openBlock(at world.BlockPos, id block.ID) (done bool) {
 	}
 	if k.tile == "EnderChest" {
 		b := &blockInventory{Inventory: p.enderChest, w: w, pos: at, viewers: map[*Player]struct{}{}}
-		if !Call(p.s, &InventoryOpenEvent{Player: p, World: w, Pos: at, Inventory: p.enderChest}).Cancelled() {
+		if !emit(p, &InventoryOpenEvent{Player: p, World: w, Pos: at, Inventory: p.enderChest}).Cancelled() {
 			p.view.openBlock(k.window, at, []*blockInventory{b})
 		}
 		return true
@@ -321,7 +321,7 @@ func (p *Player) openBlock(at world.BlockPos, id block.ID) (done bool) {
 			}
 		}
 	}
-	if !Call(p.s, &InventoryOpenEvent{Player: p, World: w, Pos: parts[0].pos, Inventory: parts[0].Inventory}).Cancelled() {
+	if !emit(p, &InventoryOpenEvent{Player: p, World: w, Pos: parts[0].pos, Inventory: parts[0].Inventory}).Cancelled() {
 		p.view.openBlock(k.window, at, parts)
 	}
 	return true

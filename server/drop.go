@@ -44,7 +44,7 @@ func (w *World) DropItem(pos Vec3, s item.Stack, motion *Vec3) *DroppedItem {
 	if !w.spawn(d) {
 		return nil
 	}
-	Call(w.s, &ItemSpawnEvent{Item: d})
+	emit(w, &ItemSpawnEvent{Item: d})
 	return d
 }
 
@@ -113,7 +113,7 @@ func (d *DroppedItem) tick() {
 	}
 	if d.life >= 0 {
 		if d.life--; d.life <= 0 {
-			if Call(d.w.s, &ItemDespawnEvent{Item: d}).Cancelled() {
+			if emit(d.w, &ItemDespawnEvent{Item: d}).Cancelled() {
 				d.life = itemLife
 			} else {
 				d.Remove()
@@ -202,7 +202,7 @@ func (d *DroppedItem) pickUp(p *Player) {
 	if !fits && p.mode != Creative {
 		return
 	}
-	if Call(p.s, &PlayerPickupItemEvent{Player: p, Item: d}).Cancelled() || d.removed {
+	if emit(p, &PlayerPickupItemEvent{Player: p, Item: d}).Cancelled() || d.removed {
 		return
 	}
 	p.s.send(d.col.watching(), packet.TakeItemActorPacket_Create(p.id, d.id))

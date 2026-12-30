@@ -147,7 +147,7 @@ func (p *Player) writeSign(pos world.BlockPos, t *nbt.Compound, back bool) {
 // changeSign asks the plugins and changes one side of a sign.
 func (p *Player) changeSign(pos world.BlockPos, id block.ID, t *nbt.Compound, lines []string, back bool, color uint32, glowing bool) bool {
 	w := p.loc.World
-	e := Call(p.s, &SignChangeEvent{Player: p, World: w, Pos: pos, Lines: lines, Back: back, Color: color, Glowing: glowing})
+	e := emit(p, &SignChangeEvent{Player: p, World: w, Pos: pos, Lines: lines, Back: back, Color: color, Glowing: glowing})
 	if e.Cancelled() || p.loc.World != w || w.Block(pos) != id {
 		return false
 	}
