@@ -54,7 +54,9 @@ The following features are intentionally unimplemented: mob AI, redstone dust, p
 
 ## Not yet tested
 
-- CPU quotas in a real container; their detection has only been tested with sample files.
+- 500 real players in one world. This was only simulated, without a network.
+- The movements of distant players at a lower rate, and the message for versions that are not allowed, with a real game client.
+- CPU and memory limits in a real container; their detection has only been tested with sample files.
 - NetherNet with a real game client, an Xbox account, and an Internet connection; only bots on the same computer have connected through it.
 - Authentication with a real Xbox account; only version 1.21.40 has connected using the real game client.
 - Custom items, blocks, and chest-style menus with a real game client: bots for 24 versions have tested them, but bots cannot see textures, models, or equipped armor.

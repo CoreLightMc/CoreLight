@@ -24,5 +24,6 @@
 | 18 | [18-from-php](18-from-php.md) | PocketMine equivalents |
 | 19 | [19-develop](19-develop.md) | CoreLight development and tests |
 | 20 | [20-performance](20-performance.md) | CPUs, reading `/status`, finding what is slow, and measurements |
+| 21 | [21-architecture](21-architecture.md) | For CoreLight developers: data ownership, systems, and where new parts belong |
 
 Example plugins are in [examples](../examples). See [README.md](../README.md) for the project overview and [ROADMAP.md](ROADMAP.md) for implemented and missing features. Follow [TEST.md](TEST.md) step by step to test the server with a real game client.

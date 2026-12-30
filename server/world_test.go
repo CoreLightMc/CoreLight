@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
+	"time"
 
 	"corelight/block"
 	"corelight/item"
@@ -662,7 +663,7 @@ func TestGrowthIsPerWorld(t *testing.T) {
 		run := func() {
 			for range 600 {
 				w.now++
-				w.tickRandomly()
+				w.grows(&turn{w: w, until: time.Now().Add(time.Hour)})
 			}
 		}
 		w.SetBlock(pos(11, 63, 11), block.Of("farmland").WithInt("moisturized_amount", 0))

@@ -131,6 +131,18 @@ func (s *SubChunk) Empty() bool {
 // Changed reports whether the chunk has to be saved.
 func (c *Chunk) Changed() bool { return c.BlocksChanged || c.BiomesChanged || c.OtherChanged }
 
+// Blocks is a copy of the blocks alone, without what is in them, and with the same Version.
+func (c *Chunk) Blocks() *Chunk {
+	n := &Chunk{Populated: c.Populated, Version: c.Version}
+	for i, s := range c.Subs {
+		n.Subs[i] = &SubChunk{}
+		for _, l := range s.Layers {
+			n.Subs[i].Layers = append(n.Subs[i].Layers, l.Clone())
+		}
+	}
+	return n
+}
+
 // Clone copies the chunk, for work outside the server's main loop.
 func (c *Chunk) Clone() *Chunk {
 	n := *c

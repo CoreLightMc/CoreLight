@@ -230,6 +230,7 @@ func (w *World) put(e Entity) {
 	b.col.entities[b.id] = e
 	w.entities[b.id] = e
 	w.show(e, b.col.watching())
+	w.tellSystems(e)
 }
 
 func (w *World) show(e Entity, to []*Player) {

@@ -405,6 +405,7 @@ server.On(ctx, server.Normal, func(e *server.PlayerJoinEvent) {
 - `server.Async(ctx, work, done)` is the same for the server's loop; `done` may be nil. Web requests go the same way, with a timeout.
 - `server.Compute(ctx, at, work, done)` has the form of `AsyncFor` and is for work that calculates instead of waiting (making an arena, finding a path). As many run at the
   same time as the CPUs allow, and ticks go first. Never wait in it. `at` is a player, a world or the server.
+- `w.Area(a, b)` is a picture of the blocks between two points (at most 512 blocks apart) that may be used in `Compute`: `area.Block(pos)`. Take it in the world's loop.
 - `r, err := ctx.Redis()`: `Get, Set(key, value, ttl), SetNew, Delete, Add, Expire, HashGet, HashSet, HashAll, Publish, Do("ZADD", …)`; `ctx.Subscribe(r, func(channel, message string) { … }, "channel")` calls back in the server's loop.
   That's how several servers talk to each other.
 
@@ -501,6 +502,7 @@ Ask the user for the lines of the log around the error, but never for `corelight
 | [docs/18-from-php.md](docs/18-from-php.md) | what the parts of a PHP plugin are called here |
 | [docs/19-develop.md](docs/19-develop.md) | working on CoreLight itself |
 | [docs/20-performance.md](docs/20-performance.md) | CPUs, memory, `w.Stats()`, `s.Memory()`, finding what is slow |
+| [docs/21-architecture.md](docs/21-architecture.md) | how CoreLight itself is built; not needed for plugins |
 | [examples/hello](examples/hello/hello.go) | config, events, command, form, task |
 | [examples/shop](examples/shop/shop.go) | a shop in a chest menu |
 | [examples/homes](examples/homes/homes.go) | homes in MySQL |

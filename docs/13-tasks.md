@@ -79,6 +79,27 @@ server.Compute(ctx, w, func() ([]world.BlockPos, error) {
 })
 ```
 
+The work must not touch the world. To look at blocks in it, take a picture of an area before; it never changes:
+
+```go
+from := world.BlockPos{X: 0, Y: 64, Z: 0}
+to := world.BlockPos{X: 60, Y: 64, Z: 60}
+area := w.Area(from, to) // At most 512 blocks on each side; places that aren't loaded are block.Missing
+server.Compute(ctx, w, func() (int, error) {
+	free := 0
+	for x := from.X; x <= to.X; x++ {
+		for z := from.Z; z <= to.Z; z++ {
+			if area.Block(world.BlockPos{X: x, Y: 64, Z: z}) == block.Air() {
+				free++
+			}
+		}
+	}
+	return free, nil
+}, func(free int, err error) {
+	ctx.Log.Info("counted", "free", free) // The world may have changed meanwhile
+})
+```
+
 | The work | Use |
 |---|---|
 | Waits: database, web, files | `Async`, `AsyncFor` |

@@ -114,7 +114,6 @@ func (w *World) ticking() []*column {
 				}
 				if _, ok := seen[c]; !ok && !c.damaged {
 					seen[c] = struct{}{}
-					c.at = world.ChunkPos{X: x, Z: z}
 					out = append(out, c)
 				}
 			}
@@ -123,7 +122,8 @@ func (w *World) ticking() []*column {
 	return out
 }
 
-func (w *World) tickRandomly() {
+// grows is the system of what happens at random moments. In a busy world the chunks wait for their next chance a little longer.
+func (w *World) grows(t *turn) {
 	n := w.s.Conf.Ticking.Blocks
 	if n <= 0 || w.s.Conf.Ticking.Radius <= 0 || w.NothingGrows {
 		return
@@ -131,7 +131,12 @@ func (w *World) tickRandomly() {
 	if w.now%10 == 0 || w.nowTicking == nil {
 		w.nowTicking = w.ticking()
 	}
-	for _, c := range w.nowTicking {
+	for range w.nowTicking {
+		if !t.more() {
+			return
+		}
+		w.growing++
+		c := w.nowTicking[w.growing%len(w.nowTicking)]
 		if w.chunks[c.at] != c {
 			continue
 		}

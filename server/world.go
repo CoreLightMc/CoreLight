@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"corelight/block"
 	"corelight/world"
@@ -79,6 +80,8 @@ type World struct {
 	plan         schedule                    // blocks with something to do later
 	nowTicking   []*column                   // where things grow
 	lights       *lightSearch
+	systems      []*system
+	growing      int                          // where growing goes on in nowTicking
 	busy         []*column                    // chunks in which something has moved lately
 	places       map[world.ChunkPos][]*Player // who is where, or nil if someone has moved since
 }
@@ -96,6 +99,7 @@ type column struct {
 	encoded  map[int64]encodedChunk
 	encoding map[int64]*chunkWait               // by version
 	boxes    map[world.BlockPos]*blockInventory // what is in the chests that were opened
+	picture  *world.Chunk                       // see Area
 	at       world.ChunkPos
 	trails   []*trail    // what has moved here lately
 	busy     bool        // whether it's in the world's list
@@ -195,6 +199,7 @@ func (s *Server) addWorld(name string, st *world.Storage) *World {
 	}
 	w.init()
 	w.gate, w.place, w.loop.name = s.worldGate, newPlace(), name
+	w.addSystem(&system{name: "random ticks of blocks", turn: w.grows})
 	s.open.Add(1)
 	s.mu.Lock()
 	w.saveAt = int64(len(s.worlds)) * 7
@@ -394,6 +399,7 @@ func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 }
 
 func (w *World) tick() {
+	begun := time.Now()
 	w.now++
 	w.places = nil
 	players := slices.Clone(w.players)
@@ -406,6 +412,7 @@ func (w *World) tick() {
 		}
 	}()
 	w.happen(players)
+	w.tickSystems(begun)
 	w.s.protect("sending movements", w.sendTrails)
 	w.cleanUp()
 }
@@ -433,7 +440,6 @@ func (w *World) happen(players []*Player) {
 	w.tickMachines()
 	w.runLater()
 	w.tickScheduled()
-	w.tickRandomly()
 }
 
 // cleanUp takes chunks out of the memory that nobody needs.
@@ -452,6 +458,7 @@ func (w *World) cleanUp() {
 			continue
 		}
 		clear(c.encoded)
+		c.picture = nil
 		if c.saving > 0 || w.now-c.idle < patience {
 			continue
 		}
