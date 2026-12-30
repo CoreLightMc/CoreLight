@@ -1,6 +1,6 @@
 // Package homes shows how to use a MySQL database: players save places and go back to them.
 //
-// It needs a database in server.yml (mysql: host, user, password, database). Without one it stays off and says so.
+// It needs a database in corelight.yml (mysql: host, user, password, database). Without one it stays off and says so.
 package homes
 
 import (

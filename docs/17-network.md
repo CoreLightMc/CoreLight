@@ -4,7 +4,7 @@
 
 ## Behind a Proxy
 
-Set `xbox-auth=off` in `server.properties` and specify the proxy address in `server.yml`:
+Set `xbox-auth=off` in `server.properties` and specify the proxy address in `corelight.yml`:
 
 ```yaml
 proxies: [127.0.0.1]

@@ -155,7 +155,7 @@ func (w *World) tickRandomly() {
 	}
 }
 
-// ticks tells whether the block may do something at random moments; server.yml can turn it off for some.
+// ticks tells whether the block may do something at random moments; corelight.yml can turn it off for some.
 func (s *Server) ticks(id block.ID) bool {
 	if !id.Ticks() {
 		return false

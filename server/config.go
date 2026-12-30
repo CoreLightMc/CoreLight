@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,9 +25,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Config holds the settings. The first part is in server.properties with PocketMine's names, the second in server.yml.
+// Config holds the settings. The first part is in server.properties with PocketMine's names, the second in corelight.yml.
 type Config struct {
 	Motd              string
+	SubMotd           string
 	IP                string
 	Port              int
 	MaxPlayers        int
@@ -41,6 +43,7 @@ type Config struct {
 	LevelSeed         int64
 	ViewDistance      int
 	XboxAuth          bool
+	Protocols         network.Protocols // that may join; empty is all
 
 	Worlds               []string `yaml:"worlds"`
 	ReadOnlyWorlds       []string `yaml:"read-only-worlds"`
@@ -57,8 +60,15 @@ type Config struct {
 	Debug                bool     `yaml:"debug"`
 
 	Performance struct {
-		CPU     autoNumber `yaml:"cpu"`
-		Workers autoNumber `yaml:"workers"`
+		CPU     autoNumber    `yaml:"cpu"`
+		Memory  memorySize    `yaml:"memory"`
+		Workers workerNumbers `yaml:"workers"`
+		Queues  struct {
+			Async       autoNumber `yaml:"async"`
+			ChunkWrites autoNumber `yaml:"chunk-writes"`
+			SlowPlayer  memorySize `yaml:"slow-player"`
+			SlowPlayers memorySize `yaml:"slow-players"`
+		} `yaml:"queues"`
 	} `yaml:"performance"`
 
 	Ticking struct {
@@ -80,15 +90,22 @@ type Config struct {
 
 	MySQL MySQLConfig   `yaml:"mysql"`
 	Redis redis.Options `yaml:"redis"`
+
+	notes []string // for the log
 }
 
 const defaultProperties = `# Settings of the server. They have the same names as in PocketMine.
+# The name in the server list.
 motd=CoreLight
+# The second line, which the game shows for servers in the same network and in some lists.
+sub-motd=CoreLight
 server-ip=0.0.0.0
 server-port=19132
 max-players=100
 white-list=off
+# How new players play: survival, creative, adventure or spectator.
 gamemode=survival
+# on: everyone gets this game mode at every login. off: players keep the one that they had.
 force-gamemode=off
 difficulty=2
 # Players can hurt each other.
@@ -99,6 +116,11 @@ level-type=flat
 generator-settings=
 level-seed=
 view-distance=8
+# The versions of Minecraft that may join, as protocol numbers. all is every version that this software supports.
+# One version: protocol=766    A range: protocol=766-975    This one and everything newer: protocol=766-    Several: protocol=766,975
+# For example, 766 is Minecraft 1.21.50, 800 is 1.21.80, 975 is 1.26.20 and 2259 is 1.26.70, so 766-975 lets 1.21.50 to 1.26.20 in.
+# All numbers are in docs/02-settings.md.
+protocol=all
 # Only players who are signed in to Xbox may join. Turn it off only behind a proxy that checks this itself.
 xbox-auth=on
 `
@@ -138,12 +160,33 @@ moves-per-tick: 150
 autosave-minutes: 5
 save-player-data: true
 disabled-plugins: []
+# What the server may use. auto fits itself to the CPUs and the memory that there really are, also in a container, and is best for
+# almost everyone. The server works with one CPU as well; none of the numbers below reserves a CPU for anything.
 performance:
-  # How many logical CPUs the server may use at the same time. auto takes all that the system or the container allows.
-  # The server works with one as well; more CPUs help when several worlds are busy or many new chunks are needed.
+  # How many logical CPUs may work at the same time, for everything together. Set a number to leave some for other programs.
   cpu: auto
-  # How many chunks are made and encoded at the same time. auto is three quarters of the CPUs, at least 2.
-  workers: auto
+  # How much memory the server should get along with: 2048M, 2G or 50%. auto is 90% of a container's limit, or 75% of all memory.
+  # When it becomes tight, unused chunks are dropped sooner, then players see less far, and at last no more players can join.
+  # Nothing is lost and nobody is thrown out for it. What is needed at the least can still be more than the limit.
+  memory: auto
+  # How much background work may go on at the same time. It shares the CPUs above with the worlds, and ticks go first.
+  workers:
+    # Making and encoding chunks. auto is three quarters of the CPUs, at least 2.
+    chunks: auto
+    # Long calculations of plugins (Compute). auto is half of the CPUs, at least 1.
+    calculations: auto
+    # Reading and writing files, which mostly waits for the disk. auto is from 2 to 8.
+    files: auto
+  # What may wait. If a queue is full, the work stays where it is and goes on later; only players who are too slow must leave.
+  queues:
+    # How much Async work of plugins may go on at the same time, such as waiting for a database. auto is 1024.
+    async: auto
+    # How many chunks of a world may wait for the disk. The others stay in memory until then. auto is 512.
+    chunk-writes: auto
+    # How much may wait for one player with a bad connection, and for all of them together. auto is up to 64M and 512M, and less
+    # if there's little memory.
+    slow-player: auto
+    slow-players: auto
 # Databases for plugins that need one. Leave user or host empty if you have none.
 mysql:
   host: 127.0.0.1
@@ -195,6 +238,7 @@ func loadConfig(path string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
+	addProperties(filepath.Join(path, "server.properties"), b)
 	props := map[string]string{}
 	for _, src := range []string{defaultProperties, string(b)} { // what's missing keeps its default
 		sc := bufio.NewScanner(strings.NewReader(src))
@@ -222,7 +266,10 @@ func loadConfig(path string) (Config, error) {
 		bad = errors.Join(bad, fmt.Errorf("server.properties: %s must be on or off, not %q", k, props[k]))
 		return false
 	}
-	c.Motd, c.IP = props["motd"], props["server-ip"]
+	c.Motd, c.SubMotd, c.IP = props["motd"], props["sub-motd"], props["server-ip"]
+	if c.Protocols, err = network.ParseProtocols(props["protocol"]); err != nil {
+		bad = errors.Join(bad, fmt.Errorf("server.properties: protocol: %w", err))
+	}
 	c.Port, c.MaxPlayers = number("server-port", 0, 65535), number("max-players", 1, 100000)
 	c.Whitelist, c.ForceGameMode, c.XboxAuth = on("white-list"), on("force-gamemode"), on("xbox-auth")
 	c.PvP = on("pvp")
@@ -241,57 +288,59 @@ func loadConfig(path string) (Config, error) {
 	if c.GameMode, ok = ParseGameMode(props["gamemode"]); !ok {
 		bad = errors.Join(bad, fmt.Errorf("server.properties: unknown gamemode %q", props["gamemode"]))
 	}
-	if b, err = fileOr(filepath.Join(path, "server.yml"), defaultYAML); err != nil {
-		return c, err
+	if b, c.notes, err = readSettings(path); err != nil {
+		return c, errors.Join(bad, err)
 	}
 	if err := yaml.Unmarshal(b, &c); err != nil {
-		bad = errors.Join(bad, fmt.Errorf("server.yml: %w", err))
+		bad = errors.Join(bad, fmt.Errorf("corelight.yml: %w", err))
+	}
+	strict := yaml.NewDecoder(bytes.NewReader(b))
+	strict.KnownFields(true)
+	if err := new(yaml.TypeError); errors.As(strict.Decode(new(Config)), &err) {
+		for _, e := range err.Errors { // line 3: field worlsd not found in type server.Config
+			if at, _, ok := strings.Cut(e, " not found in type"); ok {
+				c.notes = append(c.notes, "corelight.yml: "+strings.Replace(at, "field ", "there is no setting ", 1))
+			}
+		}
+	}
+	if q := &c.Performance.Queues; q.Async > 1<<16 || q.ChunkWrites > 1<<16 || q.ChunkWrites > 0 && q.ChunkWrites < 16 {
+		bad = errors.Join(bad, fmt.Errorf("corelight.yml: performance queues: async can be up to %d, and chunk-writes from 16 to %[1]d", 1<<16))
+	}
+	if w := &c.Performance.Workers; max(w.Chunks, w.Calculations, w.Files) > 256 {
+		bad = errors.Join(bad, errors.New("corelight.yml: performance workers can be up to 256"))
+	}
+	if m := c.Performance.Memory.bytes; m > 0 && m < leastMemory {
+		bad = errors.Join(bad, fmt.Errorf("corelight.yml: performance memory must be at least %dM", leastMemory>>20))
 	}
 	for _, t := range c.Transports {
 		if t != "raknet" && t != "nethernet" {
-			bad = errors.Join(bad, fmt.Errorf("server.yml: transports can be raknet and nethernet, not %q", t))
+			bad = errors.Join(bad, fmt.Errorf("corelight.yml: transports can be raknet and nethernet, not %q", t))
 		}
 	}
 	if len(c.Transports) == 0 {
-		bad = errors.Join(bad, errors.New("server.yml: transports needs at least one of raknet and nethernet"))
+		bad = errors.Join(bad, errors.New("corelight.yml: transports needs at least one of raknet and nethernet"))
 	}
 	n := &c.NetherNet
 	if n.Port < 0 || n.Port > 65535 {
-		bad = errors.Join(bad, fmt.Errorf("server.yml: nethernet port must be from 0 to 65535, not %d", n.Port))
+		bad = errors.Join(bad, fmt.Errorf("corelight.yml: nethernet port must be from 0 to 65535, not %d", n.Port))
 	} else if n.Port == 0 {
 		n.Port = c.Port
 	}
 	if n.minPort, n.maxPort, err = udpPorts(n.UDPPorts, c.Port); err != nil {
-		bad = errors.Join(bad, fmt.Errorf("server.yml: nethernet udp-ports: %w", err))
+		bad = errors.Join(bad, fmt.Errorf("corelight.yml: nethernet udp-ports: %w", err))
 	}
 	if (n.Certificate == "") != (n.Key == "") {
-		bad = errors.Join(bad, errors.New("server.yml: nethernet needs both certificate and key, or neither"))
+		bad = errors.Join(bad, errors.New("corelight.yml: nethernet needs both certificate and key, or neither"))
 	}
 	for _, a := range n.Addresses {
 		if net.ParseIP(a) == nil {
-			bad = errors.Join(bad, fmt.Errorf("server.yml: nethernet addresses must be IPs, not %q", a))
+			bad = errors.Join(bad, fmt.Errorf("corelight.yml: nethernet addresses must be IPs, not %q", a))
 		}
 	}
 	c.MovesPerTick = max(10, c.MovesPerTick)
 	c.ChunksPerTick, c.CompressionLevel = max(1, c.ChunksPerTick), max(1, min(9, c.CompressionLevel))
 	c.Ticking.Radius, c.Ticking.Blocks = max(0, min(16, c.Ticking.Radius)), max(0, min(4096, c.Ticking.Blocks))
 	return c, bad
-}
-
-// autoNumber is a number in server.yml that can also be "auto", which is 0.
-type autoNumber int
-
-func (n *autoNumber) UnmarshalYAML(v *yaml.Node) error {
-	if strings.EqualFold(v.Value, "auto") || v.Value == "" {
-		*n = 0
-		return nil
-	}
-	i, err := strconv.Atoi(v.Value)
-	if err != nil || i < 1 {
-		return fmt.Errorf("line %d: must be auto or a number from 1, not %q", v.Line, v.Value)
-	}
-	*n = autoNumber(i)
-	return nil
 }
 
 // udpPorts reads "19133" or "20000-20999". Empty is the port after the server's.

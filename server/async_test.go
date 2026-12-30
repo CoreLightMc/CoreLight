@@ -34,7 +34,7 @@ func TestAsyncWaiting(t *testing.T) {
 	c := testPlugin(s)
 	var now, most, results atomic.Int32
 	free := make(chan struct{})
-	const n = 3 * maxAsync / 2
+	const n = 3 * defaultAsync / 2
 	for i := range n {
 		Async(c, func() int {
 			if m := now.Add(1); m > most.Load() {
@@ -48,9 +48,9 @@ func TestAsyncWaiting(t *testing.T) {
 			return i
 		}, func(int) { results.Add(1) })
 	}
-	eventually(t, "work that only waits doesn't run side by side", func() bool { return now.Load() == maxAsync })
+	eventually(t, "work that only waits doesn't run side by side", func() bool { return now.Load() == defaultAsync })
 	time.Sleep(20 * time.Millisecond)
-	if now.Load() > maxAsync {
+	if now.Load() > defaultAsync {
 		t.Errorf("%d at once", now.Load())
 	}
 	close(free)
@@ -67,7 +67,7 @@ func TestAsyncCalculating(t *testing.T) {
 	s := start(t, t.TempDir())
 	defer stop(t, s)
 	c := testPlugin(s)
-	q := newAsyncQueue(1, 0) // as if the CPUs were always busy
+	q := newAsyncQueue(1, 0, defaultAsync) // as if the CPUs were always busy
 	q.first, q.age = 100*time.Millisecond, 100*time.Millisecond
 	var now, most, done atomic.Int32
 	for range 4 {

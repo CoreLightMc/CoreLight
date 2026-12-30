@@ -4,7 +4,7 @@
 
 For small amounts of data, a YAML file with `ctx.Config` and `ctx.SaveConfig` is sufficient. Databases are useful for large amounts of data or data shared across multiple servers.
 
-Connection settings are in `run/server.yml` and are shared across all plugins:
+Connection settings are in `run/corelight.yml` and are shared across all plugins:
 
 ```yaml
 mysql:

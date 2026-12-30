@@ -29,13 +29,27 @@ const (
 	batchesPerSecond = 40
 	batchesSaved     = 200 // enough for a hiccup of 5 seconds
 
-	// maxQueued is how much may wait for a player whose connection doesn't keep up.
-	maxQueued = 64 << 20
-	// maxWaiting is how much may wait for all such players together. Only what a player has beyond calm counts, so that those
-	// whose connection keeps up have nothing to do with it.
+	// Only what a player has waiting beyond calm counts for all together, so that those whose connection keeps up have nothing to
+	// do with the slow ones.
+	calm = 4 << 20
+
+	maxQueued  = 64 << 20
 	maxWaiting = 512 << 20
-	calm       = 4 << 20
 )
+
+// Limits is how many bytes may wait for players whose connection doesn't keep up. Zero is the default: 64 MB and 512 MB.
+type Limits struct{ Player, All int }
+
+func (l Limits) orDefault() Limits {
+	if l.Player <= 0 {
+		l.Player = maxQueued
+	}
+	if l.All <= 0 {
+		l.All = maxWaiting
+	}
+	l.Player = max(l.Player, 2*calm) // the first chunks need so much
+	return l
+}
 
 var waiting atomic.Int64
 
@@ -62,6 +76,7 @@ type Conn struct {
 	t        Transport
 	sealed   sealed // not nil if the transport encrypts by itself; then batches have no header either
 	settings Compression
+	limits   Limits
 	protocol int64
 	Login    *Login
 
@@ -97,7 +112,7 @@ type batch struct {
 
 func newConn(t Transport, c Compression) *Conn {
 	s, _ := t.(sealed)
-	return &Conn{t: t, sealed: s, settings: c, protocol: protocol.CURRENT_PROTOCOL, tokens: batchesSaved, last: time.Now(),
+	return &Conn{t: t, sealed: s, settings: c, limits: Limits{}.orDefault(), protocol: protocol.CURRENT_PROTOCOL, tokens: batchesSaved, last: time.Now(),
 		wake: make(chan struct{}, 1), done: make(chan struct{})}
 }
 
@@ -408,7 +423,7 @@ func (c *Conn) count() (full bool) {
 		waiting.Add(int64(n - c.counted))
 		c.counted = n
 	}
-	return n > 0 && (c.queued > maxQueued || waiting.Load() > maxWaiting)
+	return n > 0 && (c.queued > c.limits.Player || waiting.Load() > int64(c.limits.All))
 }
 
 // write sends what is queued until the connection ends. report is called for packets that can't be encoded.

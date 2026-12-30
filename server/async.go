@@ -58,11 +58,11 @@ func outside[T any](c *Context, at Place, work func() (T, error), done func(T, e
 }
 
 const (
-	maxAsync   = 1024             // at the same time
-	asyncBatch = 32               // so many start at once before the CPUs are looked at again
-	asyncLook  = time.Millisecond // the time between two looks
-	asyncAge   = 2 * time.Second  // who has waited for so long may start even if the CPUs are busy: maybe others wait for it. If
-	asyncAges  = 30 * time.Second // they stay busy, the next one may after twice the time, up to this.
+	defaultAsync = 1024             // at the same time
+	asyncBatch   = 32               // so many start at once before the CPUs are looked at again
+	asyncLook    = time.Millisecond // the time between two looks
+	asyncAge     = 2 * time.Second  // who has waited for so long may start even if the CPUs are busy: maybe others wait for it. If
+	asyncAges    = 30 * time.Second // they stay busy, the next one may after twice the time, up to this.
 )
 
 // asyncQueue starts the Async work of plugins. Nobody can know beforehand whether it waits for something, so that hundreds may
@@ -71,6 +71,7 @@ const (
 type asyncQueue struct {
 	few  int // may always run
 	cpus int // that may be busy
+	most int // at the same time
 
 	mu      sync.Mutex
 	queue   []asyncJob
@@ -89,8 +90,8 @@ type asyncJob struct {
 	came time.Time
 }
 
-func newAsyncQueue(few, cpus int) *asyncQueue {
-	q := &asyncQueue{few: few, cpus: cpus, age: asyncAge, first: asyncAge, samples: []metrics.Sample{{Name: "/sched/goroutines/running:goroutines"}, {Name: "/sched/goroutines/runnable:goroutines"}}}
+func newAsyncQueue(few, cpus, most int) *asyncQueue {
+	q := &asyncQueue{few: few, cpus: cpus, most: most, age: asyncAge, first: asyncAge, samples: []metrics.Sample{{Name: "/sched/goroutines/running:goroutines"}, {Name: "/sched/goroutines/runnable:goroutines"}}}
 	q.timer = time.AfterFunc(time.Hour, func() {
 		q.mu.Lock()
 		defer q.mu.Unlock()
@@ -129,14 +130,14 @@ func (q *asyncQueue) start() {
 	for len(q.queue) > 0 && q.running < q.few {
 		next()
 	}
-	if len(q.queue) == 0 || q.running >= maxAsync {
+	if len(q.queue) == 0 || q.running >= q.most {
 		return // or whoever ends starts the next one
 	}
 	if now := time.Now(); now.Sub(q.looked) >= asyncLook {
 		q.looked = now
 		if q.idle() {
 			q.age = q.first
-			for n := 0; n < asyncBatch && len(q.queue) > 0 && q.running < maxAsync; n++ {
+			for n := 0; n < asyncBatch && len(q.queue) > 0 && q.running < q.most; n++ {
 				next()
 			}
 		} else if now.Sub(q.queue[0].came) > q.first && now.Sub(q.aged) > q.age {

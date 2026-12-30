@@ -69,7 +69,7 @@ type World struct {
 	// TimeStopped keeps the time as it is.
 	TimeStopped bool
 	// NothingGrows turns off what happens to blocks at random moments: plants grow, ice melts, leaves fall, farmland dries out.
-	// It's set from server.yml when the world is loaded.
+	// It's set from corelight.yml when the world is loaded.
 	NothingGrows bool
 	closed       atomic.Bool
 	work         []laterWork
@@ -442,17 +442,21 @@ func (w *World) cleanUp() {
 		return
 	}
 	w.chunkCount.Store(int64(len(w.chunks)))
+	patience := int64(30 * TicksPerSecond)
+	if w.s.memory.level.Load() > enough {
+		patience = 2 * TicksPerSecond
+	}
 	for pos, c := range w.chunks {
 		if len(c.viewers) > 0 {
 			c.idle = w.now
 			continue
 		}
 		clear(c.encoded)
-		if c.saving > 0 || w.now-c.idle < 30*TicksPerSecond {
+		if c.saving > 0 || w.now-c.idle < patience {
 			continue
 		}
 		if c.Changed() && !c.damaged {
-			if !w.ReadOnly() && w.writes.waiting() < maxWrites { // otherwise it stays in memory, or the change would be lost too early
+			if !w.ReadOnly() && w.writes.waiting() < w.s.maxWrites { // otherwise it stays in memory, or the change would be lost too early
 				w.saveChunk(pos, c)
 			}
 			continue // it's removed when that is done

@@ -61,7 +61,7 @@ func TestMySQL(t *testing.T) {
 	var log lockedBuffer
 	s.Log = slog.New(slog.NewTextHandler(&log, nil))
 
-	if _, err := ctx.MySQL(); err == nil || !strings.Contains(err.Error(), "server.yml") {
+	if _, err := ctx.MySQL(); err == nil || !strings.Contains(err.Error(), "corelight.yml") {
 		t.Fatal("no settings:", err)
 	}
 	s.Conf.MySQL = conf

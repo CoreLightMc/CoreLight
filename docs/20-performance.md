@@ -2,28 +2,56 @@
 
 [Guide index](GUIDE.md)
 
-CoreLight works with one CPU. More CPUs help when several worlds are busy, when many new chunks are needed, or when plugins calculate a lot. They do not make a single full world faster, because each world uses one CPU at a time.
+CoreLight works with one CPU and fits itself to the CPUs and the memory that there are. More CPUs help when several worlds are busy, when many new chunks are needed, or when plugins calculate a lot. They do not make a single full world faster, because each world uses one CPU at a time.
 
 ## Settings
 
 ```yaml
 performance:
   cpu: auto
-  workers: auto
+  memory: auto
+  workers:
+    chunks: auto
+    calculations: auto
+    files: auto
+  queues:
+    async: auto
+    chunk-writes: auto
+    slow-player: auto
+    slow-players: auto
 ```
 
-| Key | Meaning |
-|---|---|
-| `cpu` | How many logical CPUs may work at the same time. `auto` takes all that the system or the container allows. Set a number to leave CPUs for other programs on the machine. |
-| `workers` | How many chunks are generated and encoded at the same time. `auto` is three quarters of the CPUs, at least 2. |
+| Key | Meaning | `auto` |
+|---|---|---|
+| `cpu` | How many logical CPUs may work at the same time, for everything together. Set a number to leave CPUs for other programs. | All that the system or the container allows |
+| `memory` | How much memory the server should get along with, such as `2048M`, `2G` or `50%`. At least 256M. | 90% of a container's limit, or 75% of all memory |
+| `workers.chunks` | How many chunks are generated and encoded at the same time | Three quarters of the CPUs, at least 2 |
+| `workers.calculations` | How many calculations of plugins (`Compute`) run at the same time | Half of the CPUs, at least 1 |
+| `workers.files` | How many files are read and written at the same time | As many as CPUs, from 2 to 8 |
+| `queues.async` | How much `Async` work runs at the same time | 1024 |
+| `queues.chunk-writes` | How many chunks of a world may wait for the disk | 512 |
+| `queues.slow-player`, `queues.slow-players` | How much may wait for one player who is too slow, and for all of them together | 64M and 512M, or less if the memory limit is below 4G |
 
-The log shows the result at startup, for example `CPUs use=8 because of="all CPUs that the system allows" workers=6`. Leave both at `auto` unless a measurement on your server shows that another value is better.
+Workers do not reserve CPUs. Chunks and calculations share `cpu` with the worlds, and ticks go first, so eight workers on one CPU are safe, only useless. The log shows the result at startup. Leave everything at `auto` unless a measurement on your server shows that another value is better.
+
+### When memory runs out
+
+Go collects garbage in time to stay below the limit. What is really in use depends mostly on how many different chunks players see. The server looks at it every second:
+
+| In use | What happens |
+|---|---|
+| 70% of the limit | Chunks that nobody sees leave the memory after 2 seconds instead of 30 |
+| 80% | Players see half as far, but at least 4 chunks |
+| 90% | Players see at most 4 chunks far, and only operators can join |
+
+Each step ends when the use is 10% lower, after at least 20 seconds. Changes are always saved, and nobody is disconnected. The limit is no guarantee: if the players and plugins need more even so, the server uses more.
 
 ## Reading `/status`
 
 | Value | Meaning |
 |---|---|
 | TPS | The ticks that really happened per second, up to 20 |
+| Memory | What is really in use, without garbage, and the limit. The system shows more, because garbage is only collected when needed. |
 | busy | How much of the time the world was working, including waiting for a free CPU. Near 100% there is no reserve left. |
 | ticks late | How much too late the worst tick of the last 5 seconds began |
 | ticks long | The longest tick |
@@ -36,6 +64,8 @@ if st := w.Stats(); st.TPS < 18 {
 	ctx.Log.Warn("this world is slow", "world", w.Name(), "tps", st.TPS, "tick", st.Tick, "waiting", st.Queue)
 }
 ```
+
+`s.Memory()` returns the memory in use and the limit in bytes.
 
 ## Finding the cause
 
@@ -54,7 +84,7 @@ if st := w.Stats(); st.TPS < 18 {
 - Whoever keeps a CPU for more than 20 ms while others wait goes on, but another one may start as well. No world can block the others.
 - Files are read and written by separate workers. The writes of one world keep their order.
 - `Async` work that waits is nearly free. While the CPUs are busy, only a little new `Async` work is started.
-- Queues have limits: 512 unwritten chunks per world, 1024 running pieces of `Async` work, 64 MB per slow player, and 512 MB for all slow players together.
+- Queues have limits, which are in the settings above. When too many chunks wait for the disk or too much `Async` work runs, the rest waits where it is. Only players whose connection is too slow are disconnected.
 
 ## Many players in one world
 

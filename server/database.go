@@ -80,7 +80,7 @@ type databases struct {
 	redis map[redis.Options]*redis.Client
 }
 
-// MySQL connects to a database. Without a config it's the one of server.yml; whatever is empty in a config is taken from there,
+// MySQL connects to a database. Without a config it's the one of corelight.yml; whatever is empty in a config is taken from there,
 // so that a plugin can only choose another database name. Plugins with the same settings share their connections.
 //
 // It returns an error if the database can't be reached now. Later the connection comes back by itself.
@@ -91,7 +91,7 @@ func (c *Context) MySQL(conf ...MySQLConfig) (*DB, error) {
 	}
 	m = m.or(c.Server.Conf.MySQL)
 	if m.User == "" {
-		return nil, errors.New("no MySQL server is set: fill in mysql in server.yml")
+		return nil, errors.New("no MySQL server is set: fill in mysql in corelight.yml")
 	}
 	if m.MaxConnections <= 0 {
 		m.MaxConnections = 8
@@ -140,7 +140,7 @@ func (c *Context) SQL(driverName, dsn string) (*DB, error) {
 	return db, nil
 }
 
-// Redis connects to a Redis server. Without options it's the one of server.yml. Plugins with the same settings share their
+// Redis connects to a Redis server. Without options it's the one of corelight.yml. Plugins with the same settings share their
 // connections. Its methods wait for the answer, so use them within Async or AsyncFor.
 func (c *Context) Redis(options ...redis.Options) (*redis.Client, error) {
 	o := c.Server.Conf.Redis
@@ -148,7 +148,7 @@ func (c *Context) Redis(options ...redis.Options) (*redis.Client, error) {
 		o = options[0]
 	}
 	if o.Host == "" {
-		return nil, errors.New("no Redis server is set: fill in redis in server.yml")
+		return nil, errors.New("no Redis server is set: fill in redis in corelight.yml")
 	}
 	d := &c.Server.databases
 	d.mu.Lock()

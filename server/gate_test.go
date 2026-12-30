@@ -29,7 +29,7 @@ func TestGate(t *testing.T) {
 			g.leave(p)
 		})
 	}
-	for g.wanted.Load() < 5 {
+	for g.wanted.Load() < 5 && time.Since(begin) < lendAfter { // later the first one's place is lent, and there will never be 5
 		time.Sleep(time.Millisecond / 10)
 	}
 	if time.Since(begin) < lendAfter {
@@ -81,7 +81,7 @@ func TestGateBusy(t *testing.T) {
 // Everything must work with one CPU as well, also when worlds wait for each other, which they must not do.
 func TestOneCPU(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "server.yml"), []byte("performance:\n  cpu: 1\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "corelight.yml"), []byte("performance:\n  cpu: 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	s := start(t, dir)
@@ -113,7 +113,7 @@ func TestOneCPU(t *testing.T) {
 func TestPerformanceSettings(t *testing.T) {
 	for in, want := range map[string]int{"auto": 0, "1": 1, "8": 8, "0": -1, "-1": -1, "many": -1, "1.5": -1} {
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "server.yml"), fmt.Appendf(nil, "performance:\n  cpu: %s\n", in), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "corelight.yml"), fmt.Appendf(nil, "performance:\n  cpu: %s\n", in), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		c, err := loadConfig(dir)

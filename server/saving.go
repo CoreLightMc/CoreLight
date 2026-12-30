@@ -12,8 +12,8 @@ import (
 const (
 	// saveTime is how much of a tick saving may take. Most of the time everything fits into one tick.
 	saveTime = 10 * time.Millisecond
-	// maxWrites is how many chunks may wait for the disk. The others stay in the world until it's their turn.
-	maxWrites = 512
+	// defaultWrites is how many chunks may wait for the disk. The others stay in the world until it's their turn.
+	defaultWrites = 512
 )
 
 // unsaved is what a world still has to save.
@@ -57,7 +57,7 @@ func (w *World) saveMore() {
 				w.s.protect("saving a player", p.save)
 			}
 		case len(u.chunks) > 0:
-			if w.writes.waiting() >= maxWrites {
+			if w.writes.waiting() >= w.s.maxWrites {
 				return
 			}
 			pos := u.chunks[0]

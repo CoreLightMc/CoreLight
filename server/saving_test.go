@@ -146,7 +146,7 @@ func TestSavingALot(t *testing.T) {
 	if st.TPS < 15 || st.Missed > 25 {
 		t.Errorf("%+v", st) // making the chunks took a moment
 	}
-	if n := w.writes.waiting(); n > maxWrites+2 || n < maxWrites/2 {
+	if n := w.writes.waiting(); n > s.maxWrites+2 || n < s.maxWrites/2 {
 		t.Errorf("%d writes are waiting", n)
 	}
 	w.Wait(func() { put("dirt"); w.saveAll() })

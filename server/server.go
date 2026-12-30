@@ -32,7 +32,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.6.7"
+	Version = "0.6.8"
 )
 
 // Server is a running server.
@@ -70,6 +70,8 @@ type Server struct {
 	databases    databases
 	complained   sync.Map // places in plugins that a warning was given for
 	budget       cpus.Budget
+	memory       *memory
+	maxWrites    int // how many chunks of a world may wait for the disk
 	worldGate    *gate
 	disk         *pool // work that waits for files
 	files        playerFiles
@@ -82,6 +84,17 @@ type Server struct {
 	taskNumber  int64
 	plugins     []*Context
 	permissions map[string]Default
+}
+
+// queueLimits is how much may wait for slow players.
+func (s *Server) queueLimits() network.Limits {
+	q, all := &s.Conf.Performance.Queues, s.memory.limit
+	together := int64(512 << 20)
+	if all > 0 {
+		together = min(together, all/8)
+	}
+	together = q.SlowPlayers.of(all, together)
+	return network.Limits{Player: int(q.SlowPlayer.of(all, min(64<<20, together/2))), All: int(together)}
 }
 
 // Start loads everything in a folder and starts the server. Plugins must be registered before.
@@ -97,17 +110,20 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	budget := cpus.Use(int(conf.Performance.CPU))
 	s := &Server{budget: budget, worldGate: newGate(budget.CPUs), Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, players: map[string]*Player{},
 		permissions: map[string]Default{}}
-	workers := int(conf.Performance.Workers)
-	if workers == 0 {
-		// A quarter is left for the worlds and the network. The gate sees to it that there aren't too many with few CPUs; the second
-		// one is ready when the first one ends, or else Go would turn to something else in between.
-		workers = max(2, budget.CPUs*3/4)
+	for _, n := range conf.notes {
+		log.Warn(n)
 	}
-	s.workers = &pool{s: s, gate: s.worldGate, limit: workers}
-	s.calculations = &pool{s: s, gate: s.worldGate, limit: max(1, budget.CPUs/2)}
-	s.async = newAsyncQueue(max(1, budget.CPUs/2), max(1, budget.CPUs*3/4))
-	log.Info("CPUs", "use", budget.CPUs, "because of", budget.Reason, "workers", s.workers.limit)
-	s.disk = &pool{s: s, limit: max(2, min(8, budget.CPUs))}
+	workers, queues := &conf.Performance.Workers, &conf.Performance.Queues
+	// Auto leaves a quarter for the worlds and the network. The gate sees to it that there aren't too many with few CPUs, whatever
+	// the settings say; the second one is ready when the first one ends, or else Go would turn to something else in between.
+	s.workers = &pool{s: s, gate: s.worldGate, limit: workers.Chunks.or(max(2, budget.CPUs*3/4))}
+	s.calculations = &pool{s: s, gate: s.worldGate, limit: workers.Calculations.or(max(1, budget.CPUs/2))}
+	s.disk = &pool{s: s, limit: workers.Files.or(max(2, min(8, budget.CPUs)))}
+	s.async = newAsyncQueue(max(1, budget.CPUs/2), max(1, budget.CPUs*3/4), queues.Async.or(defaultAsync))
+	s.maxWrites = queues.ChunkWrites.or(defaultWrites)
+	log.Info("CPUs", "use", budget.CPUs, "because of", budget.Reason, "chunk workers", s.workers.limit, "calculations", s.calculations.limit, "file workers", s.disk.limit)
+	s.memory = newMemory(conf.Performance.Memory, cpus.Available())
+	log.Info("memory", "limit MB", s.memory.limit>>20, "because of", s.memory.reason)
 	s.files = playerFiles{pool: s.disk, waiting: map[string]*playerFile{}}
 	s.loop.main, s.loop.name = true, "server"
 	s.loop.init()
@@ -161,7 +177,7 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	s.listener, err = network.Listen(network.Config{
 		RakNet: slices.Contains(conf.Transports, "raknet"), NetherNet: nether,
 		Addr: fmt.Sprintf("%s:%d", conf.IP, conf.Port), Auth: conf.XboxAuth, Proxies: conf.Proxies, Encryption: conf.Encryption,
-		Compression: s.compression(), Pong: func() string { return *s.pong.Load() }, Accept: s.accept, Log: log,
+		Compression: s.compression(), Limits: s.queueLimits(), Protocols: conf.Protocols, Pong: func() string { return *s.pong.Load() }, Accept: s.accept, Log: log,
 	})
 	if err != nil {
 		s.shutdown()
@@ -202,6 +218,7 @@ func stack() string {
 func (s *Server) doTick() {
 	if s.tick.Add(1)%TicksPerSecond == 0 {
 		s.updatePong()
+		s.watchMemory()
 	}
 	s.runTasks()
 }
@@ -215,13 +232,14 @@ func (s *Server) updatePong() {
 	if s.listener != nil {
 		id = s.listener.ID()
 	}
-	motd := strings.NewReplacer(";", "\\;", "\n", " ").Replace(s.Conf.Motd)
-	p := fmt.Sprintf("MCPE;%s;%d;%s;%d;%d;%d;%s;%s;1;%d;%d;", motd, protocol.CURRENT_PROTOCOL, protocol.MINECRAFT_VERSION_NETWORK,
-		len(s.onlineNow()), s.Conf.MaxPlayers, id, Name, mode, s.Conf.Port, s.Conf.Port)
+	clean := strings.NewReplacer(";", "\\;", "\n", " ")
+	proto, version := s.Conf.Protocols.Newest()
+	p := fmt.Sprintf("MCPE;%s;%d;%s;%d;%d;%d;%s;%s;1;%d;%d;", clean.Replace(s.Conf.Motd), proto, version,
+		len(s.onlineNow()), s.Conf.MaxPlayers, id, clean.Replace(s.Conf.SubMotd), mode, s.Conf.Port, s.Conf.Port)
 	s.pong.Store(&p)
 	if s.listener != nil {
-		s.listener.Status(network.Status{Motd: s.Conf.Motd, World: s.Conf.LevelName, Players: len(s.onlineNow()), Max: s.Conf.MaxPlayers,
-			Creative: s.DefaultGameMode() == Creative, Protocol: protocol.CURRENT_PROTOCOL, Version: protocol.MINECRAFT_VERSION_NETWORK})
+		s.listener.Status(network.Status{Motd: s.Conf.Motd, World: s.Conf.SubMotd, Players: len(s.onlineNow()), Max: s.Conf.MaxPlayers,
+			Creative: s.DefaultGameMode() == Creative, Protocol: proto, Version: version})
 	}
 }
 
@@ -503,6 +521,9 @@ func (s *Server) login(c *network.Conn) (p, old *Player) {
 	s.mu.RUnlock()
 	if len(players) >= s.Conf.MaxPlayers && !op {
 		return refuse("Server is full")
+	}
+	if s.memory.level.Load() == full && !op {
+		return refuse("The server has no memory left for more players. Try again in a minute.")
 	}
 	for _, old := range players {
 		same := old.UUID() == l.UUID

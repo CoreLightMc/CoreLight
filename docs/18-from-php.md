@@ -49,8 +49,8 @@ PHP plugins cannot run directly and must be rewritten in Go. The main difference
 | `$world->scheduleDelayedBlockUpdate()` | `w.Schedule(pos, 20)` |
 | `getFullLightAt()`, `getBlockLightAt()` | `w.Light(pos)`, `w.BlockLight(pos)`, `w.SkyLight(pos)` |
 | Falling sand (`FallingBlock`) | `w.SpawnFallingBlock(pos, block.Of("sand"))` |
-| `chunk-ticking` in `pocketmine.yml` | Same setting in `server.yml`, per world; in a plugin: `w.NothingGrows = false`. |
-| World whose changes are not saved | `w.SetReadOnly(true)` or `read-only-worlds` in `server.yml`. |
+| `chunk-ticking` in `pocketmine.yml` | Same setting in `corelight.yml`, per world; in a plugin: `w.NothingGrows = false`. |
+| World whose changes are not saved | `w.SetReadOnly(true)` or `read-only-worlds` in `corelight.yml`. |
 | libasynql, `mysqli` | `ctx.MySQL()` with `server.AsyncFor`; [databases](14-database.md). |
 | InvMenu | `server.NewChestMenu("Title", 27)`, `p.OpenMenu(m)`; [chest menus](08-chest-menu.md). |
 | Customies | `item.Register(…)`, `block.Register(…)`; custom [items](15-custom-items.md) and [blocks](16-custom-blocks.md). |

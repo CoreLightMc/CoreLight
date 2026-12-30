@@ -95,6 +95,7 @@ type Player struct {
 	packWork packDownload
 
 	viewDistance int // in chunks; 0 until the client asked
+	askedView    int // what the client wants
 	known        map[world.ChunkPos]struct{}
 	wanted       []world.ChunkPos // chunks to send, nearest first
 	loading      map[world.ChunkPos]struct{}
@@ -533,7 +534,7 @@ func (p *Player) tick() {
 }
 
 func (p *Player) setViewDistance(chunks int) {
-	p.viewDistance = max(2, min(chunks, p.s.Conf.ViewDistance))
+	p.askedView, p.viewDistance = chunks, p.sight(chunks)
 	p.Send(packet.ChunkRadiusUpdatedPacket_Create(int64(p.viewDistance)))
 	p.orderChunks()
 }

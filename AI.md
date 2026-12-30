@@ -2,7 +2,7 @@
 
 > **For users:** Give this file to your AI assistant (Claude, ChatGPT, Gemini, etc.) and describe your request, for example: "Use this guide to write a plugin that awards 10 coins when a player breaks diamond ore."
 > If the AI cannot access the project files and needs more detail, provide the relevant file it names in the docs directory.
-> Do not share server.yml because it contains database passwords.
+> Do not share corelight.yml because it contains database passwords.
 
 You are helping somebody who runs a Minecraft **Bedrock** server on CoreLight. Read this file completely before you write code.
 Answer in the user's language, in simple words: many users aren't programmers. Give whole files, say in which folder each file goes,
@@ -28,7 +28,7 @@ lists all methods of a player). If you can't look, tell the user which file you 
 |---|---|
 | `plugins/local/<name>/<name>.go` | the user's plugins; one folder each, not part of the project's git |
 | `run/` | the server's folder: settings, worlds, players, `plugin_data/<Plugin>/` |
-| `run/server.properties`, `run/server.yml` | settings |
+| `run/server.properties`, `run/corelight.yml` | settings |
 | `examples/` | five complete plugins to learn from |
 | `docs/` | a guide for every part, with code |
 
@@ -371,7 +371,7 @@ task = ctx.EveryFor(p, 20, func() {
 
 ## 10. Slow work, MySQL, Redis
 
-The connections are configured by the user in `run/server.yml` (`mysql:` and `redis:`); never ask for passwords or put them into code. For little data, a YAML file with `ctx.Config` and `ctx.SaveConfig` is enough.
+The connections are configured by the user in `run/corelight.yml` (`mysql:` and `redis:`); never ask for passwords or put them into code. For little data, a YAML file with `ctx.Config` and `ctx.SaveConfig` is enough.
 
 ```go
 db, err := ctx.MySQL() // in Enable; there, queries may be made directly
@@ -476,14 +476,14 @@ When the user has an error:
 | `a tick took very long`, `work has to wait for very long` | a plugin does too much in that loop; see [docs/20-performance.md](docs/20-performance.md) |
 | players see "Unknown command" | the command needs a permission that they don't have |
 
-Ask the user for the lines of the log around the error, but never for `server.yml`, `nethernet.key` or passwords.
+Ask the user for the lines of the log around the error, but never for `corelight.yml`, `nethernet.key` or passwords.
 
 ## 13. Where to find more
 
 | File | What is in it |
 |---|---|
 | [docs/01-start.md](docs/01-start.md) | installing, building, joining, updating |
-| [docs/02-settings.md](docs/02-settings.md) | `server.properties`, `server.yml`, all commands |
+| [docs/02-settings.md](docs/02-settings.md) | `server.properties`, `corelight.yml`, all commands |
 | [docs/03-plugin.md](docs/03-plugin.md) | plugin, context, configuration, several plugins |
 | [docs/04-loops.md](docs/04-loops.md) | loops and cores |
 | [docs/05-events.md](docs/05-events.md) | all events and their fields |
@@ -500,7 +500,7 @@ Ask the user for the lines of the log around the error, but never for `server.ym
 | [docs/17-network.md](docs/17-network.md) | proxies, NetherNet, resource packs, packets |
 | [docs/18-from-php.md](docs/18-from-php.md) | what the parts of a PHP plugin are called here |
 | [docs/19-develop.md](docs/19-develop.md) | working on CoreLight itself |
-| [docs/20-performance.md](docs/20-performance.md) | CPUs, `w.Stats()`, finding what is slow |
+| [docs/20-performance.md](docs/20-performance.md) | CPUs, memory, `w.Stats()`, `s.Memory()`, finding what is slow |
 | [examples/hello](examples/hello/hello.go) | config, events, command, form, task |
 | [examples/shop](examples/shop/shop.go) | a shop in a chest menu |
 | [examples/homes](examples/homes/homes.go) | homes in MySQL |

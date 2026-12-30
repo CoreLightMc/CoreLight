@@ -26,6 +26,9 @@ type Config struct {
 	Proxies     []string
 	Encryption  bool
 	Compression Compression
+	Limits      Limits
+	// Protocols are the versions that may join.
+	Protocols Protocols
 	// Pong returns the text shown in the server list.
 	Pong func() string
 	// RakNet and NetherNet are the ways to connect. At least one is needed; NetherNet is off if it's nil.
@@ -128,7 +131,9 @@ func (l *Listener) accept(next func() (Transport, error)) {
 		if err != nil {
 			return // closed
 		}
-		go l.handle(newConn(t, l.conf.Compression))
+		c := newConn(t, l.conf.Compression)
+		c.limits = l.conf.Limits.orDefault()
+		go l.handle(c)
 	}
 }
 
@@ -204,6 +209,9 @@ func (l *Listener) login(c *Conn) error {
 	pk, err := next[*packet.LoginPacket](c)
 	if err != nil {
 		return err
+	}
+	if !l.conf.Protocols.Allow(v) { // only now does the game show a message
+		return &LoginError{fmt.Sprintf("Your version of Minecraft isn't allowed on this server.\nAllowed: %s", l.conf.Protocols), fmt.Errorf("version %s, protocol %d", VersionName(v), v)}
 	}
 	if c.Login, err = identify(pk, v); err != nil {
 		return err

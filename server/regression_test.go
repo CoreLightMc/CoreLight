@@ -358,6 +358,7 @@ func TestCleanArrival(t *testing.T) {
 			p.Teleport(w.SpawnLocation())
 			return true
 		})
+		wait(w, "didn't come over", func() bool { return p.in(w) })
 		w.Wait(func() {
 			p.Teleport(Location{Pos: Vec3{X: 1000, Y: 10, Z: 1000}})
 			if a := p.arriving; a == nil || a.again != (stage != leaving) {

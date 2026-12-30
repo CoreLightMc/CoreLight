@@ -10,7 +10,7 @@ import (
 func TestNetherNetSettings(t *testing.T) {
 	try := func(yml string) (Config, error) {
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "server.yml"), []byte(yml), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "corelight.yml"), []byte(yml), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return loadConfig(dir)
