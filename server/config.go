@@ -165,7 +165,8 @@ disabled-plugins: []
 performance:
   # How many logical CPUs may work at the same time, for everything together. Set a number to leave some for other programs.
   cpu: auto
-  # How much memory the server should get along with: 2048M, 2G or 50%. auto is 90% of a container's limit, or 75% of all memory.
+  # How much memory the server should get along with: 2048M, 2G or 50%. auto is 75% of all memory, but
+  # not more than 4G because other programs run there as well. In a container it's 90% of its limit.
   # When it becomes tight, unused chunks are dropped sooner, then players see less far, and at last no more players can join.
   # Nothing is lost and nobody is thrown out for it. What is needed at the least can still be more than the limit.
   memory: auto

@@ -101,6 +101,56 @@ func TestNewWorld(t *testing.T) {
 	}
 }
 
+// A chunk that isn't on the disk yet is written whole, whatever has changed. One that an older version saved without its ground
+// counts as missing, but what it has isn't lost.
+func TestChunkWithoutGround(t *testing.T) {
+	s, err := Create(filepath.Join(t.TempDir(), "w"), NewLevel("w", "flat", "", 5, BlockPos{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	pos := ChunkPos{-3, 2}
+	c := NewChunk(1)
+	c.SetBlock(3, 0, 4, 0, block.Of("bedrock"))
+	c.BlocksChanged, c.BiomesChanged, c.OtherChanged = false, false, true
+	c.Entities = append(c.Entities, nbt.NewCompound().SetString("identifier", "minecraft:item"))
+	if err := s.Save(pos, c, false); err != nil {
+		t.Fatal(err)
+	}
+	back, err := s.Load(pos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if same(t, pos, c, back); !back.Stored || len(back.Entities) != 1 {
+		t.Fatal(back.Stored, len(back.Entities))
+	}
+
+	// an empty chunk that is really empty stays so
+	if err := s.Save(ChunkPos{1, 1}, NewChunk(1), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Load(ChunkPos{1, 1}); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := range SubCount { // as v0.6.9 left it
+		_ = s.db.Delete(chunkKey(pos, keySubChunk, byte(i+MinSub)), nil)
+	}
+	_ = s.db.Delete(chunkKey(pos, keyBiomes3D), nil)
+	if back, err = s.Load(pos); !errors.Is(err, ErrNoChunk) || back == nil || len(back.Entities) != 1 {
+		t.Fatal(back, err)
+	}
+
+	// an old format is written anew, because its parts don't fit today's version
+	if err := s.Save(pos, c, true); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.db.Put(chunkKey(pos, keyVersion), []byte{40}, nil)
+	if back, err = s.Load(pos); err != nil || back.Stored {
+		t.Fatal(err, "counts as stored in today's format")
+	}
+}
+
 // TestRealMaps loads and saves copies of real maps: MAPS=<folder of copied worlds>.
 func TestRealMaps(t *testing.T) {
 	dir := os.Getenv("MAPS")

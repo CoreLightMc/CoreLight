@@ -45,6 +45,9 @@ type Chunk struct {
 
 	// BlocksChanged and BiomesChanged tell what has to be saved. OtherChanged is for tiles and entities.
 	BlocksChanged, BiomesChanged, OtherChanged bool
+	// Stored tells that the disk has the blocks and biomes in today's format. If not, Save writes them even if they haven't
+	// changed: a chunk of a flat world isn't saved until there is something else to save in it.
+	Stored bool
 	// Version goes up with every change, to know when encoded copies of the chunk are out of date.
 	Version uint64
 }

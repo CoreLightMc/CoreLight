@@ -149,3 +149,57 @@ func TestEveryoneSeesTheEnd(t *testing.T) {
 		t.Error("too few to tell")
 	}
 }
+
+// Someone who is far away, but in a chunk that the player has, must be there for the client and move. Up to which distance the game
+// draws other players is its own decision.
+func TestPlayersFarAway(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	skin, err := NewSkin("test", 64, 64, make([]byte, 64*64*4), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Conf.ChunksPerTick, s.Conf.ViewDistance = 40, 20
+	w := s.defaultWorld
+	g := &gauge{t: t, s: s}
+	join := func(name string, proto int64, x float64) (p *Player, sc *screen) {
+		w.Wait(func() {
+			sc = &screen{at: map[int64]types.Vector3{}}
+			c := network.Spy(proto, s.compression(), sc.take)
+			c.Login = &network.Login{Name: name, UUID: uuid.New(), Skin: skin}
+			p = g.playerWith(w, c, Vec3{X: x, Y: 4, Z: 8}, 20)
+		})
+		return p, sc
+	}
+	a, sc := join("looker", 748, 8)
+	b, _ := join("walker", 766, 28)
+	eventually(t, "the chunks don't come", func() (ok bool) { w.Wait(func() { ok = len(a.known) > 1200 }); return })
+	for _, x := range []float64{70, 130, 200, 300} {
+		w.Wait(func() { b.Teleport(Location{World: w, Pos: Vec3{X: x, Y: 4, Z: 8}}) })
+		time.Sleep(300 * time.Millisecond)
+		sc.mu.Lock()
+		before := sc.moves
+		sc.mu.Unlock()
+		for range 40 {
+			w.Wait(func() {
+				b.awaiting = nil
+				at := b.loc.Pos
+				b.handle(&packet.PlayerAuthInputPacket{Position: types.Vector3{X: at.X + 0.2, Y: at.Y + eyeHeight, Z: at.Z}, InputFlags: types.NewBitSet(128)})
+			})
+			time.Sleep(50 * time.Millisecond)
+		}
+		time.Sleep(300 * time.Millisecond)
+		w.Wait(func() {
+			sc.mu.Lock()
+			defer sc.mu.Unlock()
+			at, ok := sc.at[b.id]
+			if !ok || math.Abs(at.X-b.shownPos().X) > 0.01 || math.Abs(at.X-x-8) > 0.1 {
+				t.Errorf("%v blocks away: at %v (there: %v), not at %v", x-8, at, ok, b.shownPos())
+			}
+			t.Logf("%.0f blocks away: %d movements in 40 ticks", at.X-8, sc.moves-before)
+			if sc.moves-before < 8 {
+				t.Errorf("only %d movements", sc.moves-before)
+			}
+		})
+	}
+}

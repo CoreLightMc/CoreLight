@@ -204,7 +204,9 @@ func TestMemorySetting(t *testing.T) {
 		have cpus.Memory
 		want int64
 	}{
-		{"auto", cpus.Memory{Bytes: 8 * gb}, 6 * gb},
+		{"auto", cpus.Memory{Bytes: 4 * gb}, 3 * gb},
+		{"auto", cpus.Memory{Bytes: 128 * gb}, 4 * gb}, // others use the computer as well
+		{"auto", cpus.Memory{Bytes: 20 * gb, Container: true}, 18 * gb},
 		{"auto", cpus.Memory{Bytes: 2000 << 20, Container: true}, 1800 << 20},
 		{"auto", cpus.Memory{}, 0},
 		{"3G", cpus.Memory{Bytes: 8 * gb}, 3 * gb},

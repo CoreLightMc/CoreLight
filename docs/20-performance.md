@@ -24,7 +24,7 @@ performance:
 | Key | Meaning | `auto` |
 |---|---|---|
 | `cpu` | How many logical CPUs may work at the same time, for everything together. Set a number to leave CPUs for other programs. | All that the system or the container allows |
-| `memory` | How much memory the server should get along with, such as `2048M`, `2G` or `50%`. At least 256M. | 90% of a container's limit, or 75% of all memory |
+| `memory` | How much memory the server should get along with, such as `2048M`, `2G` or `50%`. At least 256M. | 75% of all memory, but not more than `4G`, because other programs run on the same computer as well. In a container, 90% of its limit. |
 | `workers.chunks` | How many chunks are generated and encoded at the same time | Three quarters of the CPUs, at least 2 |
 | `workers.calculations` | How many calculations of plugins (`Compute`) run at the same time | Half of the CPUs, at least 1 |
 | `workers.files` | How many files are read and written at the same time | As many as CPUs, from 2 to 8 |

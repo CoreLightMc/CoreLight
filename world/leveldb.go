@@ -361,7 +361,8 @@ func (s *Storage) subChunk(c *cursor, sub *SubChunk) error {
 	return nil
 }
 
-// Load reads a chunk. It returns ErrNoChunk if the world doesn't have it.
+// Load reads a chunk. It returns ErrNoChunk if the world doesn't have it. Up to v0.6.9, chunks of flat worlds could be saved with
+// their entities but without their ground. For these it returns ErrNoChunk as well, and a chunk that has only what was saved.
 func (s *Storage) Load(pos ChunkPos) (*Chunk, error) {
 	v, err := s.get(chunkKey(pos, keyVersion))
 	if err == nil && v == nil {
@@ -383,6 +384,15 @@ func (s *Storage) Load(pos ChunkPos) (*Chunk, error) {
 	if err := s.biomes(pos, v[0], c); err != nil {
 		return fail(err)
 	}
+	c.Stored = v[0] == chunkVersion
+	bare := c.Stored // a whole chunk always has biomes, also if it's empty
+	if bare {
+		b, err := s.get(chunkKey(pos, keyBiomes3D))
+		if err != nil {
+			return fail(err)
+		}
+		bare = b == nil
+	}
 	offset := 0
 	if v[0] >= 24 && v[0] <= 26 { // test versions of Caves and Cliffs counted from 4 lower
 		offset = 4
@@ -395,6 +405,7 @@ func (s *Storage) Load(pos ChunkPos) (*Chunk, error) {
 		if raw == nil {
 			continue
 		}
+		bare = false
 		if err := s.subChunk(&cursor{raw}, sub); err != nil {
 			return fail(fmt.Errorf("cube %d: %w", i+MinSub, err))
 		}
@@ -421,6 +432,9 @@ func (s *Storage) Load(pos ChunkPos) (*Chunk, error) {
 		return fail(err)
 	}
 	c.Populated = len(fin) == 0 || fin[0] == finalisedDone
+	if bare {
+		return c, ErrNoChunk
+	}
 	return c, nil
 }
 
@@ -442,8 +456,9 @@ func appendTags(tags []*nbt.Compound) (b []byte) {
 	return b
 }
 
-// Save writes the changed parts of a chunk. all writes everything, for new chunks.
+// Save writes the changed parts of a chunk, and all of it if it isn't Stored. all writes everything in any case.
 func (s *Storage) Save(pos ChunkPos, c *Chunk, all bool) error {
+	all = all || !c.Stored
 	w := &leveldb.Batch{}
 	w.Put(chunkKey(pos, keyVersion), []byte{chunkVersion})
 	if all || c.BlocksChanged {

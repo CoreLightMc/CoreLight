@@ -313,9 +313,19 @@ func (w *World) SetReadOnly(on bool) { w.readOnly.Store(on) }
 func (w *World) read(pos world.ChunkPos) (*world.Chunk, error) {
 	c, err := w.load(pos)
 	if errors.Is(err, world.ErrNoChunk) {
-		return w.gen.chunk(pos), nil
+		return w.make(pos, c), nil
 	}
 	return c, err
+}
+
+// make generates a chunk. saved is what Load found of it, or nil.
+func (w *World) make(pos world.ChunkPos, saved *world.Chunk) *world.Chunk {
+	c := w.gen.chunk(pos)
+	if saved != nil {
+		c.Entities, c.Tiles, c.OtherChanged = saved.Entities, saved.Tiles, true // saved again, with the ground this time
+		w.s.Log.Info("made the ground of a chunk again that was saved without it", "world", w.folder, "x", pos.X, "z", pos.Z)
+	}
+	return c
 }
 
 func (w *World) load(pos world.ChunkPos) (*world.Chunk, error) {
@@ -391,8 +401,9 @@ func (w *World) withColumn(pos world.ChunkPos, f func(*column)) {
 			if w.closed.Load() {
 				return
 			}
+			saved := c
 			c, err := (*world.Chunk)(nil), errors.New("making it failed")
-			w.s.protect("making a chunk", func() { c, err = w.gen.chunk(pos), nil })
+			w.s.protect("making a chunk", func() { c, err = w.make(pos, saved), nil })
 			arrive(c, err)
 		})
 	})

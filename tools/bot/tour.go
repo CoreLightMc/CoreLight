@@ -99,11 +99,11 @@ func (b *bot) actTour(i uint64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	t := &b.trip
+	if t.changing || t.dim != 0 {
+		return // behind the loading screen, and at is where it leads
+	}
 	if t.arrived == 0 {
 		t.at = b.conn.GameData().PlayerPosition
-	}
-	if t.changing || t.dim != 0 {
-		return // behind the loading screen
 	}
 	d := mgl32.Rotate2D(float32(i) * 0.1).Mul2x1(mgl32.Vec2{0.2, 0})
 	t.at = t.at.Add(mgl32.Vec3{d.X(), 0, d.Y()})

@@ -43,10 +43,17 @@ const (
 // memorySteps is which part of the limit is in use when each level begins. It ends 10% below.
 var memorySteps = [...]float64{tight: 0.7, scarce: 0.8, full: 0.9}
 
+// autoMemory is the most that the server takes by itself. Other programs run on the same computer, and even hundreds of players in
+// one world don't need so much. The limit of a container is meant for this server alone.
+const autoMemory = 4 << 30
+
 func newMemory(want memorySize, have cpus.Memory) *memory {
 	m := &memory{samples: []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"},
 		{Name: "/memory/classes/heap/free:bytes"}, {Name: "/memory/classes/heap/unused:bytes"}, {Name: "/memory/classes/heap/objects:bytes"}, {Name: "/gc/cycles/total:gc-cycles"}}}
 	auto, why := have.Bytes/4*3, "75% of all memory"
+	if auto > autoMemory {
+		auto, why = autoMemory, "4 GB are enough for most servers; see memory in corelight.yml"
+	}
 	if have.Container {
 		auto, why = have.Bytes/10*9, "90% of the container's limit"
 	}

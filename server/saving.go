@@ -130,7 +130,9 @@ func (w *World) saveChunk(pos world.ChunkPos, c *column) {
 			c.saving--
 			if err != nil {
 				c.BlocksChanged, c.OtherChanged = true, true // try again next time
+				return
 			}
+			c.Stored = true
 		})
 	})
 }
