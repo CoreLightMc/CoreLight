@@ -13,6 +13,7 @@ This chapter is not required for plugin development.
 | `redis/` | Redis client. |
 | `gamedata/` | Reads the files of BedrockData. |
 | `protocol/`, `nbt/` | Everything of BedrockProtocol under one short name, for plugins. |
+| `launcher/` | Builds the plugins in the server's folder into the server when it starts. |
 | `plugins/`, `examples/` | Bundled server plugins and sample plugins. |
 | `tools/` | Plugin discovery, generation of `protocol/` and `nbt/`, and test bots. |
 

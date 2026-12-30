@@ -11,7 +11,9 @@ Everything is in the server directory (`run`). Restart the server after modifyin
 | `worlds/` | Worlds |
 | `players/` | Player data |
 | `resource_packs/` | Resource packs; encrypted packs need an adjacent `Pack.zip.key` |
+| `plugins/` | Plugins, one folder each; [installation](01-start.md) |
 | `plugin_data/` | Plugin data files |
+| `cache/` | The server built with the plugins. It may be deleted while the server is off. |
 | `ops.txt`, `white-list.txt`, `bans.json`, `banned-ips.json` | Operators, whitelist, bans and banned addresses |
 
 ## server.properties

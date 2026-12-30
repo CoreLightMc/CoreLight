@@ -6,6 +6,7 @@ PHP plugins cannot run directly and must be rewritten in Go. The main difference
 
 | In PHP | Here |
 |---|---|
+| Putting a plugin into `plugins` and restarting | The same, but it must be a folder with Go code and Go must be installed ([installation](01-start.md)) |
 | `PluginBase::onEnable` | `Plugin.Enable` |
 | `Listener` and `@priority` | `server.On(ctx, server.High, func(e *server.…Event) {…})` |
 | `$event->cancel()` | `e.Cancel()` |

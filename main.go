@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
@@ -10,11 +11,19 @@ import (
 	"strings"
 	"syscall"
 
+	"corelight/launcher"
 	_ "corelight/plugins"
 	"corelight/server"
 )
 
+// built is set by the launcher in a program that already has the plugins of the server's folder.
+var built string
+
 func main() {
+	if built != "" && os.Getenv(launcher.CheckVariable) != "" {
+		fmt.Println(built)
+		return
+	}
 	dir := "."
 	if len(os.Args) > 1 {
 		dir = os.Args[1]
@@ -25,6 +34,30 @@ func main() {
 		os.Exit(1)
 	}
 	log := slog.New(out)
+	if built == "" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		program := launcher.Prepare(ctx, dir, log)
+		cancelled := ctx.Err() != nil
+		stop()
+		if cancelled {
+			closeLog()
+			return
+		}
+		if program != "" {
+			closeLog() // everything must be written before the other program takes over
+			code, err := launcher.Exec(program)
+			if err == nil {
+				os.Exit(code)
+			}
+			why := err
+			if out, closeLog, err = openLog(dir); err != nil {
+				fmt.Fprintln(os.Stderr, "The log can't be written:", err)
+				os.Exit(1)
+			}
+			log = slog.New(out)
+			log.Error("the server with the plugins can't be started, so it starts without them", "program", program, "err", why)
+		}
+	}
 	s, err := server.Start(dir, log)
 	if err != nil {
 		log.Error("the server couldn't start", "err", err)

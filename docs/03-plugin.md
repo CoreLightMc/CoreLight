@@ -2,9 +2,9 @@
 
 [Guide index](GUIDE.md)
 
-A plugin is a Go package directory in `plugins/local/`. Use a lowercase English directory name, such as `plugins/local/greeter`.
+A plugin is a Go package directory in the folder `plugins` of the server (`run/plugins` if you start it with `start.bat`). Use a lowercase English directory name, such as `plugins/greeter`.
 
-The smallest complete plugin goes in `plugins/local/greeter/greeter.go`:
+The smallest complete plugin goes in `plugins/greeter/greeter.go`:
 
 ```go
 package greeter
@@ -23,7 +23,9 @@ func enable(ctx *server.Context) error {
 }
 ```
 
-Then run `start.bat`; the server is built with the plugin. If the code contains errors, compilation fails and reports the offending line number.
+Then restart the server; it builds itself with the plugin ([installation](01-start.md)). If the code contains errors, the console shows the file and the line, and the server starts with the last plugins that worked.
+
+While you write a plugin, its folder can also be in `plugins/local/` of the source. An editor for Go then finds mistakes at once, and `go vet ./plugins/local/greeter` checks it without starting the server.
 
 ## server.Plugin
 
@@ -76,7 +78,7 @@ func enable(ctx *server.Context) error {
 
 ## Combining plugins
 
-Plugins are ordinary Go packages. Another plugin can call exported functions (capitalized names) using `import "corelight/plugins/local/money"`. Add the dependency's plugin name to `Depend`. Two plugins cannot import each other cyclically.
+Plugins are ordinary Go packages. Another plugin can call exported functions (capitalized names) using `import "corelight/plugins/local/money"`, wherever the folder `money` is. Add the dependency's plugin name to `Depend`. Two plugins cannot import each other cyclically.
 
 ## Plugin errors
 

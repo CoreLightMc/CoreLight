@@ -179,7 +179,7 @@ Ask another player to join, preferably using a different game version.
 
 ## 11. Example Plugins
 
-1. Run `stop`. Copy the `ruby`, `shop`, and `furniture` directories from `examples` into `plugins/local` (create `local` if it does not exist), then run `start.bat`.
+1. Run `stop`. Copy the `ruby`, `shop`, and `furniture` directories from `examples` into `run/plugins`, then run `start.bat`.
 2. Join the server and accept the resource pack. Then run:
 
 ```

@@ -26,8 +26,9 @@ lists all methods of a player). If you can't look, tell the user which file you 
 
 | Path | What it is |
 |---|---|
-| `plugins/local/<name>/<name>.go` | the user's plugins; one folder each, not part of the project's git |
-| `run/` | the server's folder: settings, worlds, players, `plugin_data/<Plugin>/` |
+| `run/` | the server's folder: settings, worlds, players, `plugin_data/<Plugin>/`. On a rented server it's the folder with the program `corelight`. |
+| `run/plugins/<name>/<name>.go` | the user's plugins; one folder each. The server builds itself with them when it starts; Go must be installed there. |
+| `plugins/local/<name>/<name>.go` | another place for plugins, in the source. `go vet` can check them there. Not part of the project's git. |
 | `run/server.properties`, `run/corelight.yml` | settings |
 | `examples/` | five complete plugins to learn from |
 | `docs/` | a guide for every part, with code |
@@ -35,17 +36,17 @@ lists all methods of a player). If you can't look, tell the user which file you 
 Build and run on Windows: double-click `start.bat`. Or by hand, in the project's folder:
 
 ```
-go run ./tools/plugins          # finds the folders in plugins/local; needed when one was added or removed
-go vet ./plugins/...            # checks the code
-go build -o bin/corelight.exe .
+go run ./tools/plugins                          # finds the folders in plugins/local; needed when one was added or removed
+go vet ./plugins/...                            # checks the code in plugins/local
+go run ./tools/bundle -o bin/corelight.exe      # the server together with its source, so that it can build run/plugins
 ./bin/corelight.exe run
 ```
 
-The downloaded release is only the finished program. For plugins the user needs the source folder and Go.
+The program alone is enough to use plugins: the user puts the folder into `plugins` of the server, restarts it, and the console says `Enabled <Plugin>` or shows the file and line of a mistake. After a mistake the server runs with the last plugins that worked, so look at the console before you test. A plugin imports another one as `corelight/plugins/local/<name>` in both places. Modules other than CoreLight's and Go's own can't be used.
 
 ## 3. A complete plugin
 
-`plugins/local/diamonds/diamonds.go`. The folder's name is lower case, without spaces or hyphens, and equals the package's name.
+`run/plugins/diamonds/diamonds.go`. The folder's name is lower case, without spaces or hyphens, and equals the package's name.
 
 ```go
 package diamonds
@@ -455,13 +456,13 @@ func init() {
 
 ## 12. Before you hand over code
 
-- [ ] The folder is `plugins/local/<name>`, the package has the same name, `init` calls `server.Register`.
+- [ ] The folder is `plugins/<name>` of the server (or `plugins/local/<name>` of the source), the package has the same name, `init` calls `server.Register`.
 - [ ] Every import is used, every variable is used (Go refuses to build otherwise).
 - [ ] Other players and worlds only through `Do`; shared maps with a mutex; no database or web in a loop.
 - [ ] `nil` is checked: `s.Player`, `s.World`, `Attacker`, `Killer`, `w.Container`, everything that `Spawn…` returns.
 - [ ] Fixed names use `item.Must` and `block.Of`; names from users and files use `item.Parse` and `block.Lookup`.
 - [ ] Items are taken before the reward is given, and the check comes right before.
-- [ ] The user knows: save the file, run `start.bat`, test it in the game.
+- [ ] The user knows: save the file, restart the server (`stop`, then `start.bat` or the panel), look for `Enabled <Plugin>` in the console, test it in the game.
 
 When the user has an error:
 
@@ -469,7 +470,9 @@ When the user has an error:
 |---|---|
 | `declared and not used`, `imported and not used` | remove it |
 | `undefined: …` | wrong name; look it up instead of guessing |
-| the build says nothing of the plugin | `go run ./tools/plugins` wasn't run, or the folder isn't right in `plugins/local` |
+| the console says nothing of the plugin | the Go file isn't right in `plugins/<name>/`, or the server wasn't restarted |
+| `this program has no source to build them with` | it was made with `go build`; use `go run ./tools/bundle` |
+| `Go isn't installed` | install it from `go.dev/dl`, or unpack it into the server's folder as `go` |
 | `a world's loop must not wait for another loop; use Do` | `Wait` was used in an event |
 | a panic that says that something is used outside its loop | rule 1 of section 4 |
 | `fatal error: concurrent map writes` | rule 4 of section 4 |

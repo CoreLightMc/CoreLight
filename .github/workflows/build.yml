@@ -64,13 +64,12 @@ jobs:
 
       - name: Build CoreLight
         env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: amd64
+          TARGET: ${{ matrix.goos }}
           CGO_ENABLED: '0'
           BINARY: corelight-v${{ steps.version.outputs.value }}-${{ matrix.goos }}-amd64${{ matrix.extension }}
         run: |
-          mkdir -p dist
-          go build -trimpath -o "dist/$BINARY" .
+          go build -o "$RUNNER_TEMP/bundle" ./tools/bundle
+          GOOS="$TARGET" GOARCH=amd64 "$RUNNER_TEMP/bundle" -o "dist/$BINARY"
 
       - name: Upload development artifact
         uses: actions/upload-artifact@v4
