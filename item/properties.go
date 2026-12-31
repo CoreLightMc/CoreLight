@@ -41,7 +41,7 @@ var kinds = sync.OnceValue(func() map[string]int {
 		_, set := out[e.Name]
 		switch {
 		case set:
-		case strings.HasSuffix(e.Name, "_bucket"), strings.HasSuffix(e.Name, "shulker_box"), strings.HasSuffix(e.Name, "bundle"):
+		case strings.HasSuffix(e.Name, "_bucket"), strings.HasSuffix(e.Name, "shulker_box"), strings.HasSuffix(e.Name, "bundle"), e.Name == "minecraft:mace":
 			out[e.Name] = 1
 		}
 	}

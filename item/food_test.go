@@ -20,14 +20,17 @@ func TestFood(t *testing.T) {
 	if _, ok := Must("stone", 1).Food(); ok {
 		t.Error("stone can be eaten")
 	}
-	if len(potionEffects) != 43 {
+	if len(potionEffects) != potions[len(potions)-1].last+1 {
 		t.Errorf("%d potionEffects", len(potionEffects))
 	}
 	for _, e := range []struct {
 		meta int
 		want effect.Effect
 	}{{16, effect.Effect{Type: effect.Speed, Duration: 1800, Amplifier: 1}}, {22, effect.Effect{Type: effect.InstantHealth, Duration: 1, Amplifier: 1}},
-		{36, effect.Effect{Type: effect.Wither, Duration: 800, Amplifier: 1}}, {42, effect.Effect{Type: effect.Slowness, Duration: 400, Amplifier: 3}}} {
+		{36, effect.Effect{Type: effect.Wither, Duration: 800, Amplifier: 1}}, {42, effect.Effect{Type: effect.Slowness, Duration: 400, Amplifier: 3}},
+		{43, effect.Effect{Type: effect.WindCharged, Duration: 3600}}, {44, effect.Effect{Type: effect.Weaving, Duration: 3600}},
+		{45, effect.Effect{Type: effect.Oozing, Duration: 3600}}, {46, effect.Effect{Type: effect.Infested, Duration: 3600}},
+		{47, effect.Effect{Type: effect.Freezing, Duration: 900}}, {48, effect.Effect{Type: effect.Freezing, Duration: 1800}}} {
 		s := Must("potion", 1)
 		s.Meta = e.meta
 		if f, ok := s.Food(); !ok || len(f.Effects()) != 1 || f.Effects()[0] != e.want {

@@ -3,6 +3,7 @@ package server
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 	"strings"
 
 	"corelight/block"
@@ -17,14 +18,15 @@ import (
 
 // Kinds of projectiles, for World.Launch.
 const (
-	ArrowProjectile     = "minecraft:arrow"
-	SnowballProjectile  = "minecraft:snowball"
-	EggProjectile       = "minecraft:egg"
-	PearlProjectile     = "minecraft:ender_pearl"
-	XPBottleProjectile  = "minecraft:xp_bottle"
-	PotionProjectile    = "minecraft:splash_potion"
-	LingeringProjectile = "minecraft:lingering_potion"
-	TridentProjectile   = "minecraft:thrown_trident"
+	ArrowProjectile      = "minecraft:arrow"
+	SnowballProjectile   = "minecraft:snowball"
+	EggProjectile        = "minecraft:egg"
+	PearlProjectile      = "minecraft:ender_pearl"
+	XPBottleProjectile   = "minecraft:xp_bottle"
+	PotionProjectile     = "minecraft:splash_potion"
+	LingeringProjectile  = "minecraft:lingering_potion"
+	TridentProjectile    = "minecraft:thrown_trident"
+	WindChargeProjectile = "minecraft:wind_charge_projectile"
 )
 
 type projectileKind struct {
@@ -37,6 +39,7 @@ var projectileKinds = map[string]projectileKind{
 	ArrowProjectile: {"Arrow", 0.25, 0.25, 0.05, 2}, TridentProjectile: {"Trident", 0.25, 0.35, 0.1, 8}, SnowballProjectile: {"", 0.25, 0.25, 0.03, 0},
 	EggProjectile: {"", 0.25, 0.25, 0.03, 0}, PearlProjectile: {"", 0.25, 0.25, 0.03, 0}, XPBottleProjectile: {"", 0.25, 0.25, 0.07, -1},
 	PotionProjectile: {"", 0.25, 0.25, 0.05, -1}, LingeringProjectile: {"", 0.25, 0.25, 0.05, -1},
+	WindChargeProjectile: {"", 0.3125, 0.3125, 0, 1},
 }
 
 // Pickup tells who can take an arrow that sticks in a block.
@@ -64,12 +67,14 @@ type Projectile struct {
 	Punch  int
 	Pickup Pickup
 
-	owner *Player
-	item  item.Stack // the thrown item: a trident, a potion
-	age   int
-	stuck int // ticks in a block
-	in    *stuckIn
-	spent bool // a trident that has hit someone
+	owner    *Player
+	item     item.Stack // the thrown item: a trident, a potion
+	age      int
+	stuck    int // ticks in a block
+	in       *stuckIn
+	spent    bool // a trident that has hit someone
+	piercing int
+	pierced  []int64
 }
 
 type stuckIn struct {
@@ -99,6 +104,9 @@ func (w *World) newProjectile(kind string, by *Player, at, motion Vec3, s item.S
 	}
 	a := &Projectile{body: w.newBody(kind, k.saveAs, Location{Pos: at}, k.size, k.height, k.gravity, 0.01), Damage: k.damage, owner: by, item: s, Pickup: PickupAny}
 	a.motion = motion
+	if kind == WindChargeProjectile {
+		a.drag = 0
+	}
 	a.aim()
 	a.sentYaw, a.sentPitch = a.yaw, a.pitch
 	return a
@@ -190,7 +198,7 @@ func (a *Projectile) tick() {
 	if !a.spent {
 		// The middle of the way, and half of it.
 		a.w.playersNear(along(from, way, 0.5), max(math.Abs(way.X), math.Abs(way.Z))/2+2, func(p *Player) bool {
-			if !p.touchable(a.w) || p == a.owner && a.age < 5 {
+			if !p.touchable(a.w) || p == a.owner && a.age < 5 || slices.Contains(a.pierced, p.id) {
 				return true
 			}
 			if t, _, ok := p.box().grow(0.3, 0.3, 0.3).ray(from, way); ok && t < end {
@@ -207,7 +215,7 @@ func (a *Projectile) tick() {
 				return
 			}
 			m, ok := o.(*Mob)
-			if !ok || !m.Alive() {
+			if !ok || !m.Alive() || slices.Contains(a.pierced, m.id) {
 				return
 			}
 			if t, _, ok := m.box().grow(0.3, 0.3, 0.3).ray(from, way); ok && t < end {
@@ -223,6 +231,11 @@ func (a *Projectile) tick() {
 	a.changeColumn()
 	a.aim()
 	if thing != nil {
+		if a.kind == WindChargeProjectile {
+			a.windBurst(nil)
+			a.Remove()
+			return
+		}
 		thing.struck(a.shooter())
 		if a.kind != TridentProjectile {
 			a.Remove()
@@ -265,6 +278,8 @@ func (a *Projectile) land(e *ProjectileHitEvent) {
 		w.lightByShot(e.Block.Pos)
 	}
 	switch a.kind {
+	case WindChargeProjectile:
+		a.windBurst(e.Block)
 	case ArrowProjectile, TridentProjectile:
 		sound := types.LevelSoundEvent_BOW_HIT
 		if a.kind == TridentProjectile {
@@ -293,6 +308,15 @@ func (a *Projectile) land(e *ProjectileHitEvent) {
 			} else if m := e.Mob; m != nil && m.Alive() {
 				m.SetMotion(Vec3{X: m.motion.X + push.X, Y: m.motion.Y + push.Y, Z: m.motion.Z + push.Z})
 			}
+		}
+		if a.piercing > 0 {
+			a.piercing--
+			if e.Player != nil {
+				a.pierced = append(a.pierced, e.Player.id)
+			} else {
+				a.pierced = append(a.pierced, e.Mob.id)
+			}
+			return
 		}
 	case SnowballProjectile:
 		w.s.sendFor(w.watching(at), func(proto int64) (out []packet.Packet) {
@@ -524,7 +548,8 @@ type thrown struct {
 }
 
 var throwables = map[string]thrown{"minecraft:snowball": {SnowballProjectile, 1.5, 0}, "minecraft:egg": {EggProjectile, 1.5, 0}, "minecraft:blue_egg": {EggProjectile, 1.5, 0},
-	"minecraft:brown_egg": {EggProjectile, 1.5, 0}, "minecraft:ender_pearl": {PearlProjectile, 1.5, 20}, "minecraft:experience_bottle": {XPBottleProjectile, 0.7, 0},
+	"minecraft:wind_charge": {WindChargeProjectile, 1.5, 10},
+	"minecraft:brown_egg":   {EggProjectile, 1.5, 0}, "minecraft:ender_pearl": {PearlProjectile, 1.5, 20}, "minecraft:experience_bottle": {XPBottleProjectile, 0.7, 0},
 	"minecraft:splash_potion": {PotionProjectile, 0.5, 0}, "minecraft:lingering_potion": {LingeringProjectile, 0.5, 0}}
 
 // throwHeld throws what is in the hand, if it's something for that.
@@ -552,10 +577,15 @@ func (p *Player) throwHeld() (done bool) {
 }
 
 // drawn tells whether the item does something when the player lets go of it.
-func drawn(s item.Stack) bool { return s.Name == "minecraft:bow" || s.Name == "minecraft:trident" }
+func drawn(s item.Stack) bool {
+	return s.Name == "minecraft:bow" || s.Name == "minecraft:trident" || s.Name == "minecraft:crossbow"
+}
 
-// quiver finds the arrow that the next shot uses.
+// quiver prefers offhand ammunition. Only a crossbow can use a rocket.
 func (p *Player) quiver() (from *Inventory, slot int) {
+	if p.HeldItem().Name == "minecraft:crossbow" && p.offHand.Item(0).Name == "minecraft:firework_rocket" {
+		return p.offHand, 0
+	}
 	arrow := item.Must("arrow", 1)
 	for _, inv := range []*Inventory{p.offHand, p.inv} {
 		if i := inv.First(arrow); i >= 0 {
@@ -578,6 +608,10 @@ func (p *Player) release() {
 	s, ticks := p.HeldItem(), p.now-p.usingSince
 	was := p.using && drawn(p.usingItem) && s.SameType(p.usingItem) && !p.dead && p.mode != Spectator
 	p.stopUsing()
+	if was && s.Name == "minecraft:crossbow" {
+		p.loadCrossbow(s, ticks)
+		return
+	}
 	if !was || !p.canDraw(s) {
 		return
 	}
@@ -649,6 +683,7 @@ func (p *Player) release() {
 func loadArrow(w *World, t *nbt.Compound, at Location) Entity {
 	motion, _ := vecTag(t, "Motion")
 	a := w.newProjectile(ArrowProjectile, nil, at.Pos, motion, item.Must("arrow", 1))
+	a.piercing = int(min(4, max(0, t.GetByte("PiercingLevel"))))
 	a.yaw, a.pitch = at.Yaw, at.Pitch
 	a.sentYaw, a.sentPitch = a.yaw, a.pitch
 	a.Pickup, a.Critical, a.stuck = Pickup(t.GetByte("pickup", int64(PickupAny))), t.GetByte("crit") != 0, int(t.GetShort("life"))
@@ -698,6 +733,9 @@ func (a *Projectile) save() *nbt.Compound {
 		return nil
 	}
 	t.SetByte("pickup", int64(a.Pickup)).SetByte("crit", number(a.Critical)).SetShort("life", int64(a.stuck)).SetDouble("damage", a.Damage)
+	if a.kind == ArrowProjectile && a.piercing > 0 {
+		t.SetByte("PiercingLevel", int64(a.piercing))
+	}
 	if a.kind == TridentProjectile {
 		t.SetTag("Trident", a.item.Save(-1)).SetByte("isCreative", number(a.Pickup == PickupCreative))
 	}

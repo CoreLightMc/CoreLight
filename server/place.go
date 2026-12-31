@@ -94,6 +94,11 @@ func (p *Player) clickBlock(d *types.UseItemTransactionData) {
 		refuse()
 		return
 	}
+	switch p.HeldItem().Name {
+	case "minecraft:wind_charge", "minecraft:crossbow":
+		p.useHeld()
+		return
+	}
 	if !p.pour(pos, id, face) && !p.fertilize(pos, id) && !p.light(pos, id, face) && !p.useCopper(pos, id) && !p.useOn(pos, id, face) && !p.hangPainting(pos, face) && !p.placeCrystal(pos, id) && !p.lightRocket(pos, face) && !p.spawnEgg(pos, face) {
 		// World.set and Update already publish every change. Sending unchanged
 		// neighbours here can erase the next block of a bridge on the client.

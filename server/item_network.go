@@ -23,6 +23,13 @@ func networkNBT(v *item.Version, t *nbt.Compound) *nbt.Compound {
 		return nil
 	}
 	inside, known := t.GetListTag("Items"), v.KnownEnchantments(t)
+	if charged := t.GetCompoundTag("chargedItem"); charged != nil {
+		ammo, _, err := item.Load(charged)
+		if _, ok := v.ToNetwork(ammo); err != nil || !ok || !crossbowAmmo(ammo) {
+			known = known.Clone()
+			known.Remove("chargedItem")
+		}
+	}
 	if inside.Len() == 0 && !t.Has("BlockEntityTag") && known == t {
 		return t
 	}

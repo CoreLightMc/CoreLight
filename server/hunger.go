@@ -10,6 +10,7 @@ import (
 	"corelight/item"
 	"corelight/world"
 
+	protocol "github.com/CoreLightMc/BedrockProtocol"
 	"github.com/CoreLightMc/BedrockProtocol/packet"
 	"github.com/CoreLightMc/BedrockProtocol/types"
 )
@@ -117,6 +118,9 @@ func (p *Player) startUsing() {
 	if s := p.HeldItem(); drawn(s) {
 		if p.canDraw(s) {
 			p.using, p.usingSince, p.usingItem, p.dirtyMetadata = true, p.now, s, true
+			if s.Name == "minecraft:crossbow" {
+				p.chargeSound(s, 0)
+			}
 		}
 		return
 	}
@@ -141,6 +145,8 @@ func (p *Player) tickUsing() {
 	if drawn(p.usingItem) {
 		if !s.SameType(p.usingItem) {
 			p.stopUsing()
+		} else if s.Name == "minecraft:crossbow" && p.now-p.usingSince == chargeTicks(s)/2 {
+			p.chargeSound(s, 1)
 		}
 		return
 	}
@@ -285,13 +291,25 @@ func (p *Player) AddEffect(e effect.Effect) bool {
 	return true
 }
 
+func (p *Player) knowsEffect(t effect.Type) bool {
+	if t == effect.Freezing {
+		return p.Protocol() >= protocol.PROTOCOL_1_26_70
+	}
+	return t < effect.WindCharged || p.Protocol() >= protocol.PROTOCOL_1_21_0
+}
+
 func (p *Player) sendEffect(e effect.Effect, replaces bool) {
+	if !p.knowsEffect(e.Type) {
+		return
+	}
 	p.Send(packet.MobEffectPacket_Add(p.id, replaces, int64(e.Type), int64(e.Amplifier), !e.Hidden, int64(e.Duration), 0, e.Ambient))
 }
 
 func (p *Player) endEffect(e effect.Effect) {
 	delete(p.effects, e.Type)
 	switch e.Type {
+	case effect.Freezing:
+		p.freezeTicks = 0
 	case effect.Absorption:
 		p.SetAbsorption(0)
 	case effect.HealthBoost:
@@ -314,7 +332,9 @@ func (p *Player) RemoveEffect(t effect.Type) bool {
 		return false
 	}
 	p.endEffect(e)
-	p.Send(packet.MobEffectPacket_Remove(p.id, int64(t), 0))
+	if p.knowsEffect(t) {
+		p.Send(packet.MobEffectPacket_Remove(p.id, int64(t), 0))
+	}
 	return true
 }
 
@@ -332,6 +352,8 @@ func (p *Player) tickEffects() {
 	for _, e := range p.Effects() {
 		every := 0
 		switch e.Type {
+		case effect.Freezing:
+			every = 1
 		case effect.Hunger:
 			every = 1
 		case effect.Poison, effect.FatalPoison:
@@ -364,6 +386,8 @@ func (p *Player) tickEffects() {
 
 func (p *Player) apply(e effect.Effect) {
 	switch e.Type {
+	case effect.Freezing:
+		p.freeze()
 	case effect.Hunger:
 		p.exhaust(0.1*float64(e.Level()), ExhaustEffect)
 	case effect.Poison:
@@ -387,6 +411,9 @@ func (p *Player) apply(e effect.Effect) {
 // walkSpeed is the player's speed with the effects.
 func (p *Player) walkSpeed() float64 {
 	v := p.speed
+	if p.freezeTicks > 0 {
+		v *= 1 - 0.5*min(1, float64(p.freezeTicks)/140)
+	}
 	if e, ok := p.effects[effect.Speed]; ok {
 		v *= 1 + 0.2*float64(e.Level())
 	}

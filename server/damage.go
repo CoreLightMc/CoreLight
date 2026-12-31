@@ -199,6 +199,9 @@ func (p *Player) hurt(e *PlayerDamageEvent) bool {
 	}
 	final := e.Final()
 	p.lastDamage, p.lastBase = e, e.Base
+	if final > 0 && p.has(effect.Infested) {
+		p.loc.World.infest(p.loc.Pos)
+	}
 	if p.hurtTicks <= 0 {
 		p.hurtTicks = e.Cooldown
 		if a := e.Projectile; a != nil {
@@ -244,7 +247,13 @@ func (p *Player) protect(e *PlayerDamageEvent) {
 		for _, s := range p.armor.Items() {
 			points += s.ArmorPoints()
 		}
-		m[ModArmor] = -e.Final() * math.Min(1, float64(points)*0.04)
+		armor := math.Min(1, float64(points)*0.04)
+		if e.Cause == ByAttack && e.Attacker != nil && e.Attacker.in(p.loc.World) {
+			if weapon := e.Attacker.HeldItem(); weapon.Name == "minecraft:mace" {
+				armor *= 1 - 0.15*float64(min(4, max(0, weapon.Enchantment(item.Breach))))
+			}
+		}
+		m[ModArmor] = -e.Final() * armor
 	}
 	if x, ok := p.effects[effect.Resistance]; ok && e.Cause != ByVoid {
 		m[ModResistance] = -e.Final() * math.Min(1, 0.2*float64(x.Level()))
@@ -387,6 +396,9 @@ func (p *Player) clickEntity(d *types.UseItemOnEntityTransactionData) {
 		}
 	}
 	if e := p.loc.World.entities[d.ActorRuntimeId]; e != nil {
+		if d.ActionType != types.UseItemOnEntityTransactionData_ACTION_ATTACK && d.ActionType != types.UseItemOnEntityTransactionData_ACTION_INTERACT {
+			return
+		}
 		p.touchEntity(e, d.ActionType == types.UseItemOnEntityTransactionData_ACTION_ATTACK)
 		return
 	}
@@ -462,7 +474,10 @@ func (p *Player) Attack(target *Player) bool {
 	if l := held.Enchantment(item.Sharpness); l > 0 {
 		e.Modifiers[ModWeapon] = 0.5 * float64(l+1)
 	}
-	if p.criticalHit() {
+	smash := p.smashDamage(held)
+	if smash > 0 {
+		e.Base += smash
+	} else if p.criticalHit() {
 		e.Modifiers[ModCritical] = e.Final() / 2
 	}
 	hit := target.hurt(e)
@@ -471,7 +486,11 @@ func (p *Player) Attack(target *Player) bool {
 		target.sound(types.LevelSoundEvent_ATTACK_NODAMAGE, -1)
 		return false
 	}
-	target.sound(types.LevelSoundEvent_ATTACK_STRONG, -1)
+	if smash > 0 {
+		p.smash(held, target.loc.Pos, target.onGround, target.id)
+	} else {
+		target.sound(types.LevelSoundEvent_ATTACK_STRONG, -1)
+	}
 	show := append(target.Viewers(), target)
 	if e.Modifiers[ModCritical] > 0 {
 		p.s.send(show, packet.AnimatePacket_Create(target.id, packet.AnimatePacket_ACTION_CRITICAL_HIT, 55, nil, types.HandSlot_MAINHAND))
@@ -502,7 +521,9 @@ func (p *Player) criticalHit() bool {
 // ---- death
 
 func (p *Player) die() {
+	p.windLift = false
 	p.dead, p.deadAt, p.health = true, p.now, 0
+	p.loc.World.onEffectDeath(p.loc.Pos, p.effects)
 	p.stopBreaking()
 	p.stopUsing()
 	p.view.close()
@@ -677,6 +698,7 @@ func (p *Player) fall(from, to Vec3) {
 	switch {
 	case p.flying || p.gliding || p.mode == Creative || p.mode == Spectator || p.softly():
 		p.fallen = 0
+		p.windLift = false
 	case dy < -0.001:
 		p.fallen -= dy
 	case p.fallen > 0 && w.carries(from):
@@ -710,6 +732,10 @@ func (p *Player) land(at Vec3) {
 	pos := blockAt(Vec3{X: at.X, Y: at.Y - 0.01, Z: at.Z})
 	id := w.loaded(pos)
 	far := p.fallen
+	if p.windLift {
+		far = min(far, max(0, p.windY-at.Y))
+		p.windLift = false
+	}
 	switch n := id.Name(); {
 	case n == "minecraft:slime" && !p.sneaking:
 		return

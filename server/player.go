@@ -146,6 +146,9 @@ type Player struct {
 	deadAt                          int64
 	air, fire, hurtTicks, safeTicks int // in ticks
 	lastBase, fallen                float64
+	windLift                        bool
+	windY                           float64
+	freezeTicks                     int
 	lastDamage                      *PlayerDamageEvent
 	motion                          Vec3
 	using                           bool // eating or drinking
@@ -860,6 +863,7 @@ func (p *Player) teleport(to Location, force bool) bool {
 			to.World = p.loc.World
 		}
 	}
+	p.windLift = false
 	p.arrived = nil
 	if to.World != p.home.Load() {
 		p.goTo(to)

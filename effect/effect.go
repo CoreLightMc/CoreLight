@@ -40,6 +40,11 @@ const (
 	BadOmen
 	VillageHero
 	Darkness
+	WindCharged Type = 32
+	Weaving     Type = 33
+	Oozing      Type = 34
+	Infested    Type = 35
+	Freezing    Type = 38
 )
 
 // Forever is the duration of an effect that doesn't end by itself.
@@ -72,6 +77,8 @@ var infos = map[Type]info{
 	Saturation: {"saturation", 0xf82423}, Levitation: {"levitation", 0xceffff}, FatalPoison: {"fatal_poison", 0x4e9331},
 	ConduitPower: {"conduit_power", 0x1dc2d1}, SlowFalling: {"slow_falling", 0xf7f8e0}, BadOmen: {"bad_omen", 0x0b6138},
 	VillageHero: {"village_hero", 0x44ff44}, Darkness: {"darkness", 0x292721},
+	WindCharged: {"wind_charged", 0xb8d2e3}, Weaving: {"weaving", 0x78695a}, Oozing: {"oozing", 0x99ffa3},
+	Infested: {"infested", 0x8c9b8c}, Freezing: {"freezing", 0x83c9f4},
 }
 
 // Known tells whether the effect exists.
@@ -87,7 +94,10 @@ func (t Type) Instant() bool { return t == InstantHealth || t == InstantDamage |
 
 // Names lists all effects in the order of their numbers.
 func Names() (out []string) {
-	for t := Speed; t.Known(); t++ {
+	for t := Speed; t <= Freezing; t++ {
+		if !t.Known() {
+			continue
+		}
 		out = append(out, t.String())
 	}
 	return out

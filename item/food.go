@@ -82,7 +82,9 @@ var potionEffects = [][]effect.Effect{5: one(effect.NightVision, 3600, 0), one(e
 	one(effect.InstantDamage, 1, 0), one(effect.InstantDamage, 1, 1), one(effect.Poison, 900, 0), one(effect.Poison, 2400, 0), one(effect.Poison, 440, 1),
 	one(effect.Regeneration, 900, 0), one(effect.Regeneration, 2400, 0), one(effect.Regeneration, 440, 1), one(effect.Strength, 3600, 0), one(effect.Strength, 9600, 0),
 	one(effect.Strength, 1800, 1), one(effect.Weakness, 1800, 0), one(effect.Weakness, 4800, 0), one(effect.Wither, 800, 1), turtle(400, 3, 2), turtle(800, 3, 2),
-	turtle(400, 5, 3), one(effect.SlowFalling, 1800, 0), one(effect.SlowFalling, 4800, 0), one(effect.Slowness, 400, 3)}
+	turtle(400, 5, 3), one(effect.SlowFalling, 1800, 0), one(effect.SlowFalling, 4800, 0), one(effect.Slowness, 400, 3),
+	43: one(effect.WindCharged, 3600, 0), one(effect.Weaving, 3600, 0), one(effect.Oozing, 3600, 0), one(effect.Infested, 3600, 0),
+	47: one(effect.Freezing, 900, 0), one(effect.Freezing, 1800, 0)}
 
 func one(t effect.Type, duration, amplifier int) []effect.Effect {
 	return []effect.Effect{{Type: t, Duration: duration, Amplifier: amplifier}}

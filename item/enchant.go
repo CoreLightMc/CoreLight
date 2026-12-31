@@ -68,21 +68,24 @@ var enchantRules = map[int]enchantRule{
 	28: {1, "", "all", 25, 0, 25, false},
 	37: {1, "", "leggings", 25, 25, 50, false},
 
-	7:  {2, "", "boots", 10, 10, 15, false},
-	10: {5, "", "sword axe spear mace", 5, 8, 20, false},
-	11: {5, "", "sword axe spear mace", 5, 8, 20, false},
-	14: {2, "", "sword spear", 15, 9, 50, false},
-	23: {2, "", "fishing_rod", 15, 9, 50, false},
-	24: {2, "", "fishing_rod", 15, 9, 50, false},
-	27: {1, "", allArmor + " elytra", 25, 0, 25, false},
-	29: {2, "", "trident", 1, 8, 20, false},
-	30: {2, "", "trident", 17, 7, 50, false},
-	31: {5, "", "trident", 12, 7, 50, false},
-	32: {1, "", "trident", 25, 0, 25, false},
-	33: {2, "", "crossbow", 20, 0, 30, false},
-	34: {10, "", "crossbow", 1, 10, 50, false},
-	35: {5, "", "crossbow", 12, 20, 50, false},
-	36: {1, "", "boots", 10, 10, 15, false},
+	7:         {2, "", "boots", 10, 10, 15, false},
+	10:        {5, "", "sword axe spear mace", 5, 8, 20, false},
+	11:        {5, "", "sword axe spear mace", 5, 8, 20, false},
+	14:        {2, "", "sword spear", 15, 9, 50, false},
+	23:        {2, "", "fishing_rod", 15, 9, 50, false},
+	24:        {2, "", "fishing_rod", 15, 9, 50, false},
+	27:        {1, "", allArmor + " elytra", 25, 0, 25, false},
+	29:        {2, "", "trident", 1, 8, 20, false},
+	30:        {2, "", "trident", 17, 7, 50, false},
+	31:        {5, "", "trident", 12, 7, 50, false},
+	32:        {1, "", "trident", 25, 0, 25, false},
+	33:        {2, "", "crossbow", 20, 0, 30, false},
+	34:        {10, "", "crossbow", 1, 10, 50, false},
+	35:        {5, "", "crossbow", 12, 20, 50, false},
+	36:        {1, "", "boots", 10, 10, 15, false},
+	WindBurst: {2, "", "mace", 15, 9, 50, false},
+	Density:   {5, "mace", "", 5, 8, 20, true},
+	Breach:    {2, "mace", "", 15, 9, 50, true},
 }
 
 var maxLevels = func() map[int]int {
@@ -94,7 +97,7 @@ var maxLevels = func() map[int]int {
 }()
 
 // apart lists enchantments that can't be on the same item.
-var apart = [][]int{{0, 1, 3, 4}, {7, 25}, {9, 10, 11}, {14, 16}, {18, 16}, {23, 16}, {22, 26}, {31, 30}, {32, 30}, {33, 34}}
+var apart = [][]int{{0, 1, 3, 4}, {7, 25}, {9, 10, 11, Density, Breach}, {14, 16}, {18, 16}, {23, 16}, {22, 26}, {31, 30}, {32, 30}, {33, 34}}
 
 // EnchantmentsGoTogether tells whether two enchantments can be on the same item.
 func EnchantmentsGoTogether(a, b int) bool {

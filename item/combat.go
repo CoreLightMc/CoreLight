@@ -24,6 +24,12 @@ const (
 	Infinity             = 22
 	Mending              = 26
 	Vanishing            = 28
+	Multishot            = 33
+	Piercing             = 34
+	QuickCharge          = 35
+	WindBurst            = 38
+	Density              = 39
+	Breach               = 40
 )
 
 type enchantment struct{ id, max int }
@@ -35,6 +41,7 @@ var enchantmentNames = map[string]enchantment{
 	"power": {19, 5}, "punch": {20, 2}, "flame": {21, 1}, "infinity": {22, 1}, "luck_of_the_sea": {23, 3}, "lure": {24, 3}, "frost_walker": {25, 2},
 	"mending": {26, 1}, "binding": {27, 1}, "vanishing": {28, 1}, "impaling": {29, 5}, "riptide": {30, 3}, "loyalty": {31, 3}, "channeling": {32, 1},
 	"multishot": {33, 1}, "piercing": {34, 4}, "quick_charge": {35, 3}, "soul_speed": {36, 3}, "swift_sneak": {37, 3},
+	"wind_burst": {WindBurst, 3}, "density": {Density, 5}, "breach": {Breach, 4},
 }
 
 // ParseEnchantment finds an enchantment by its name, and the highest level it has in the game.

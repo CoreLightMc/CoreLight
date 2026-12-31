@@ -466,7 +466,9 @@ func (p *Player) AttackMob(m *Mob) bool {
 	if sharp > 0 {
 		n += 0.5 * float64(sharp+1)
 	}
-	critical := p.criticalHit()
+	smash := p.smashDamage(held)
+	n += smash
+	critical := smash == 0 && p.criticalHit()
 	if critical {
 		n *= 1.5
 	}
@@ -484,6 +486,9 @@ func (p *Player) AttackMob(m *Mob) bool {
 	p.s.send(near, packet.LevelSoundEventPacket_NonActorSound(sound, m.pos, false, -1))
 	if !hit {
 		return false
+	}
+	if smash > 0 {
+		p.smash(held, m.pos, m.onGround, m.id)
 	}
 	if critical {
 		p.s.send(near, packet.AnimatePacket_Create(m.id, packet.AnimatePacket_ACTION_CRITICAL_HIT, 55, nil, types.HandSlot_MAINHAND))

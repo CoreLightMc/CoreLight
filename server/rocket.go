@@ -21,6 +21,7 @@ type Rocket struct {
 	works *nbt.Compound
 	age   int
 	life  int
+	shot  bool
 }
 
 // FireworkExplodeEvent is called when a rocket is at the end of its flight. If it's cancelled the rocket disappears quietly.
@@ -34,6 +35,10 @@ func (r *Rocket) Owner() *Player { return r.owner }
 
 // LaunchFirework lets a rocket fly. s is a firework rocket with its explosions; by may be nil.
 func (w *World) LaunchFirework(at Vec3, s item.Stack, by *Player) *Rocket {
+	return w.launchRocket(at, s, by, Vec3{})
+}
+
+func (w *World) launchRocket(at Vec3, s item.Stack, by *Player, velocity Vec3) *Rocket {
 	works := s.NBT.GetCompoundTag("Fireworks")
 	if works == nil {
 		works = nbt.NewCompound().SetTag("Explosions", nbt.NewList()).SetByte("Flight", 1)
@@ -42,6 +47,10 @@ func (w *World) LaunchFirework(at Vec3, s item.Stack, by *Player) *Rocket {
 	r := &Rocket{body: w.newBody("minecraft:fireworks_rocket", "", Location{Pos: at, Yaw: rand.Float64() * 360, Pitch: 90}, 0.25, 0.25, 0, 0), owner: by, works: works.Clone(),
 		life: (flight+1)*10 + rand.IntN(13)}
 	r.motion = Vec3{X: (rand.Float64() - rand.Float64()) * 0.0023, Y: 0.05, Z: (rand.Float64() - rand.Float64()) * 0.0023}
+	if velocity != (Vec3{}) {
+		r.shot, r.motion = true, velocity
+		r.yaw, r.pitch = lookAt(at, along(at, velocity, 1))
+	}
 	if !w.spawn(r) {
 		return nil
 	}
@@ -76,10 +85,19 @@ func (r *Rocket) tick() {
 		return
 	}
 	if r.pulls == nil {
-		if r.age < 60 {
-			r.motion = Vec3{X: r.motion.X * 1.15, Y: r.motion.Y + 0.04, Z: r.motion.Z * 1.15}
+		if r.shot {
+			if r.impact() {
+				r.life = r.age
+			}
+		} else {
+			if r.age < 60 {
+				r.motion = Vec3{X: r.motion.X * 1.15, Y: r.motion.Y + 0.04, Z: r.motion.Z * 1.15}
+			}
+			if _, ok := r.fly(); !ok || r.removed {
+				return
+			}
 		}
-		if _, ok := r.fly(); !ok || r.removed {
+		if r.removed {
 			return
 		}
 	}
@@ -111,7 +129,7 @@ func (r *Rocket) explode() {
 			w.s.send(near, packet.LevelSoundEventPacket_NonActorSound(types.LevelSoundEvent_TWINKLE, r.pos, false, -1))
 		}
 	}
-	force := float64(2*l.Len() + 5)
+	force := float64(2*min(l.Len(), 7) + 5)
 	hits := func(at Vec3, height float64) (float64, bool) {
 		d := Distance(at, r.pos)
 		if d > 5 {
@@ -129,6 +147,9 @@ func (r *Rocket) explode() {
 			continue
 		}
 		if f, ok := hits(p.loc.Pos, 1.8); ok {
+			if r.shot && r.owner != nil && r.owner != p && !w.s.Conf.PvP {
+				continue
+			}
 			p.Damage(f, ByExplosion)
 		}
 	}

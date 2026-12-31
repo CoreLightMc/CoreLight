@@ -290,6 +290,9 @@ func (p *Player) useHeld() {
 		return
 	}
 	if p.using && p.HeldItem().SameType(p.usingItem) {
+		if p.usingItem.Name == "minecraft:crossbow" && p.now-p.usingSince >= chargeTicks(p.usingItem) {
+			p.release()
+		}
 		return // still drawing the bow
 	}
 	s := p.HeldItem()
@@ -304,6 +307,18 @@ func (p *Player) useHeld() {
 		p.SetCooldown(s.Name, c.Cooldown)
 	}
 	s = p.HeldItem() // a plugin may have changed it
+	if p.closed.Load() || p.dead || p.mode == Spectator {
+		return
+	}
+	if s.Name == "minecraft:wind_charge" {
+		if _, ok := item.ForProtocol(int32(p.Protocol())).ToNetwork(s); !ok {
+			return
+		}
+	}
+	if s.Name == "minecraft:crossbow" && s.NBT.Has("chargedItem") {
+		p.fireCrossbow(s)
+		return
+	}
 	if s.Wearable() {
 		slot, _ := s.ArmorSlot()
 		old := p.armor.Item(slot)
