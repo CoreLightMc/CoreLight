@@ -210,10 +210,17 @@ func (s *Server) ownerOf(f any) string {
 	of := packageOf(f)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	owner := ""
 	for _, c := range s.plugins {
 		if packageOf(c.Plugin.Enable) == of {
-			return pluginGroup + c.Plugin.Name
+			if owner != "" { // a host for several plugins, which says itself whose it is
+				return "package " + of
+			}
+			owner = pluginGroup + c.Plugin.Name
 		}
+	}
+	if owner != "" {
+		return owner
 	}
 	return "package " + of
 }

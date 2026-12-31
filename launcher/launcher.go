@@ -75,7 +75,7 @@ func (l *launcher) program(plugins []plugin) string {
 		l.keep(hash)
 		return p
 	}
-	if l.goTool, err = findGo(filepath.Dir(l.dir)); err != nil {
+	if l.goTool, err = FindGo(filepath.Dir(l.dir)); err != nil {
 		l.log.Error("the plugins have changed, but they can't be built", "err", err)
 		return l.last()
 	}
@@ -245,8 +245,8 @@ func readable(out string) string {
 
 var inTree = regexp.MustCompile(`(\.[\\/])?plugins[\\/]local[\\/][^\s:]*`)
 
-// findGo looks where Go usually is. In a panel the server's own folder is often the only place that one can put it.
-func findGo(server string) (string, error) {
+// FindGo looks where Go usually is, for a server in a folder. In a panel the server's own folder is often the only place that one can put it.
+func FindGo(server string) (string, error) {
 	name := "go"
 	if runtime.GOOS == "windows" {
 		name += ".exe"

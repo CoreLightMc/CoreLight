@@ -1,0 +1,1343 @@
+# The CoreLight plugin API, version 1.
+#
+# This file is what the server, both SDKs and the reference in docs/api are made from: go run ./tools/sdkgen
+# How it's written, and which changes are allowed, is explained in docs/api/versioning.md. In short: nothing that is here may be
+# taken away or changed; new things may be added, and new fields only at the end of a record or an event.
+#
+#   any fn ...     can be used everywhere
+#   fn ...         only where the player, world or entity is; see "Where code runs" in the guide
+#   server fn ...  only in the server's own loop
+#   load fn ...    only while the plugin is loaded
+#   since 1.1 ...  (in front of one) came with that version
+#
+# What follows " = " is how the server does it. It isn't part of the API.
+
+version 1.0
+
+# ---- values
+
+enum GameMode server.GameMode
+    How a player plays.
+  Survival 0
+  Creative 1
+  Adventure 2
+  Spectator 3
+
+enum Priority int
+    The order in which plugins get an event, from Lowest to Monitor. The last one decides. Monitor is only for looking.
+  Lowest 0
+  Low 1
+  Normal 2
+  High 3
+  Highest 4
+  Monitor 5
+
+enum LogLevel int
+    How important a line in the log is.
+  Debug 0
+  Info 1
+  Warn 2
+  Error 3
+
+enum PermissionDefault server.Default
+    Who has a permission without further ado.
+  Operators 0
+  Everyone 1
+  Nobody 2
+
+enum DamageCause server.Cause
+    Why someone loses health.
+  Custom 0
+  Contact 1
+  Attack 2
+  Projectile 3
+  Suffocation 4
+  Fall 5
+  Fire 6
+  FireTick 7
+  Lava 8
+  Drowning 9
+  Explosion 10
+  Void 11
+  Suicide 12
+  Magic 13
+  Starvation 14
+  FallingBlock 15
+
+enum HealCause server.HealCause
+    Why a player gets health back.
+  Custom 0
+  Food 1
+  Effect 2
+
+enum ExhaustCause server.ExhaustCause
+    What makes a player hungry.
+  Custom 0
+  Attack 1
+  Damage 2
+  Mining 3
+  Healing 4
+  Sprinting 5
+  Jumping 6
+  Effect 7
+
+enum BarColor server.BarColor
+    The colour of a boss bar.
+  Pink 0
+  Blue 1
+  Red 2
+  Green 3
+  Yellow 4
+  Purple 5
+  White 7
+
+enum Hud server.HUD
+    A part of the screen.
+  PaperDoll 0
+  Armor 1
+  Tooltips 2
+  TouchControls 3
+  Crosshair 4
+  Hotbar 5
+  Health 6
+  Experience 7
+  Food 8
+  Air 9
+  HorseHealth 10
+  Effects 11
+  ItemText 12
+
+enum InputLock server.Lock
+    What a player can be stopped from doing. The game does it itself, so it's smooth, but no protection from cheats.
+  Camera 2
+  Movement 4
+  Walking 16
+  Sneaking 32
+  Jumping 64
+
+enum Face block.Face
+    A side of a block, or a direction.
+  Down 0
+  Up 1
+  North 2
+  South 3
+  West 4
+  East 5
+
+enum ParamKind int
+    What the client suggests for a part of a command.
+  Text 0
+  Word 1
+  Integer 2
+  Number 3
+  Player 4
+  Position 5
+
+enum FieldKind int
+    The kinds of fields in a form.
+  Label 0
+  Input 1
+  Toggle 2
+  Slider 3
+  Dropdown 4
+  StepSlider 5
+
+enum ToolKind int
+    What breaks a block faster, or what an item is good for.
+  Hand 0
+  Sword 1
+  Pickaxe 2
+  Axe 3
+  Shovel 4
+  Hoe 5
+  Shears 6
+
+enum ToolLevel int
+    What a tool is made of.
+  Any 0
+  Wood 1
+  Gold 2
+  Stone 3
+  Iron 4
+  Diamond 5
+  Netherite 6
+
+enum BlockRender int
+    How the texture of a custom block is drawn.
+  Opaque 0
+  Cutout 1
+  Blend 2
+
+fixed Vec3 server.Vec3
+    A point in a world, a direction or a speed in blocks per tick.
+  x float
+  y float
+  z float
+
+fixed BlockPos world.BlockPos
+    The place of a block.
+  x int
+  y int
+  z int
+
+fixed Location server.Location
+    A place in a world, and where someone looks there. Yaw and pitch are in degrees.
+  world World
+  pos Vec3
+  yaw float
+  pitch float
+
+record Enchantment item.EnchantmentLevel
+    An enchantment on an item. The numbers are the game's; Server.enchantment finds one by its name.
+  id int
+  level int
+
+record Tag
+    Something that a plugin has written on an item. It stays there when the item is moved, dropped or saved.
+  key string
+  value string
+
+record Item item.Stack
+    A number of the same item. With a count of 0 it's an empty slot. It's a value: a changed item must be put back where it was.
+  name string            the item's name, such as "minecraft:diamond"
+  count int
+  meta int               the kind of an old item, such as the colour of wool; mostly 0
+  damage int             how worn a tool or a piece of armour is
+  block Block?           what a block item places; ignored for others
+  custom_name string     empty for the usual name
+  lore []string          the lines below the name
+  enchantments []Enchantment
+  unbreakable bool
+  tags []Tag             of plugins
+  data bytes             everything else, as the server saves it. Leave it as it is.
+
+record Effect effect.Effect
+    An effect on someone. The numbers are the game's; Server.effect finds one by its name.
+  kind int
+  ticks int              how long it lasts, or -1 for ever
+  amplifier int          one less than the level that players see
+  hidden bool
+  ambient bool           hardly visible, as from a beacon
+
+record WorldLoad
+    How busy a world is.
+  tps float              ticks per second, 20 if all is well
+  load float             the part of the time that the world was busy, from 0 to 1
+  tick_ms float          how long a tick took on average
+  slowest_ms float       how long the slowest one took
+
+record Sender
+    Who runs a command: a player, or the console if there's none.
+  player Player
+
+record Param
+    A part of a command, for the suggestions in the game.
+  name string
+  kind ParamKind
+  options []string       the possible words; the kind doesn't matter then
+  optional bool
+
+record ParamList
+    One way to use a command.
+  params []Param
+
+record Command
+    Something that players can type with a slash.
+  name string
+  aliases []string
+  description string
+  usage string           such as "/kick <player> [reason]"
+  permission string      who may use it; empty for everyone
+  params []ParamList     without any there's one field for all text
+
+record FormButton
+    A button of a menu form.
+  text string
+  image string           a picture in the resource packs ("textures/items/apple") or a web address; may be empty
+
+record FormField
+    A field of a form. Which of the values count depends on the kind.
+  kind FieldKind
+  text string
+  hint string            of an input that is empty
+  default_text string
+  default_on bool
+  options []string       of a dropdown and a step slider
+  default_option int
+  min float              of a slider
+  max float
+  step float
+  default_number float
+
+record FormAnswer
+    What a player has put into a field.
+  text string            of an input
+  on bool                of a toggle
+  option int             of a dropdown and a step slider
+  number float           of a slider
+
+record FormAnswers
+    What a player has put into a form.
+  fields []FormAnswer    one for each field, labels too
+
+record MenuClick
+    Someone wants to do something with a slot of a chest menu.
+  player Player
+  menu Menu
+  slot int
+  item Item              what is in the slot
+  new Item               what would be in it afterwards
+
+record BlockHit
+    The first block on a line.
+  pos BlockPos
+  block Block
+  face Face
+  at Vec3
+
+record BlockChange
+    A block in a list of changes.
+  pos BlockPos
+  block Block
+
+record SlotChange
+    Items that change in an inventory.
+  inventory Inventory
+  slot int
+  before Item
+  after Item
+
+record PackInfo
+    A resource pack that players get.
+  id string
+  version string
+  size int               in bytes
+
+record Ingredient
+    Something that a recipe needs one of. All empty, it's an empty place in a shaped recipe.
+  name string
+  meta int               32767 takes the item with any value
+  tag string             any item with this tag, such as "minecraft:planks", instead of a name
+
+record Recipe
+    How items are made.
+  station string         where: "crafting_table", "furnace", "blast_furnace", "smoker", "campfire", "stonecutter", ...
+  width int              of a shaped recipe, whose ingredients are listed row by row; 0 if the order doesn't matter
+  input []Ingredient
+  output []Item
+
+record Texture
+    A picture for a custom item or block: a PNG file, or the name of a texture that the players have already.
+  name string
+  image bytes
+
+record NamedTexture
+    The texture of one side ("up", "side", "north", ...) or material of a block.
+  on string
+  texture Texture
+
+record Armor
+    What makes an item something to wear.
+  slot int               0 head, 1 chest, 2 legs, 3 feet
+  points int             how much it protects; a diamond chestplate has 8
+  worn bytes             how it looks on the body: a PNG file. May be empty.
+
+record Food
+    What makes an item something to eat or drink.
+  hunger int             two are one drumstick
+  saturation float
+  always bool            also without being hungry
+  drink bool
+  ticks int              how long it takes; 0 for the usual time
+  leaves string          what remains, such as "minecraft:bowl"
+  effects []Effect
+
+record CustomItem
+    An item that the game doesn't have itself. Only a name and a texture are needed.
+  name string            with a prefix of your own, such as "myserver:ruby". Never change it later.
+  title string           what players read
+  texture Texture
+  max int                in one slot; 0 for the usual number
+  category string        in the creative menu: "items", "equipment", "construction" or "nature"
+  group string           there, such as "itemGroup.name.sword"
+  not_in_menu bool
+  glint bool             it shines like an enchanted item
+  held bool              like a tool
+  off_hand bool
+  tool ToolKind
+  level ToolLevel
+  speed float            0 for the usual speed of the level
+  damage float           two are one heart
+  durability int         0 if it never breaks
+  enchantability int
+  armor Armor?
+  food Food?
+  repair string          what repairs it in an anvil
+  cooldown int           ticks to wait after using it
+  fuel int               ticks that it burns
+
+record BlockBox
+    A part of the space of a block, in sixteenths: the whole block goes from 0, 0, 0 to 16, 16, 16.
+  from Vec3
+  to Vec3
+
+record CustomDrop
+    What a custom block leaves when it's broken.
+  item string
+  min int
+  max int
+
+record BlockLook
+    One more way a custom block can look.
+  texture Texture
+  textures []NamedTexture
+  geometry string
+  light int              -1 for none, 0 for that of the block
+
+record CustomBlock
+    A block that the game doesn't have itself. Only a name and a texture are needed.
+  name string            with a prefix of your own, such as "myserver:ruby_ore". Never change it later.
+  title string
+  texture Texture        for all sides
+  textures []NamedTexture
+  render BlockRender
+  model bytes            a model as a JSON file; empty for a cube
+  geometry string        its name in the file
+  looks []BlockLook      up to 15; see Block.with_look
+  shape BlockBox?        what players bump into; a full cube if there's none
+  walk_through bool
+  see_through bool
+  turns bool             the front faces the player who places it
+  hardness float         1.5 for stone, 0 breaks at once, -1 never
+  blast_resistance float  0 for five times the hardness
+  tool ToolKind
+  level ToolLevel        what the tool must have or nothing drops
+  drops []CustomDrop     the block itself if there are none
+  no_drops bool
+  light int              that it gives, from 0 to 15
+  friction float         0 for the usual 0.6
+  burns bool
+  sound string           "stone", "wood", "metal", "glass", ...
+  category string        in the creative menu
+  group string
+  not_in_menu bool
+
+# ---- the server
+
+class Server
+    The server itself.
+
+any fn name() string = server.Name
+    The name of the software.
+any fn version() string = server.Version
+    Its version.
+any fn api_version() string = c.apiVersion()
+    The version of the plugin API that the server has.
+any fn log(level LogLevel, text string) = c.log(level, text)
+    Writes a line to the log.
+any fn tick() int = int(s.Tick())
+    The number of ticks since the start. There are 20 in a second.
+any fn unix_ms() int = int(time.Now().UnixMilli())
+    The clock: milliseconds since the beginning of 1970, in UTC.
+any fn tps() float = first(s.TPS())
+    How many ticks per second the slowest world really does.
+any fn max_players() int = s.Conf.MaxPlayers
+any fn default_game_mode() GameMode = s.DefaultGameMode()
+any fn players() []Player = s.Players()
+    Everyone who has joined, in all worlds.
+any fn player(name string) Player? = s.Player(name)
+    A player by the exact name. Upper and lower case don't matter.
+any fn find_player(prefix string) Player? = s.FindPlayer(prefix)
+    The player whose name begins like this.
+any fn broadcast(text string) = s.Broadcast(text)
+    Sends a message to all players and the console.
+any fn console_message(text string) = s.Console().SendMessage(text)
+    Writes a message to the console, as the answer to a command.
+server fn execute(line string) = s.Execute(s.Console(), line)
+    Runs a command as the console. The line has no slash.
+any fn stop() = s.Stop()
+    Saves everything and stops the server.
+any fn plugins() []string = c.pluginNames()
+    The names of the plugins that are enabled.
+
+any fn worlds() []World = s.Worlds()
+    All worlds that are loaded.
+any fn gameplay_names() []string = server.GameplayNames()
+    The parts of the game that can be turned on and off in gameplay.yml. See World.set_gameplay.
+any fn world(name string) World? = s.World(name)
+any fn default_world() World = s.DefaultWorld()
+    Where new players come to.
+server fn load_world(name string) World! = s.LoadWorld(name)
+    Opens a world of the folder "worlds".
+server fn create_world(name string, kind string, options string, seed int) World! = s.CreateWorld(name, kind, options, int64(seed))
+    Makes a world. The kind is one of world_types.
+any fn world_types() []string = server.WorldTypes()
+server fn unload_world(world World, done once func(error string)) ! = c.unloadWorld(world, done)
+    Closes a world and saves it. Its players go to the default world. The error is empty if all went well.
+
+any fn listen(event string, priority Priority, cancelled bool, handler func()) ! = c.listen(event, priority, cancelled, handler)
+    For the SDKs, which have a function for each event.
+any fn add_command(command Command, run func(sender Sender, args []string) error) = c.addCommand(command, run)
+    Adds a command. It runs where the player is, or in the server's loop for the console. An error is shown to the sender.
+any fn add_permission(name string, who PermissionDefault) = s.AddPermission(name, who)
+    Tells who has a permission if nothing else is set. Without it only operators do.
+any fn set_operator(name string, on bool) ! = s.SetOp(name, on)
+
+any fn run(f once func()) = c.run(s, f)
+    Runs something in the server's loop, soon.
+any fn later(ticks int, f once func()) Task = c.later(s, ticks, f)
+    Runs something in the server's loop after a number of ticks.
+any fn every(ticks int, f func()) Task = c.every(s, ticks, f)
+    Runs something in the server's loop again and again.
+
+any fn read_file(name string) bytes? = c.readFile(name)
+    Reads a file of the plugin's own folder, plugin_data/<plugin>. There's nothing if it doesn't exist.
+any fn write_file(name string, data bytes) ! = c.writeFile(name, data)
+    Writes a file of the plugin's own folder. It's done in the background, but reading it gives the new content at once.
+any fn delete_file(name string) ! = c.deleteFile(name)
+any fn list_files(folder string) []string! = c.listFiles(folder)
+    The names of the files in a folder of the plugin's own. Folders end with a slash.
+
+any fn provide(name string, f func(from string, data bytes) bytes) = c.provide(name, f)
+    Offers a function to other plugins. from is the name of the plugin that calls it. What the data means is up to the two.
+any fn call(plugin string, name string, data bytes) bytes! = c.call(plugin, name, data)
+    Calls a function that another plugin provides. It runs at once, in the same place as the caller.
+
+any fn item(text string, count int) Item? = c.parseItem(text, count)
+    An item by its name: "diamond", "minecraft:diamond", or the old "wool:14".
+any fn item_of(block Block, count int) Item? = c.itemOf(block, count)
+    The item that places a block.
+any fn item_info(item Item) ItemInfo = c.itemInfo(item)
+    What the game knows about an item.
+any fn enchantment(name string) int? = c.enchantment(name)
+    The number of an enchantment, such as "sharpness".
+any fn effect(name string) int? = c.effectNamed(name)
+    The number of an effect, such as "speed".
+any fn add_recipe(recipe Recipe) ! = c.addRecipe(recipe)
+any fn remove_recipes(output string) = c.removeRecipes(output)
+    Takes away all recipes that make an item.
+
+any fn new_menu(title string, size int, on_click func(click MenuClick) bool, on_close func(player Player)) Menu! = c.newMenu(title, size, onClick, onClose)
+    Makes a chest menu with 5, 9, 27 or 54 slots. on_click is called for every try to move an item and returns whether it may happen.
+
+any fn block(text string) Block? = c.parseBlock(text)
+    A block by its name, "stone", or with its state, "minecraft:lever[lever_direction=north,open_bit=true]".
+
+load fn register_item(item CustomItem) ! = c.registerItem(item)
+    Adds an item to the game.
+load fn register_block(block CustomBlock) ! = c.registerBlock(block)
+    Adds a block to the game. Its item comes with it.
+load fn add_resource_pack(zip bytes) ! = c.addPack(zip)
+    Gives players a resource pack: a zip file with a manifest.json.
+any fn resource_packs() []PackInfo = c.packs()
+    The resource packs that players get, the most important first.
+
+record ItemInfo
+    What the game knows about an item.
+  title string           of a custom item, or the name made readable
+  max int                in one slot
+  attack_damage float    two are one heart
+  armor_points int
+  durability int         0 if it doesn't wear out
+  fuel_ticks int         that it burns
+  tool ToolKind
+  level ToolLevel
+  places Block?          what it puts down
+
+# ---- blocks
+
+class Block
+    A kind of block with its state, such as an open door. The number behind it is only good until the server stops: save the text
+    from Block.state instead.
+
+any fn state() string = c.blockState(b)
+    The name and the state as text, for Server.block.
+any fn name() string = b.Data().Name
+    The name, such as "minecraft:stone".
+any fn is(other Block) bool = b.Is(other)
+    Whether it's the same kind of block, whatever the state.
+any fn property(name string) string? = c.blockProperty(b, name)
+    One property of the state, as text.
+any fn with(name string, value string) Block? = c.blockWith(b, name, value)
+    The block with another value of a property. There's none if the block has no such state.
+any fn with_look(look int) Block = b.WithLook(look)
+    A custom block with one of its other looks.
+any fn hardness() float = b.Type().Hardness
+any fn breakable() bool = b.Breakable()
+    Whether players can break it in survival.
+any fn solid() bool = b.Solid()
+any fn air() bool = b == block.Air()
+any fn liquid() bool = b.Liquid()
+any fn light() int = b.Light()
+    How much light it gives.
+any fn drops(tool Item) []Item = item.Drops(b, tool)
+    Rolls what it leaves when it's broken with a tool.
+
+# ---- players
+
+class Player
+    Someone who plays. Most functions only work where the player is; use Player.run from elsewhere.
+
+any fn name() string = p.Name()
+any fn uuid() string = p.UUID().String()
+any fn xuid() string = p.XUID()
+    The Xbox number. It's empty if Xbox doesn't vouch for the player.
+any fn ip() string = p.IP()
+any fn protocol() int = int(p.Protocol())
+    The number of the player's version of the game. Better don't make anything depend on it.
+any fn game_version() string = p.Client().GameVersion
+any fn language() string = p.Client().LanguageCode
+    What the game is set to, such as "en_US".
+any fn device() string = p.Client().DeviceModel
+any fn ping_ms() int = int(p.Ping().Milliseconds())
+any fn online() bool = p.Online()
+any fn world() World = p.World()
+any fn entity_id() int = int(p.ID())
+any fn display_name() string = p.DisplayName()
+any fn operator() bool = p.IsOp()
+any fn message(text string) = p.SendMessage(text)
+any fn popup(text string) = p.SendPopup(text)
+    Text above the hotbar.
+any fn tip(text string) = p.SendTip(text)
+any fn action_bar(text string) = p.SendActionBar(text)
+any fn title(title string, subtitle string, fade_in int, stay int, fade_out int) = p.SendTitle(title, subtitle, fadeIn, stay, fadeOut)
+    Big text in the middle. The times are in ticks.
+any fn toast(title string, body string) = p.SendToast(title, body)
+    A small window at the top.
+any fn sidebar(title string, lines []string) = p.SetSidebar(title, lines...)
+    The list at the right side. Without lines it goes away.
+any fn boss_bar(text string, full float, color BarColor) = p.SendBossBar(server.BossBar{Text: text, Full: full, Color: color})
+    The bar at the top. full is from 0 to 1.
+any fn remove_boss_bar() = p.RemoveBossBar()
+any fn send_menu(title string, text string, buttons []FormButton, answer once func(player Player, button int)) = c.sendMenu(p, title, text, buttons, answer)
+    A form with buttons. The answer is the position of the button, or -1 if the player closed it.
+any fn send_dialog(title string, text string, yes string, no string, answer once func(player Player, yes bool)) = c.sendDialog(p, title, text, yes, no, answer)
+    A question with two buttons. Closing it counts as no.
+any fn send_form(title string, fields []FormField, answer once func(player Player, answers FormAnswers?)) = c.sendForm(p, title, fields, answer)
+    A form with fields. There are no answers if the player closed it.
+any fn disconnect(text string) = p.Disconnect(text)
+    Ends the connection, without asking other plugins.
+any fn transfer(address string, port int) = p.Transfer(address, port)
+    Sends the player to another server.
+
+any fn run(f once func()) bool = c.run(p, f)
+    Runs something where the player is by then, soon. It's false if the player has left.
+any fn later(ticks int, f once func()) Task = c.later(p, ticks, f)
+    Runs something after a number of ticks, where the player is by then. If the player has left, it doesn't run.
+any fn every(ticks int, f func()) Task = c.every(p, ticks, f)
+    Runs something again and again where the player is, until the player leaves.
+
+fn chat(text string) = p.Chat(text)
+    Says something, as if the player had typed it.
+fn execute(line string) = s.Execute(p, line)
+    Runs a command as the player. The line has no slash.
+fn kick(reason string) bool = p.Kick(reason)
+fn has_permission(name string) bool = p.HasPermission(name)
+fn set_permission(name string, on bool) = p.SetPermission(name, on)
+    Gives or takes a permission until the player leaves. "shop.*" stands for all that begin with "shop.".
+fn unset_permission(name string) = p.UnsetPermission(name)
+fn set_display_name(name string) = p.SetDisplayName(name)
+    The name in the chat.
+fn name_tag() string = p.NameTag()
+fn set_name_tag(text string) = p.SetNameTag(text)
+    The text above the head.
+fn set_score_tag(text string) = p.SetScoreTag(text)
+    The text below the name tag.
+
+fn location() Location = p.Location()
+fn teleport(to Location) bool = p.Teleport(to)
+    Moves the player. To another world it happens right after the current work: until then the player is still here.
+fn teleport_then(to Location, f once func()) bool = c.teleportThen(p, to, f)
+    Moves the player and runs something when they have arrived, in their new world.
+fn set_spawn(at Location) = p.SetSpawn(&at)
+    Where the player comes back after dying.
+fn set_motion(motion Vec3) = p.SetMotion(motion)
+fn knock(from Vec3, force float) = p.Knock(from, force)
+    Pushes the player away from a point. 0.4 is a usual hit.
+fn on_ground() bool = p.OnGround()
+fn sneaking() bool = p.Sneaking()
+fn sprinting() bool = p.Sprinting()
+fn flying() bool = p.Flying()
+fn set_flying(on bool) = p.SetFlying(on)
+fn allow_flight() bool = p.AllowFlight()
+fn set_allow_flight(on bool) = p.SetAllowFlight(on)
+fn set_speed(speed float) = p.SetSpeed(speed)
+    How fast the player walks. 0.1 is usual.
+fn set_immobile(on bool) = p.SetImmobile(on)
+fn lock_input(locks []InputLock) = p.LockInput(locks...)
+    Stops the player from doing these things, and allows all others again.
+fn set_invisible(on bool) = p.SetInvisible(on)
+fn hide_player(other Player) = p.HidePlayer(other)
+    The player doesn't see the other one any more.
+fn show_player(other Player) = p.ShowPlayer(other)
+fn hide_hud(parts []Hud) = p.HideHUD(parts...)
+fn show_hud(parts []Hud) = p.ShowHUD(parts...)
+fn show_coordinates(on bool) = p.ShowCoordinates(on)
+
+fn game_mode() GameMode = p.GameMode()
+fn set_game_mode(mode GameMode) bool = p.SetGameMode(mode)
+fn alive() bool = p.Alive()
+fn health() float = p.Health()
+    Two are one heart.
+fn set_health(health float) = p.SetHealth(health)
+fn max_health() float = p.MaxHealth()
+fn set_max_health(health float) = p.SetMaxHealth(health)
+fn absorption() float = p.Absorption()
+fn set_absorption(health float) = p.SetAbsorption(health)
+fn damage(amount float, cause DamageCause) bool = p.Damage(amount, cause)
+    Hurts the player. It's false if something protects them.
+fn damage_by(attacker Player, amount float, cause DamageCause) bool = c.damageBy(p, attacker, amount, cause)
+fn heal(amount float, cause HealCause) bool = p.Heal(amount, cause)
+fn kill() bool = p.Kill()
+fn respawn() = p.Respawn()
+fn set_on_fire(seconds int) = p.SetOnFire(seconds)
+fn extinguish() = p.Extinguish()
+fn hunger() int = p.Hunger()
+fn set_hunger(hunger int) = p.SetHunger(hunger)
+    From 0 to 20.
+fn saturation() float = p.Saturation()
+fn set_saturation(saturation float) = p.SetSaturation(saturation)
+fn level() int = p.Level()
+fn set_level(level int) bool = p.SetLevel(level)
+fn xp() int = p.XP()
+    All experience points.
+fn add_xp(points int) bool = p.AddXP(points)
+fn effects() []Effect = p.Effects()
+fn add_effect(effect Effect) bool = p.AddEffect(effect)
+fn remove_effect(kind int) bool = p.RemoveEffect(effect.Type(kind))
+fn clear_effects() = p.ClearEffects()
+
+fn inventory() Inventory = p.Inventory()
+    The 36 slots of the player. The first nine are the hotbar.
+fn armor() Inventory = p.Armor()
+    Head, chest, legs and feet.
+fn off_hand() Inventory = p.OffHand()
+fn ender_chest() Inventory = p.EnderChest()
+fn held_item() Item = p.HeldItem()
+fn set_held_item(item Item) = p.SetHeldItem(item)
+fn held_slot() int = p.HeldSlot()
+fn set_held_slot(slot int) = p.SetHeldSlot(slot)
+fn give(items []Item) = p.Give(items...)
+    Puts items into the inventory. What doesn't fit falls to the ground.
+fn open_menu(menu Menu) bool = p.OpenMenu(menu.ChestMenu)
+fn close_window() = p.CloseWindow()
+fn cooldown(name string) int = int(p.Cooldown(name))
+    How many ticks are left of a cooldown.
+fn set_cooldown(name string, ticks int) = p.SetCooldown(name, int64(ticks))
+
+fn play_sound(name string, volume float, pitch float) = p.PlaySound(name, volume, pitch)
+    A sound that only this player hears, such as "random.levelup".
+
+# ---- worlds
+
+class World
+    A world that is loaded. Most functions only work in its own loop; use World.run from elsewhere.
+
+any fn name() string = w.Name()
+any fn load() WorldLoad = c.worldLoad(w)
+    How busy the world is.
+any fn run(f once func()) bool = c.run(w, f)
+    Runs something in the world's loop, soon. It's false if the world is closed.
+any fn later(ticks int, f once func()) Task = c.later(w, ticks, f)
+any fn every(ticks int, f func()) Task = c.every(w, ticks, f)
+    Runs something in the world's loop again and again, until it's closed.
+
+fn players() []Player = w.Players()
+    Everyone in this world.
+fn entities() []Entity = w.Entities()
+    Everything but players.
+fn entities_near(at Vec3, radius float) []Entity = w.EntitiesNear(at, radius)
+fn entity(id int) Entity? = w.Entity(int64(id))
+fn block(pos BlockPos) Block = w.Block(pos)
+fn set_block(pos BlockPos, block Block) = c.setBlock(w, pos, block)
+    Changes a block. Nobody is asked, and nothing drops.
+fn set_blocks(changes []BlockChange) = c.setBlocks(w, changes)
+    Changes many blocks with a single call, which is faster.
+fn break_block(pos BlockPos) = w.Break(pos)
+    Breaks a block as if it had lost its hold: it drops its items.
+fn loaded(pos BlockPos) bool = w.Loaded(pos)
+    Whether the part of the world is in memory. Blocks elsewhere can't be used.
+fn update(positions []BlockPos) = w.Update(positions...)
+    Tells the neighbours of blocks that something has changed.
+fn container(pos BlockPos) Inventory? = w.Container(pos)
+    What is in a chest, a furnace or the like.
+fn light(pos BlockPos) int = w.Light(pos)
+fn ray(from Vec3, to Vec3) BlockHit? = c.ray(w, from, to)
+    The first block between two points.
+fn time() int = int(w.Time())
+fn set_time(time int) = w.SetTime(int64(time))
+    A day has 24000 ticks; 6000 is noon.
+fn night() bool = w.Night()
+fn nether() bool = w.Nether()
+fn difficulty() int = w.Difficulty()
+fn set_difficulty(difficulty int) = w.SetDifficulty(difficulty)
+    From 0, peaceful, to 3, hard.
+fn read_only() bool = w.ReadOnly()
+fn set_read_only(on bool) = w.SetReadOnly(on)
+    Changes of a world that is read-only are forgotten when it's closed.
+any fn spawn_location() Location = w.SpawnLocation()
+fn gameplay_on(name string) bool = w.GameplayOn(name)
+    Tells whether a part of the game, such as "random-ticks", runs in this world.
+fn set_gameplay(name string, on bool) ! = w.SetGameplay(name, on)
+    Turns a part of the game on or off in this world until it is closed.
+fn safe_spawn() Location = w.SafeSpawn()
+    The spawn, or the nearest place above it where someone can stand.
+fn set_spawn(pos BlockPos) = w.SetSpawn(pos)
+fn save() = w.Save()
+fn particle(at Vec3, name string) = w.Particle(at, name)
+    Shows a particle to those who are near, such as "minecraft:heart_particle".
+fn play_sound(at Vec3, name string, volume float, pitch float) = w.PlaySound(at, name, volume, pitch)
+fn explode(at Vec3, radius float, blocks bool) = w.Explode(at, radius, blocks)
+    Makes an explosion. TNT has a radius of 4.
+fn drop_item(at Vec3, item Item) Entity? = c.dropItem(w, at, item)
+fn drop_xp(at Vec3, points int) = w.DropXP(at, points)
+fn spawn_mob(kind string, at Location) Entity? = c.spawnMob(w, kind, at)
+    Makes a mob, such as "zombie". It has no will of its own yet.
+fn spawn_text(at Vec3, text string) Entity = c.spawnText(w, at, text)
+    Text that floats in the air. It isn't saved.
+fn spawn_npc(at Location, name string, click func(player Player)) Entity = c.spawnNPC(w, at, name, click)
+    A figure that looks like a player and does nothing. It isn't saved.
+fn launch(kind string, by Player?, at Vec3, motion Vec3) Entity? = c.launch(w, kind, by, at, motion)
+    Lets a projectile fly, such as "minecraft:arrow" or "minecraft:snowball".
+
+# ---- entities
+
+class Entity
+    Something in a world that isn't a player: an item, a mob, an arrow, an NPC. Functions for one kind do nothing for the others.
+
+any fn id() int = int(e.ID())
+fn kind() string = e.Kind()
+    Its type in the game, such as "minecraft:zombie".
+fn removed() bool = e.Removed()
+fn location() Location = e.Location()
+fn teleport(to Location) bool = e.Teleport(to)
+    Moves it in its world.
+fn motion() Vec3 = e.Motion()
+fn set_motion(motion Vec3) = e.SetMotion(motion)
+fn name_tag() string = e.NameTag()
+fn set_name_tag(text string) = e.SetNameTag(text)
+fn show_name_always(on bool) = c.showNameAlways(e, on)
+    Also from afar and through walls.
+fn set_scale(scale float) = c.setScale(e, scale)
+fn set_invisible(on bool) = c.setInvisible(e, on)
+fn remove() = e.Remove()
+fn item() Item? = c.entityItem(e)
+    Of a dropped item or a projectile.
+fn set_pickup_delay(ticks int) = c.setPickupDelay(e, ticks)
+    Of a dropped item.
+fn health() float = c.entityHealth(e)
+    Of a mob.
+fn set_health(health float) = c.setEntityHealth(e, health)
+fn max_health() float = c.entityMaxHealth(e)
+fn set_max_health(health float) = c.setEntityMaxHealth(e, health)
+fn damage(amount float, cause DamageCause) bool = c.damageEntity(e, amount, cause)
+fn set_invulnerable(on bool) = c.setInvulnerable(e, on)
+fn set_baby(on bool) = c.setBaby(e, on)
+fn set_on_fire(seconds int) = c.setOnFire(e, seconds)
+fn look_at(at Vec3) = c.lookAt(e, at)
+    Of a mob or an NPC.
+fn owner() Player? = c.entityOwner(e)
+    Who has shot a projectile.
+fn set_text(text string) = c.setText(e, text)
+    Of a floating text.
+fn set_skin_of(player Player) = c.setSkinOf(e, player)
+    Gives an NPC the look of a player.
+fn set_skin(png bytes) ! = c.setSkin(e, png)
+    Gives an NPC a skin from a PNG file.
+fn set_equipment(held Item, off_hand Item, armor []Item) = c.setEquipment(e, held, offHand, armor)
+    What an NPC holds and wears. The armour is head, chest, legs and feet.
+fn swing() = c.swing(e)
+    An NPC moves its arm.
+fn set_watch_range(blocks float) = c.setWatchRange(e, blocks)
+    How near players must be for an NPC to look at them. 0 turns it off.
+
+# ---- inventories
+
+class Inventory
+    Slots with items. An inventory is only good until the function that got it returns, so ask for it again each time.
+
+fn size() int = inv.Size()
+fn get(slot int) Item = inv.Item(slot)
+fn set(slot int, item Item) = inv.SetItem(slot, item)
+fn items() []Item = inv.Items()
+    All slots, with the empty ones.
+fn add(items []Item) []Item = inv.Add(items...)
+    Puts items in, and returns what doesn't fit.
+fn remove(items []Item) []Item = inv.Remove(items...)
+    Takes items out, and returns what is missing.
+fn contains(item Item) bool = inv.Contains(item)
+    Whether there are at least so many of the item.
+fn count(item Item) int = inv.Count(item)
+fn room(item Item) int = inv.Room(item)
+    How many more of the item fit in.
+fn first_empty() int = inv.FirstEmpty()
+    The first empty slot, or -1.
+fn swap(a int, b int) = inv.Swap(a, b)
+fn clear() = inv.Clear()
+
+# ---- chest menus
+
+class Menu
+    A window that looks like a chest but isn't in the world. Nobody can take anything out unless click allows it. All who look into
+    it must be in the same world.
+
+fn set(slot int, item Item) = m.SetItem(slot, item)
+fn get(slot int) Item = m.Item(slot)
+fn clear() = m.Clear()
+fn viewers() []Player = m.Viewers()
+fn delete() = c.deleteMenu(m)
+    Forgets the menu. Do this if you make one for each player.
+
+# ---- tasks
+
+class Task
+    Something that will run later.
+
+any fn cancel() = c.cancelTask(t)
+
+# ---- events. A "!" after the name means that the event can be cancelled; "mut" means that plugins can change the field.
+
+event PlayerPreLogin server.PlayerPreLoginEvent anywhere
+    Someone wants to join. Nothing is loaded yet. Setting refuse to a message keeps them out.
+  name string = e.Login.Name
+  xuid string = e.Login.XUID
+  uuid string = e.Login.UUID.String()
+  ip string = e.Login.IP
+  game_version string = e.Login.Client.GameVersion
+  mut refuse string
+
+event PlayerLogin server.PlayerLoginEvent
+    The player's data is loaded, but no world is sent yet. Player.teleport works here.
+  player Player
+  mut refuse string
+
+event PlayerJoin server.PlayerJoinEvent
+    A player is in the world.
+  player Player
+  mut message string     for everyone; empty for none
+
+event PlayerQuit server.PlayerQuitEvent
+    A player leaves.
+  player Player
+  mut message string
+  reason string
+
+event PlayerKick! server.PlayerKickEvent
+  player Player
+  mut reason string
+
+event PlayerChat! server.PlayerChatEvent
+    A player says something. In the format {message} stands for the message, and {name} can be used for the display name.
+  player Player
+  mut message string
+  mut format string = c.chatFormat(e)  such as "<Alex> {message}"
+
+event CommandRun! server.CommandEvent
+    A player or the console runs a command. The line has no slash.
+  sender Sender = c.sender(e.Sender)
+  mut line string
+
+event PlayerMove! server.PlayerMoveEvent
+    A player moves or looks around. This happens very often, so be quick.
+  player Player
+  from Location
+  mut to Location
+
+event PlayerTeleport! server.PlayerTeleportEvent
+  player Player
+  from Location
+  mut to Location
+
+event PlayerChangeWorld server.PlayerChangeWorldEvent
+    A player has arrived in another world. It's called there.
+  player Player
+  from World
+  to World
+
+event PlayerGameModeChange! server.PlayerGameModeChangeEvent
+  player Player
+  mode GameMode
+
+event PlayerToggleSneak server.PlayerToggleSneakEvent
+  player Player
+  on bool
+
+event PlayerToggleSprint server.PlayerToggleSprintEvent
+  player Player
+  on bool
+
+event PlayerToggleFlight! server.PlayerToggleFlightEvent
+  player Player
+  on bool
+
+event PlayerJump server.PlayerJumpEvent
+  player Player
+
+event PlayerDamage! server.PlayerDamageEvent
+    A player is about to be hurt.
+  player Player
+  attacker Player?       nobody if it wasn't a player
+  projectile Entity?     what has hit the player
+  cause DamageCause
+  mut base float         before armour and the like
+  total float = e.Final()  what the player will lose
+  mut knockback float
+
+event PlayerHeal! server.PlayerHealEvent
+  player Player
+  mut amount float
+  cause HealCause
+
+event PlayerDeath server.PlayerDeathEvent
+  player Player
+  killer Player?
+  cause DamageCause
+  mut drops []Item
+  mut keep_inventory bool
+  mut keep_xp bool = e.KeepXP
+  mut xp int = e.XP      what falls out
+  mut message string     for everyone; empty for none
+  mut screen_message string
+
+event PlayerRespawn server.PlayerRespawnEvent
+  player Player
+  mut to Location
+
+event PlayerIgnite! server.PlayerIgniteEvent
+  player Player
+  mut seconds int
+
+event PlayerMotion! server.PlayerMotionEvent
+    The server pushes a player, for example by a hit.
+  player Player
+  mut motion Vec3
+
+event PlayerInteractPlayer server.PlayerInteractPlayerEvent
+    A player right-clicks another one.
+  player Player
+  target Player
+  item Item
+
+event PlayerExhaust! server.PlayerExhaustEvent
+  player Player
+  mut amount float
+  cause ExhaustCause
+
+event PlayerItemConsume! server.PlayerItemConsumeEvent
+    A player eats or drinks something.
+  player Player
+  item Item
+  mut leaves Item        what remains, such as an empty bottle
+
+event PlayerEffectAdd! server.PlayerEffectAddEvent
+  player Player
+  mut effect Effect
+
+event PlayerEffectRemove! server.PlayerEffectRemoveEvent
+  player Player
+  effect Effect
+
+event PlayerExperienceChange! server.PlayerExperienceChangeEvent
+  player Player
+  mut level int
+  mut progress float     to the next level, from 0 to 1
+
+event PlayerInteract! server.PlayerInteractEvent
+    A player clicks a block.
+  player Player
+  world World
+  pos BlockPos
+  block Block
+  face Face = block.Face(e.Face)
+  left bool              hitting instead of using
+  item Item              in the hand
+
+event PlayerItemUse! server.PlayerItemUseEvent
+    A player uses the item in the hand without clicking a block.
+  player Player
+  item Item
+
+event PlayerItemHeld! server.PlayerItemHeldEvent
+    A player chooses another slot of the hotbar.
+  player Player
+  slot int
+  item Item
+
+event PlayerBlockPick! server.PlayerBlockPickEvent
+  player Player
+  mut item Item
+
+event PlayerDropItem! server.PlayerDropItemEvent
+  player Player
+  item Item
+
+event PlayerPickupItem! server.PlayerPickupItemEvent
+  player Player
+  entity Entity = e.Item
+  item Item = e.Item.Item()
+
+event PlayerPickupProjectile! server.PlayerPickupProjectileEvent
+  player Player
+  projectile Entity
+  item Item
+
+event PlayerClickEntity! server.PlayerClickEntityEvent
+    A player clicks an entity, or hits it.
+  player Player
+  entity Entity
+  attack bool
+  item Item
+
+event PlayerShootBow! server.PlayerShootBowEvent
+  player Player
+  bow Item
+  arrow Entity
+
+event PlayerBedEnter! server.PlayerBedEnterEvent
+  player Player
+  world World
+  pos BlockPos
+
+event PlayerBedLeave server.PlayerBedLeaveEvent
+  player Player
+  world World
+  pos BlockPos
+
+event PlayerEditBook! server.PlayerEditBookEvent
+  player Player
+  old Item
+  mut new Item
+  signed bool
+
+event PlayerBucketFill! server.PlayerBucketFillEvent
+  player Player
+  world World
+  pos BlockPos
+  block Block
+  bucket Item
+  mut result Item
+
+event PlayerBucketEmpty! server.PlayerBucketEmptyEvent
+  player Player
+  world World
+  pos BlockPos
+  mut block Block
+  bucket Item
+  mut result Item
+
+event PlayerUseAnvil! server.PlayerUseAnvilEvent
+  player Player
+  world World
+  pos BlockPos
+  item Item
+  material Item
+  mut result Item
+  mut cost int           levels
+
+event PlayerRespawnAnchorUse! server.PlayerRespawnAnchorUseEvent
+  player Player
+  world World
+  pos BlockPos
+  mut explodes bool
+
+event InventoryOpen! server.InventoryOpenEvent
+    A player looks into a chest or the like.
+  player Player
+  world World
+  pos BlockPos
+  inventory Inventory
+
+event InventoryClose server.InventoryCloseEvent
+  player Player
+  world World
+  pos BlockPos
+  inventory Inventory
+
+event InventoryTransaction! server.InventoryTransactionEvent
+    A player moves, drops, makes or destroys items.
+  player Player
+  changes []SlotChange = c.slotChanges(e.Changes)
+  dropped []Item
+  destroyed []Item       in the creative mode
+
+event CraftItem! server.CraftItemEvent
+  player Player
+  station string
+  times int
+  input []Item
+  output []Item
+
+event BlockBreak! server.BlockBreakEvent
+    A player breaks a block.
+  player Player
+  world World
+  pos BlockPos
+  block Block
+  item Item              in the hand
+  mut drops []Item
+  mut xp int = e.XP
+
+event BlockPlace! server.BlockPlaceEvent
+    A player places a block.
+  player Player
+  world World
+  pos BlockPos
+  mut block Block        can be changed if it isn't in two parts
+  item Item              in the hand
+  against BlockPos       the block that was clicked
+
+event BlockGrow! server.BlockGrowEvent
+    A plant grows.
+  world World
+  pos BlockPos
+  old Block
+  mut new Block
+  player Player?         who has used bone meal
+
+event StructureGrow! server.StructureGrowEvent
+    A tree or another plant of several blocks grows.
+  world World
+  pos BlockPos
+  blocks []BlockChange = c.blockList(e.Blocks)
+  player Player?
+
+event BlockSpread! server.BlockSpreadEvent
+    Water, lava, fire or grass comes to a block.
+  world World
+  pos BlockPos
+  old Block
+  mut new Block
+  source BlockPos
+
+event BlockForm! server.BlockFormEvent
+    Blocks turn into another one because they touch, as lava and water do.
+  world World
+  pos BlockPos
+  old Block
+  mut new Block
+  source BlockPos
+
+event BlockMelt! server.BlockMeltEvent
+  world World
+  pos BlockPos
+  old Block
+  mut new Block
+
+event BlockDeath! server.BlockDeathEvent
+    A coral dies.
+  world World
+  pos BlockPos
+  old Block
+  mut new Block
+
+event BlockBurn! server.BlockBurnEvent
+  world World
+  pos BlockPos
+  block Block
+  fire BlockPos
+
+event LeavesDecay! server.LeavesDecayEvent
+  world World
+  pos BlockPos
+  block Block
+
+event FarmlandHydration! server.FarmlandHydrationEvent
+  world World
+  pos BlockPos
+  old int
+  mut new int
+
+event FarmlandTrample! server.FarmlandTrampleEvent
+  player Player
+  world World
+  pos BlockPos
+
+event SignChange! server.SignChangeEvent
+  player Player
+  world World
+  pos BlockPos
+  mut lines []string
+  back bool
+
+event FurnaceBurn! server.FurnaceBurnEvent
+  world World
+  pos BlockPos
+  fuel Item
+  mut time int           ticks
+
+event FurnaceSmelt! server.FurnaceSmeltEvent
+  world World
+  pos BlockPos
+  source Item
+  mut result Item
+
+event BrewItem! server.BrewItemEvent
+  world World
+  pos BlockPos
+  ingredient Item
+  source Item
+  mut result Item
+
+event Explode! server.ExplodeEvent
+    Something explodes.
+  world World
+  entity Entity?         what explodes
+  at Vec3
+  mut blocks []BlockPos
+  mut drop_chance float = e.Yield  the chance of a block to drop, in percent
+
+event EntityPreExplode! server.EntityPreExplodeEvent
+  entity Entity
+  mut radius float
+  mut blocks bool        whether it breaks blocks
+
+event MobSpawn! server.MobSpawnEvent
+  world World
+  mob Entity
+
+event MobDamage! server.MobDamageEvent
+  mob Entity
+  attacker Player?
+  projectile Entity?
+  cause DamageCause
+  mut amount float
+  mut knockback float
+
+event MobDeath server.MobDeathEvent
+  mob Entity
+  killer Player?
+  cause DamageCause
+  mut drops []Item
+  mut xp int = e.XP
+
+event ProjectileLaunch! server.ProjectileLaunchEvent
+  projectile Entity
+  player Player?         who throws it
+
+event ProjectileHit server.ProjectileHitEvent
+    A projectile has hit something: a player, a mob or a block.
+  projectile Entity
+  player Player?
+  mob Entity?
+  block BlockHit? = c.blockHit(e.Block)
+  at Vec3
+
+event ItemSpawn server.ItemSpawnEvent
+    An item was dropped into a world.
+  entity Entity = e.Item
+
+event ItemDespawn! server.ItemDespawnEvent
+    An item disappears because nobody took it.
+  entity Entity = e.Item
+
+event NightSkip! server.NightSkipEvent
+    Everyone sleeps, so it becomes morning.
+  world World
+
+event WorldLoaded server.WorldLoadEvent anywhere
+    A world was opened. It isn't called in the world's loop.
+  world World
+
+event WorldUnload! server.WorldUnloadEvent anywhere
+    A world is about to be closed.
+  world World

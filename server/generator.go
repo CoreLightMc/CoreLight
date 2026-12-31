@@ -2,8 +2,11 @@ package server
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"corelight/block"
 	"corelight/world"
@@ -16,7 +19,44 @@ type generator interface {
 }
 
 // WorldTypes are the kinds of land that can be made.
-func WorldTypes() []string { return []string{"normal", "flat", "void", "nether"} }
+func WorldTypes() []string {
+	generators.RLock()
+	defer generators.RUnlock()
+	return append([]string{"normal", "flat", "void", "nether"}, slices.Sorted(maps.Keys(generators.kinds))...)
+}
+
+// Generator makes the land of chunks that aren't saved yet.
+type Generator interface {
+	// Chunk makes one chunk. It's called by several goroutines at once, outside of all loops, and must always make the same for the
+	// same position.
+	Chunk(world.ChunkPos) *world.Chunk
+	// Spawn is where new players begin.
+	Spawn() world.BlockPos
+}
+
+var generators struct {
+	sync.RWMutex
+	kinds map[string]func(options string, seed int64) (Generator, error)
+}
+
+// RegisterGenerator adds a world type, which can then be used in server.properties, by /world create and by CreateWorld. Worlds
+// remember their type, so it must be registered before they are loaded, for example in func init.
+func RegisterGenerator(kind string, make func(options string, seed int64) (Generator, error)) {
+	if kind != strings.ToLower(kind) || kind == "" || slices.Contains(WorldTypes(), kind) || kind == "default" || kind == "hell" {
+		panic(fmt.Sprintf("the world type %q exists already, or isn't in small letters", kind))
+	}
+	generators.Lock()
+	defer generators.Unlock()
+	if generators.kinds == nil {
+		generators.kinds = map[string]func(string, int64) (Generator, error){}
+	}
+	generators.kinds[kind] = make
+}
+
+type addedGenerator struct{ Generator }
+
+func (g addedGenerator) chunk(p world.ChunkPos) *world.Chunk { return g.Chunk(p) }
+func (g addedGenerator) spawn() world.BlockPos               { return g.Spawn() }
 
 func newGenerator(kind, options string, seed int64) (generator, error) {
 	switch strings.ToLower(kind) {
@@ -29,7 +69,17 @@ func newGenerator(kind, options string, seed int64) (generator, error) {
 	case "void":
 		return voidGenerator{}, nil
 	}
-	return nil, fmt.Errorf("the world type %q isn't supported yet", kind)
+	generators.RLock()
+	make := generators.kinds[strings.ToLower(kind)]
+	generators.RUnlock()
+	if make == nil {
+		return nil, fmt.Errorf("the world type %q isn't supported yet", kind)
+	}
+	g, err := make(options, seed)
+	if err != nil {
+		return nil, err
+	}
+	return addedGenerator{g}, nil
 }
 
 type voidGenerator struct{}

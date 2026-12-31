@@ -25,6 +25,8 @@ type loop struct {
 	came   time.Time    // the oldest of when they came
 	moving []*Player    // those who leave this loop when the current piece of work is done
 	main   bool         // the server's
+	world  *World       // whose it is, or nil
+	kept   any          // for hosts; see Spot.Kept
 	name   string       // for the log
 	id     atomic.Int64 // of the goroutine
 	meter  meter

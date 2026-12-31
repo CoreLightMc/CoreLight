@@ -132,15 +132,30 @@ func CheckName(name string) error {
 // Register adds a block to the game. Do it in a variable of the plugin's package or in its init function: once the
 // server has started it's too late. What is wrong with the block is reported when the server starts.
 func Register(c Custom) ID {
+	id, err := Add(c)
+	if errors.Is(err, ErrClosed) {
+		panic(fmt.Sprintf("block %s: %v, in a variable of the package or in func init", c.Name, err))
+	} else if err != nil {
+		customs.Lock()
+		defer customs.Unlock()
+		customs.errs = append(customs.errs, err)
+	}
+	return id
+}
+
+// ErrClosed is returned if it's too late to add something.
+var ErrClosed = errors.New("blocks must be registered before the server starts")
+
+// Add is Register for those who want to deal with mistakes themselves. After an error the block doesn't exist.
+func Add(c Custom) (ID, error) {
 	r := blocks()
 	customs.Lock()
 	defer customs.Unlock()
 	if customs.closed {
-		panic(fmt.Sprintf("block %s: blocks must be registered before the server starts, in a variable of the package or in func init", c.Name))
+		return r.info, ErrClosed
 	}
 	if err := r.check(&c); err != nil {
-		customs.errs = append(customs.errs, fmt.Errorf("block %s: %w", c.Name, err))
-		return r.info
+		return r.info, fmt.Errorf("block %s: %w", c.Name, err)
 	}
 	t := &Type{Name: c.Name, Hardness: c.Hardness, BlastResistance: c.BlastResistance, Friction: c.Friction, Brightness: float64(c.Light), Opacity: 1, custom: &c}
 	if t.BlastResistance == 0 {
@@ -183,7 +198,7 @@ func Register(c Custom) ID {
 	for _, f := range customs.changed {
 		f()
 	}
-	return t.States[0]
+	return t.States[0], nil
 }
 
 func (r *registry) check(c *Custom) error {

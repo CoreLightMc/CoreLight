@@ -47,8 +47,25 @@ jobs:
       - name: Check the generated packages
         run: go run ./tools/compat -check
 
+      # The runner has Rust, but not its target for plugins.
+      - name: Prepare Rust for the plugin tests
+        run: rustup target add wasm32-unknown-unknown
+
       - name: Run tests
         run: go test ./...
+
+      # The test gets a network of its own, which has an address but no way out.
+      - name: Start the server and build plugins without internet
+        run: |
+          go test -c -o /tmp/offline.test ./pluginbuild
+          cd pluginbuild
+          sudo unshare --net sh -c '
+            ip link set lo up &&
+            ip link add lan0 type dummy &&
+            ip addr add 192.168.77.1/24 dev lan0 &&
+            ip link set lan0 up &&
+            exec sudo -u "$0" env "PATH=$1" "HOME=$2" CORELIGHT_OFFLINE=192.168.77.1 /tmp/offline.test -test.v -test.run "^TestOffline$"
+          ' "$USER" "$PATH" "$HOME"
 
       - name: Run vet
         run: go vet ./...

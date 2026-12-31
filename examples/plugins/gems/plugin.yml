@@ -1,0 +1,7 @@
+name: gems
+version: 1.0.0
+api: "1.0"
+description: A gem of its own, an ore, and a trader at the spawn.
+build: rust
+optional:
+  kits: ">=1.0"
