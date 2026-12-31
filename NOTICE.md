@@ -13,5 +13,6 @@ Parts of it are derived from other projects:
 - Some ideas, such as a loop for every world, come from Dragonfly (MIT). None of its code is included.
 
 The connection itself uses ready-made libraries: go-raknet for RakNet, and go-nethernet with Pion for NetherNet.
+WebAssembly plugins are run by wazero (Apache-2.0), which is used unchanged.
 Plugins reach MySQL with go-sql-driver/mysql (MPL-2.0), which is used unchanged.
 Libraries are listed in `go.mod` and keep their own licences.
