@@ -4,12 +4,17 @@ import (
 	"crypto/ecdsa"
 	"crypto/md5"
 	"crypto/rsa"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"math/big"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -330,42 +335,156 @@ func (l *Login) fromXboxToken(s string) ([]byte, error) {
 
 // keyring holds the keys Mojang signs logins with. They change now and then.
 type keyring struct {
-	mu     sync.Mutex
-	keys   map[string]*rsa.PublicKey
-	issuer string
-	last   time.Time
+	mu      sync.Mutex
+	keys    map[string]*rsa.PublicKey
+	issuer  string
+	last    time.Time     // of the last try to fetch them
+	fetch   chan struct{} // closed when the fetch that is under way ends, or nil
+	fetched error         // how the last one ended
+	file    string        // where they are kept for a start without internet, or empty
+	old     bool          // they are from the file, so they may have been withdrawn
+	log     *slog.Logger
 }
 
 var xboxKeys keyring
 
 const authService = "https://authorization.franchise.minecraft-services.net"
 
-func (k *keyring) get(id string) (*rsa.PublicKey, string, error) {
+// keepKeys is how long keys from the file are good. After that a login needs the service again.
+const keepKeys = 30 * 24 * time.Hour
+
+// keyFile is the form of the file. The keys are public, so there's nothing secret in it.
+type keyFile struct {
+	Fetched time.Time         `json:"fetched"`
+	Issuer  string            `json:"issuer"`
+	Keys    map[string][]byte `json:"keys"` // PKIX, by their IDs
+}
+
+// KeepKeys makes the keys for checking logins outlast a restart, so that players can still be checked while the login service
+// can't be reached. It never lets anyone in without a check.
+func KeepKeys(file string, log *slog.Logger) {
+	if err := xboxKeys.open(file, log, time.Now()); err != nil {
+		log.Warn("the kept keys for checking logins can't be used, so they are fetched again", "err", err)
+	}
+}
+
+func (k *keyring) open(file string, log *slog.Logger, now time.Time) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if key, ok := k.keys[id]; ok {
-		return key, k.issuer, nil
+	k.file, k.log = file, log
+	if k.keys != nil {
+		return nil
 	}
+	b, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	var f keyFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	if age := now.Sub(f.Fetched); age > keepKeys || age < -time.Hour {
+		return nil
+	}
+	keys := map[string]*rsa.PublicKey{}
+	for id, der := range f.Keys {
+		key, err := x509.ParsePKIXPublicKey(der)
+		if err != nil {
+			return fmt.Errorf("%s: key %.60q: %w", file, id, err)
+		}
+		r, ok := key.(*rsa.PublicKey)
+		if !ok {
+			return fmt.Errorf("%s: key %.60q is no RSA key", file, id)
+		}
+		keys[id] = r
+	}
+	if len(keys) > 0 && f.Issuer != "" {
+		k.keys, k.issuer, k.old = keys, f.Issuer, true
+	}
+	return nil
+}
+
+// save writes the file. A failure only means that the next start needs the service.
+func (k *keyring) save(now time.Time) error {
+	if k.file == "" {
+		return nil
+	}
+	f := keyFile{Fetched: now, Issuer: k.issuer, Keys: map[string][]byte{}}
+	for id, key := range k.keys {
+		der, err := x509.MarshalPKIXPublicKey(key)
+		if err != nil {
+			return err
+		}
+		f.Keys[id] = der
+	}
+	b, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(k.file), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(k.file+".tmp", b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(k.file+".tmp", k.file)
+}
+
+func (k *keyring) get(id string) (*rsa.PublicKey, string, error) {
+	k.mu.Lock()
+	key, issuer := k.keys[id], k.issuer
 	wait := 30 * time.Minute
-	if k.keys == nil {
+	switch {
+	case key != nil && !k.old:
+		k.mu.Unlock()
+		return key, issuer, nil
+	case key != nil:
+		wait = 5 * time.Minute
+	case k.keys == nil || k.old:
 		wait = 5 * time.Second
 	}
-	if time.Since(k.last) < wait {
+	if k.fetch == nil && time.Since(k.last) >= wait {
+		k.last, k.fetch = time.Now(), make(chan struct{})
+		go k.renew(k.fetch)
+	}
+	fetch := k.fetch
+	k.mu.Unlock()
+	if key != nil { // nobody waits for the internet if there's a key
+		return key, issuer, nil
+	}
+	if fetch == nil {
 		return nil, "", fmt.Errorf("unknown key %.60q", id)
 	}
-	k.last = time.Now()
-	keys, issuer, err := fetchKeys()
-	if err != nil {
-		return nil, "", fmt.Errorf("fetch Mojang's keys: %w", err)
+	<-fetch
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if key := k.keys[id]; key != nil {
+		return key, k.issuer, nil
 	}
-	k.keys, k.issuer = keys, issuer
-	if key, ok := keys[id]; ok {
-		return key, issuer, nil
+	if k.fetched != nil {
+		return nil, "", fmt.Errorf("fetch Mojang's keys: %w", k.fetched)
 	}
 	return nil, "", fmt.Errorf("unknown key %.60q", id)
 }
 
-func fetchKeys() (map[string]*rsa.PublicKey, string, error) {
+func (k *keyring) renew(done chan struct{}) {
+	keys, issuer, err := fetchKeys()
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.fetched = err; err == nil {
+		k.keys, k.issuer, k.old = keys, issuer, false
+		if err := k.save(time.Now()); err != nil {
+			k.log.Warn("the keys for checking logins can't be kept for a start without internet", "err", err)
+		}
+	}
+	k.fetch = nil
+	close(done)
+}
+
+// fetchKeys is a variable for tests.
+var fetchKeys = func() (map[string]*rsa.PublicKey, string, error) {
 	client := &http.Client{Timeout: 8 * time.Second}
 	get := func(url string, v any) error {
 		r, err := client.Get(url)

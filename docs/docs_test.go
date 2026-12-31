@@ -21,11 +21,20 @@ func _(ctx *server.Context, s *server.Server, p, o *server.Player, w *world_, po
 type world_ = server.World
 `
 
+// The pages about the plugin API use the SDK instead.
+const aroundAPI = `
+func _(p, player corelight.Player, w corelight.World, sender corelight.Sender) error {
+	%s
+	return nil
+}
+var coins map[string]int
+`
+
 var (
 	snippet = regexp.MustCompile("(?s)```go\r?\n(.*?)```")
 	uses    = map[string]string{"server": "corelight/server", "item": "corelight/item", "block": "corelight/block", "effect": "corelight/effect", "world": "corelight/world",
 		"redis": "corelight/redis", "nbt": "corelight/nbt", "protocol": "corelight/protocol", "fmt": "fmt", "errors": "errors", "strings": "strings", "strconv": "strconv", "sync": "sync",
-		"time": "time", "sql": "database/sql", "embed": "embed", "http": "net/http", "io": "io", "filepath": "path/filepath", "testing": "testing", "color": "image/color", "rand": "math/rand/v2"}
+		"time": "time", "sql": "database/sql", "embed": "embed", "http": "net/http", "io": "io", "filepath": "path/filepath", "testing": "testing", "color": "image/color", "rand": "math/rand/v2", "corelight": "corelight/sdk/go"}
 	topLevel = regexp.MustCompile(`(?m)^(func|type|const|//go:embed|import) `)
 )
 
@@ -35,7 +44,8 @@ func TestSnippets(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, _ := filepath.Glob("*.md")
-	files = append(files, filepath.Join(root, "AI.md"), filepath.Join(root, "README.md"))
+	api, _ := filepath.Glob("api/*.md")
+	files = append(append(files, api...), filepath.Join(root, "AI.md"), filepath.Join(root, "README.md"))
 	tmp, overlay := t.TempDir(), map[string]string{}
 	var packages []string
 	for _, f := range files {
@@ -44,10 +54,14 @@ func TestSnippets(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, m := range snippet.FindAllStringSubmatch(string(text), -1) {
+			frame := around
+			if filepath.Base(filepath.Dir(f)) == "api" {
+				frame = aroundAPI
+			}
 			name := fmt.Sprintf("d%s_%d", strings.ToLower(strings.TrimSuffix(filepath.Base(f), ".md")), i+1)
 			name = strings.ReplaceAll(name, "-", "_")
 			real := filepath.Join(tmp, name+".go")
-			if err := os.WriteFile(real, []byte(whole(name, m[1])), 0o600); err != nil {
+			if err := os.WriteFile(real, []byte(whole(name, m[1], frame)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			overlay[filepath.Join(root, "docs", "zz_"+name, "a.go")] = real
@@ -93,7 +107,8 @@ func TestNothingMissing(t *testing.T) {
 	}
 	files, _ := filepath.Glob("*.md")
 	changelogs, _ := filepath.Glob("../changelog/*.md")
-	files = append(files, changelogs...)
+	api, _ := filepath.Glob("api/*.md")
+	files = append(append(files, changelogs...), api...)
 	for _, f := range append(files, "../AGENTS.md", "../AI.md", "../README.md", "../NOTICE.md") {
 		b, _ := os.ReadFile(f)
 		for _, m := range regexp.MustCompile(`\]\(([^)#:" ]+)\)`).FindAllStringSubmatch(string(b), -1) {
@@ -105,7 +120,7 @@ func TestNothingMissing(t *testing.T) {
 }
 
 // whole makes a file of a snippet.
-func whole(name, code string) string {
+func whole(name, code, around string) string {
 	code = regexp.MustCompile(`(?m)^//go:embed .*$`).ReplaceAllString(code, "")
 	if strings.HasPrefix(strings.TrimSpace(code), "package ") {
 		return code

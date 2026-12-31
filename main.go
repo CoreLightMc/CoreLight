@@ -1,4 +1,5 @@
 // The server: go run . [folder]
+// The tools for plugins: go run . plugin
 package main
 
 import (
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"corelight/launcher"
+	"corelight/pluginbuild"
+	"corelight/pluginhost"
 	_ "corelight/plugins"
 	"corelight/server"
 )
@@ -24,6 +27,9 @@ func main() {
 	if built != "" && os.Getenv(launcher.CheckVariable) != "" {
 		fmt.Println(built)
 		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "plugin" {
+		os.Exit(pluginbuild.Command(os.Args[2:]))
 	}
 	dir := "."
 	if len(os.Args) > 1 {
@@ -59,6 +65,15 @@ func main() {
 			log.Error("the server with the plugins can't be started, so it starts without them", "program", program, "err", why)
 		}
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	pluginbuild.Prepare(ctx, dir, log)
+	cancelled := ctx.Err() != nil
+	stop()
+	if cancelled {
+		closeLog()
+		return
+	}
+	pluginhost.Load(dir, log)
 	s, err := server.Start(dir, log)
 	if err != nil {
 		log.Error("the server couldn't start", "err", err)

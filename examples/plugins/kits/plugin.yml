@@ -1,0 +1,9 @@
+name: kits
+version: 1.0.0
+api: "1.0"
+description: Players choose a kit from a menu, once every ten minutes.
+build: go
+permissions:
+  kits.reload:
+    description: Read the kits again with /kits reload
+    default: operators

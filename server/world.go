@@ -72,7 +72,7 @@ type World struct {
 	// TimeStopped keeps the time as it is.
 	TimeStopped bool
 	// NothingGrows turns off what happens to blocks at random moments: plants grow, ice melts, leaves fall, farmland dries out.
-	// It's set from corelight.yml when the world is loaded.
+	// It's the opposite of the part "random-ticks" in gameplay.yml, which follows it in the next tick.
 	NothingGrows              bool
 	closed                    atomic.Bool
 	work                      []laterWork
@@ -81,6 +81,8 @@ type World struct {
 	pressed                   map[world.BlockPos]int64    // buttons, and when they come out again
 	machines                  map[world.BlockPos]struct{} // furnaces that may have something to do
 	plan                      schedule                    // blocks with something to do later
+	gameplay                  map[string]func()           // the parts of the game that are on, and what ends them
+	growthOn                  bool                        // the one that NothingGrows is about
 	nowTicking                []*column                   // where things grow
 	lights                    *lightSearch
 	systems                   []*system
@@ -189,7 +191,7 @@ func (s *Server) makeWorld(name, kind, options string, seed int64) (*World, erro
 }
 
 func (s *Server) addWorld(name string, st *world.Storage) *World {
-	w := &World{VoidY: world.MinY - 16, NothingGrows: !slices.Contains(s.Conf.Ticking.Worlds, name) && !slices.Contains(s.Conf.Ticking.Worlds, "*"), s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, entities: map[int64]Entity{}, machines: map[world.BlockPos]struct{}{}, coming: map[world.ChunkPos][]func(*column){}, writes: serial{pool: s.disk},
+	w := &World{VoidY: world.MinY - 16, NothingGrows: true, s: s, folder: name, storage: st, chunks: map[world.ChunkPos]*column{}, entities: map[int64]Entity{}, machines: map[world.BlockPos]struct{}{}, coming: map[world.ChunkPos][]func(*column){}, writes: serial{pool: s.disk},
 		time: st.Level.Time()}
 	log := s.Log.With("world", name)
 	st.Report = func(problem string) { log.Warn("problem in the map", "problem", problem) }
@@ -201,8 +203,8 @@ func (s *Server) addWorld(name string, st *world.Storage) *World {
 		w.gen = voidGenerator{}
 	}
 	w.init()
-	w.gate, w.place, w.loop.name = s.worldGate, newPlace(), name
-	w.addSystem(&system{name: "random ticks of blocks", turn: w.grows})
+	w.gate, w.place, w.loop.name, w.loop.world = s.worldGate, newPlace(), name, w
+	w.startGameplay()
 	s.open.Add(1)
 	s.mu.Lock()
 	w.saveAt = int64(len(s.worlds)) * 7
@@ -279,6 +281,7 @@ func (w *World) end() {
 // live is the world's own goroutine.
 func (w *World) live() {
 	w.run(w.s, w.tick, func() bool { return w.over })
+	w.stopGameplay()
 	w.finish(w.s)
 	w.s.protect("closing world "+w.folder, func() { w.err = w.close() })
 	close(w.ended)
@@ -434,6 +437,9 @@ func (w *World) tick() {
 		}
 	}()
 	w.happen(players)
+	if w.NothingGrows == w.growthOn { // someone has changed it
+		w.SetGameplay(growth, !w.NothingGrows)
+	}
 	w.tickSystems(begun)
 	w.entityCount.Store(int64(len(w.entities)))
 	w.tickingCount.Store(int64(len(w.nowTicking)))

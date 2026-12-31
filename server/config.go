@@ -59,6 +59,14 @@ type Config struct {
 	DisabledPlugins      []string `yaml:"disabled-plugins"`
 	Debug                bool     `yaml:"debug"`
 
+	// Plugins are the limits of plugins that are WebAssembly modules.
+	Plugins struct {
+		Memory   memorySize `yaml:"memory"`
+		Call     int        `yaml:"call-ms"`
+		Start    int        `yaml:"start-seconds"`
+		Restarts int        `yaml:"restarts"`
+	} `yaml:"plugins"`
+
 	Performance struct {
 		CPU     autoNumber    `yaml:"cpu"`
 		Memory  memorySize    `yaml:"memory"`
@@ -160,6 +168,17 @@ moves-per-tick: 150
 autosave-minutes: 5
 save-player-data: true
 disabled-plugins: []
+# What each WebAssembly plugin may use. One that needs more is stopped, and the server goes on. Plugins that are built into the
+# server have no limits.
+plugins:
+  # The memory: 128M, 1G, ...
+  memory: 128M
+  # How long one event or command may take, in milliseconds. A tick has 50, so good plugins need much less.
+  call-ms: 1000
+  # How long starting and stopping may take, in seconds.
+  start-seconds: 30
+  # How often a plugin that has crashed is started again within ten minutes. 0 leaves it off.
+  restarts: 3
 # What the server may use. auto fits itself to the CPUs and the memory that there really are, also in a container, and is best for
 # almost everyone. The server works with one CPU as well; none of the numbers below reserves a CPU for anything.
 performance:
@@ -235,6 +254,7 @@ func fileOr(path, def string) ([]byte, error) {
 func loadConfig(path string) (Config, error) {
 	c := Config{Encryption: true, CompressionLevel: 1, CompressionThreshold: 256, ChunksPerTick: 4, MovesPerTick: 150, AutosaveMinutes: 5, SavePlayerData: true, Transports: []string{"raknet"}}
 	c.Ticking.Radius, c.Ticking.Blocks = 3, 3
+	c.Plugins.Memory, c.Plugins.Call, c.Plugins.Start, c.Plugins.Restarts = memorySize{bytes: 128 << 20}, 1000, 30, 3
 	b, err := fileOr(filepath.Join(path, "server.properties"), defaultProperties)
 	if err != nil {
 		return c, err
@@ -340,6 +360,7 @@ func loadConfig(path string) (Config, error) {
 	}
 	c.MovesPerTick = max(10, c.MovesPerTick)
 	c.ChunksPerTick, c.CompressionLevel = max(1, c.ChunksPerTick), max(1, min(9, c.CompressionLevel))
+	c.Plugins.Call, c.Plugins.Start, c.Plugins.Restarts = max(10, min(60000, c.Plugins.Call)), max(1, min(600, c.Plugins.Start)), max(0, min(1000, c.Plugins.Restarts))
 	c.Ticking.Radius, c.Ticking.Blocks = max(0, min(16, c.Ticking.Radius)), max(0, min(4096, c.Ticking.Blocks))
 	return c, bad
 }

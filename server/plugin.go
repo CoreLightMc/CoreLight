@@ -19,6 +19,8 @@ type Plugin struct {
 	Version string
 	// Depend are the names of plugins that must be enabled before this one.
 	Depend []string
+	// After are the names of plugins that are enabled before this one if they are there. It can do without them.
+	After []string
 	// Enable starts the plugin, in the server's loop. If it returns an error, the plugin stays off.
 	Enable func(*Context) error
 	// Disable is called when the server stops, after all players have left. It may be nil. Async work that is still going on
@@ -30,6 +32,9 @@ var registered []Plugin
 
 // Register makes a plugin known. It must be called before the server starts, usually in the plugin's init function.
 func Register(p Plugin) { registered = append(registered, p) }
+
+// Registered returns all plugins that are known, whether they are enabled or not.
+func Registered() []Plugin { return slices.Clone(registered) }
 
 // Context is what a plugin works with. Events, commands and tasks made with it end together with the plugin.
 type Context struct {
@@ -113,11 +118,19 @@ func (s *Server) enablePlugins() {
 		return slices.ContainsFunc(s.Conf.DisabledPlugins, func(n string) bool { return strings.EqualFold(n, p.Name) })
 	})
 	enabled := map[string]bool{}
-	for progress := true; progress; {
+	waits := func(p Plugin) bool {
+		return slices.ContainsFunc(p.After, func(n string) bool {
+			return !strings.EqualFold(n, p.Name) && slices.ContainsFunc(left, func(o Plugin) bool { return strings.EqualFold(o.Name, n) })
+		})
+	}
+	for progress, patient := true, true; progress || patient; {
+		if !progress { // whoever they wait for needs something that isn't there
+			patient = false
+		}
 		progress = false
 		for i := 0; i < len(left); i++ {
 			p := left[i]
-			if slices.ContainsFunc(p.Depend, func(n string) bool { return !enabled[strings.ToLower(n)] }) {
+			if slices.ContainsFunc(p.Depend, func(n string) bool { return !enabled[strings.ToLower(n)] }) || patient && waits(p) {
 				continue
 			}
 			left = slices.Delete(left, i, i+1)

@@ -546,7 +546,7 @@ func (s *Server) registerCommands() {
 				if len(args) < 3 || args[2] != "on" && args[2] != "off" {
 					return ErrUsage
 				}
-				w.Do(func() { w.NothingGrows = args[2] == "off" })
+				w.Do(func() { w.SetGameplay(growth, args[2] == "on") })
 				by.SendMessage("Growth in world " + name + " is " + args[2] + " until the server stops")
 			default:
 				return ErrUsage

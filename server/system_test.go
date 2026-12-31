@@ -46,7 +46,7 @@ func TestSystemsShareTheTick(t *testing.T) {
 	}
 	time.Sleep(200 * time.Millisecond)
 	w.Wait(func() {
-		if b != 0 || len(w.systems) != 4 {
+		if b != 0 || len(w.systems) != 3 {
 			t.Errorf("%d turns after the end, %d systems", b, len(w.systems))
 		}
 	})

@@ -75,21 +75,35 @@ var customs struct {
 // Register adds an item to the game and returns one of it. Do it in a variable of the plugin's package or in its init
 // function: once the server has started it's too late. What is wrong with it is reported when the server starts.
 func Register(c Custom) Stack {
+	if err := Add(c); errors.Is(err, ErrClosed) {
+		panic(fmt.Sprintf("item %s: %v, in a variable of the package or in func init", c.Name, err))
+	} else if err != nil {
+		customs.Lock()
+		defer customs.Unlock()
+		customs.errs = append(customs.errs, err)
+	}
+	return Stack{Name: c.Name, Count: 1}
+}
+
+// ErrClosed is returned if it's too late to add something.
+var ErrClosed = errors.New("items must be registered before the server starts")
+
+// Add is Register for those who want to deal with mistakes themselves. After an error the item doesn't exist.
+func Add(c Custom) error {
 	customs.Lock()
 	defer customs.Unlock()
 	if customs.closed {
-		panic(fmt.Sprintf("item %s: items must be registered before the server starts, in a variable of the package or in func init", c.Name))
+		return ErrClosed
 	}
 	if err := check(&c); err != nil {
-		customs.errs = append(customs.errs, fmt.Errorf("item %s: %w", c.Name, err))
-		return Stack{Name: c.Name, Count: 1}
+		return fmt.Errorf("item %s: %w", c.Name, err)
 	}
 	if customs.list == nil {
 		customs.list = map[string]*Custom{}
 	}
 	customs.list[c.Name] = &c
 	forget()
-	return Stack{Name: c.Name, Count: 1}
+	return nil
 }
 
 var speeds = [...]float64{block.WoodLevel: 2, block.GoldLevel: 12, block.StoneLevel: 4, block.IronLevel: 6, block.DiamondLevel: 8, block.NetheriteLevel: 9}

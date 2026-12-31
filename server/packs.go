@@ -2,6 +2,7 @@ package server
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -75,8 +76,10 @@ func loadPack(path string) (*pack, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := sha256.Sum256(data)
-	p := &pack{data: data, hash: string(h[:])}
+	p, err := readPack(data)
+	if err != nil {
+		return nil, err
+	}
 	if key, err := os.ReadFile(path + ".key"); err == nil {
 		if p.key = strings.TrimSpace(string(key)); len(p.key) != 32 {
 			return nil, errors.New("the key must have 32 characters")
@@ -84,11 +87,16 @@ func loadPack(path string) (*pack, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	z, err := zip.OpenReader(path)
+	return p, nil
+}
+
+func readPack(data []byte) (*pack, error) {
+	h := sha256.Sum256(data)
+	p := &pack{data: data, hash: string(h[:])}
+	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, err
 	}
-	defer z.Close()
 	// The manifest isn't always at the top. The one with the shortest path is the pack's.
 	var manifest *zip.File
 	for _, f := range z.File {

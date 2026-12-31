@@ -12,6 +12,21 @@ These rules apply throughout this repository, including code, tests, documentati
 - Run slow I/O, database calls and HTTP work outside game loops with `Async` or `AsyncFor`. Clean up tasks, goroutines, references and connections on disconnect, world unload and shutdown.
 - Treat client input as untrusted; validate packets and inventory transactions. Never weaken authentication or permissions to fix a bug. Never commit credentials, keys, player data or production configuration.
 
+## Plugin API
+
+The [plugin API](docs/api/guide.md) is a promise to people who have built plugins with it. [Its design](docs/api/design.md) explains the reasons for these rules.
+
+- `pluginapi/v1.api` is the only definition. Never edit what `tools/sdkgen` makes from it (`pluginhost/api_gen.go`, `sdk/go/*_gen.go`, `sdk/rust/src/api.rs`, `docs/api/reference.md`, `docs/api/events.md`): change the definition or the generator, and run `go run ./tools/sdkgen`.
+- Within a major version nothing may be removed, renamed, reordered or given another meaning. New functions, events and constants are marked with `since` and raise the minor version of the API; new fields only go to the end of a `record`. What needs more than that belongs in a new major version next to the old one.
+- Both SDKs get every change at the same time. Extend `probe-go` and `probe-rust` in `pluginhost/testdata` so that the test compares their results.
+- `pluginhost/testdata/probe-rust/plugin.wasm` stands for plugins that were built earlier. It must keep working. Only build it again after an intentional break before the first release, or to add coverage for a new API version.
+- Nothing internal may show through: no packets, protocol numbers as a condition, pointers, or numbers that are only good for one version of the game.
+- Every function that takes something from a plugin checks it. A plugin must never be able to stop the server, reach files outside its folder, or act outside the loop that owns the data.
+- Starting the server and loading plugins must work without internet. Never add a download there. A missing connection must not turn off a check of logins.
+- **A change of the API, an SDK, the manifest, `gameplay.yml` or any other public behaviour updates its documentation and the changelog in the same commit.** Samples in the documentation are compiled by the tests.
+- Parts of the game that owners may not want are registered with `RegisterGameplay`, are off unless there's a reason, and cost nothing when they are off.
+- Names, samples and public documents speak about CoreLight itself, not about other server software. Attributions in `NOTICE.md` stay.
+
 ## Verification
 
 - Format modified Go files with `gofmt`. Run `go test ./...`, `go vet ./...`, and relevant `go test -race` checks when supported by the environment.

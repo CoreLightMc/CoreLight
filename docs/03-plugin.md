@@ -2,6 +2,18 @@
 
 [Guide index](GUIDE.md)
 
+There are two kinds of plugins, and a server can use both at the same time:
+
+| | Plugin API | Built into the server |
+|---|---|---|
+| Languages | Go and Rust | Go |
+| What you install | one `.wasm` file, or a folder | a folder with source |
+| The server needs Go | no | yes |
+| A serious mistake | the plugin starts again | can stop the server |
+| Reaches | what the [API](api/reference.md) offers | everything, including databases, web requests and packets |
+
+**Start with the [plugin API](api/guide.md)** unless you need something that it lacks. This page and the following ones are about plugins that are built into the server.
+
 A plugin is a Go package directory in the folder `plugins` of the server (`run/plugins` if you start it with `start.bat`). Use a lowercase English directory name, such as `plugins/greeter`.
 
 The smallest complete plugin goes in `plugins/greeter/greeter.go`:
@@ -33,6 +45,7 @@ While you write a plugin, its folder can also be in `plugins/local/` of the sour
 |---|---|
 | `Name`, `Version` | Name and version |
 | `Depend` | Names of plugins that must be enabled first |
+| `After` | Names of plugins that are enabled first if they are there |
 | `Enable` | Starts the plugin. Returning an `error` leaves it disabled and logs the reason. |
 | `Disable` | Runs during shutdown after all players leave. Use it for final saves. Optional. |
 

@@ -1,0 +1,11 @@
+[package]
+name = "corelight"
+version = "1.0.0"
+edition = "2021"
+description = "For writing CoreLight plugins in Rust"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]

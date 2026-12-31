@@ -31,7 +31,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.8.0"
+	Version = "0.8.1"
 )
 
 // Server is a running server.
@@ -40,6 +40,8 @@ type Server struct {
 	Path      string // the folder of the server
 	Conf      Config
 	Log       *slog.Logger
+
+	gameplay gameplayConfig
 
 	loop
 	listener     *network.Listener
@@ -117,6 +119,9 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	budget := cpus.Use(int(conf.Performance.CPU))
 	s := &Server{budget: budget, worldGate: newGate(budget.CPUs), Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, players: map[string]*Player{},
 		permissions: map[string]Default{}}
+	if s.gameplay, err = loadGameplay(path, log); err != nil {
+		return nil, err
+	}
 	for _, n := range conf.notes {
 		log.Warn(n)
 	}
@@ -145,6 +150,7 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	if err = s.addCustomPack(path); err != nil {
 		return nil, err
 	}
+	s.addPacks()
 	if n, m := len(block.Customs()), len(item.Customs()); n+m > 0 {
 		log.Info("Custom blocks and items", "blocks", n, "items", m)
 	}
@@ -187,6 +193,9 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 		}
 		nether = &network.NetherNetConfig{Addr: fmt.Sprintf("%s:%d", conf.IP, n.Port), KeyFile: file("nethernet.key"), Name: Clean(conf.Motd),
 			MinPort: n.minPort, MaxPort: n.maxPort, Addresses: n.Addresses, Certificate: file(n.Certificate), Key: file(n.Key)}
+	}
+	if conf.XboxAuth {
+		network.KeepKeys(filepath.Join(path, "cache", "xbox-keys.json"), log)
 	}
 	s.listener, err = network.Listen(network.Config{
 		RakNet: slices.Contains(conf.Transports, "raknet"), NetherNet: nether,

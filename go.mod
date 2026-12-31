@@ -9,7 +9,8 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/klauspost/compress v1.19.2
 	github.com/sandertv/go-raknet v1.15.1
-	golang.org/x/sys v0.41.0
+	github.com/tetratelabs/wazero v1.12.0
+	golang.org/x/sys v0.47.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 

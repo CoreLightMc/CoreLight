@@ -1,0 +1,12 @@
+name: probe-rust
+version: 1.2.0
+api: "1.0"
+build: rust
+optional:
+  probe-go: ">=1.0"
+permissions:
+  probe.everyone:
+    default: everyone
+  probe.nobody:
+    description: Nobody has it
+    default: nobody

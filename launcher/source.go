@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"corelight/pluginapi"
 )
 
 // Comment is what the comment of the zip file with the source begins with. The hash of the source follows.
@@ -194,6 +196,9 @@ func scan(dir string) (plugins []plugin, notes []string, err error) {
 			case ".zip":
 				note(name, "unpack it into a folder")
 			}
+			continue
+		}
+		if pluginapi.IsFolder(at) { // a WebAssembly plugin, which isn't built into the program
 			continue
 		}
 		p := plugin{name: name, files: map[string]string{}}
