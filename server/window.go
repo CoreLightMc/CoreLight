@@ -165,6 +165,16 @@ func (v *inventoryView) changed(t *trackedInventory, slot int) {
 	delete(t.predicted, slot)
 }
 
+// correct queues the final contents without changing an unchanged stack's ID.
+// An item use may be predicted even when the client lists no inventory actions.
+func (v *inventoryView) correct(inv *Inventory, slot int) {
+	v.of(inv).pending[slot] = struct{}{}
+}
+
+func (v *inventoryView) correctHand() {
+	v.correct(v.p.inv, v.p.held)
+}
+
 // settle marks what the client thinks has changed but hasn't.
 func (v *inventoryView) settle() {
 	for _, t := range v.tracked {

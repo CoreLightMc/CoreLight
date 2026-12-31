@@ -358,7 +358,7 @@ func (p *Player) swap(held, for1 item.Stack) bool {
 		return false
 	}
 	if p.mode == Creative {
-		p.view.sendAll = true // the client has changed its hand already
+		p.view.correctHand()
 		return true
 	}
 	if held.Count <= 1 {

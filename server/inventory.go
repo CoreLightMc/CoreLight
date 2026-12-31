@@ -294,7 +294,7 @@ func (p *Player) useHeld() {
 	}
 	s := p.HeldItem()
 	if p.Cooldown(s.Name) > 0 {
-		p.view.sendAll = true
+		p.view.correctHand()
 		return
 	}
 	if emit(p, &PlayerItemUseEvent{Player: p, Item: s}).Cancelled() {

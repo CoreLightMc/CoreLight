@@ -167,7 +167,8 @@ func (p *Player) finishUsing() {
 		return
 	}
 	if p.now-p.usingSince < int64(f.Ticks)*3/4 { // packets don't arrive evenly
-		p.dirtyAttributes, p.view.sendAll = true, true
+		p.dirtyAttributes = true
+		p.view.correctHand()
 		return
 	}
 	p.stopUsing()
@@ -183,7 +184,8 @@ func (p *Player) finishUsing() {
 		e.Cancel()
 	}
 	if emit(p, e).Cancelled() || !p.HeldItem().Equal(s) || p.dead {
-		p.dirtyAttributes, p.view.sendAll = true, true
+		p.dirtyAttributes = true
+		p.view.correctHand()
 		return
 	}
 	if p.mode != Creative {

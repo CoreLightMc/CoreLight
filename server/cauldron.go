@@ -113,7 +113,7 @@ func (p *Player) useCauldron(pos world.BlockPos, id block.ID) bool {
 	do := func(result item.Stack, what string, to int, event int64, other func(*nbt.Compound)) bool {
 		e := emit(p, &CauldronUseEvent{Player: p, World: w, Pos: pos, Item: held, Result: result, Level: max(0, min(6, to))})
 		if e.Cancelled() || w.Block(pos) != id || !p.HeldItem().Equal(held) {
-			p.view.sendAll = true
+			p.view.correctHand()
 			return true
 		}
 		if p.mode == Creative && held.MaxCount() == 1 && held.Vanilla() == e.Result.Vanilla() { // washed or dyed

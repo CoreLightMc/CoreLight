@@ -538,7 +538,7 @@ func (p *Player) throwHeld() (done bool) {
 	at := p.eyes()
 	a := w.Launch(t.kind, p, at, Vec3{X: d.X * t.speed, Y: d.Y * t.speed, Z: d.Z * t.speed}, s.WithCount(1))
 	if a == nil {
-		p.view.sendAll = true
+		p.view.correctHand()
 		return true
 	}
 	w.s.send(w.watching(blockAt(at)), packet.LevelSoundEventPacket_Create(types.LevelSoundEvent_THROW, at, -1, "minecraft:player", false, false, -1, nil))
@@ -585,8 +585,8 @@ func (p *Player) release() {
 	pull := float64(ticks) / 20
 	force := math.Min((pull*pull+pull*2)/3, 1)
 	times := func(f float64) Vec3 { return Vec3{X: d.X * f, Y: d.Y * f, Z: d.Z * f} }
-	// The client has already taken the arrow or the trident away; it gets the right numbers at the end.
-	p.view.sendAll = true
+	// Include short draws and cancelled launches. The client may already have used the ammunition.
+	p.view.correctHand()
 	if s.Name == "minecraft:trident" {
 		if ticks < 14 {
 			return
@@ -607,6 +607,9 @@ func (p *Player) release() {
 			p.SetHeldItem(s.WithCount(s.Count - 1))
 		}
 		return
+	}
+	if from, slot := p.quiver(); from != nil {
+		p.view.correct(from, slot)
 	}
 	a := w.newProjectile(ArrowProjectile, p, at, times(force*3), item.Must("arrow", 1))
 	a.Critical = force >= 1
