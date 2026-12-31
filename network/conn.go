@@ -439,7 +439,6 @@ func (c *Conn) count() (full bool) {
 // write sends what is queued until the connection ends. report is called for packets that can't be encoded.
 func (c *Conn) write(report func(error)) {
 	size := 0
-	var a assembler
 	level := max(1, min(9, c.settings.Level))
 	for {
 		c.mu.Lock()
@@ -452,67 +451,12 @@ func (c *Conn) write(report func(error)) {
 			c.queue, size = nil, c.queued
 		}
 		c.mu.Unlock()
-		count := 0
-		// Neighbouring packets go in one batch: that's less work and compresses better.
-		flush := func() bool {
-			if a.size == 0 {
-				return true
+		if len(q) > 0 {
+			a := assemblers.Get().(*assembler)
+			if !c.writeAll(q, a, level, report) {
+				return
 			}
-			count = 0
-			return c.writeOrEnd(a.batch(c.protocol, c.settings))
-		}
-		// room begins another batch if this one is full.
-		room := func(packets, bytes int) bool {
-			if count > 0 && (count+packets > 1000 || a.size+bytes > 1<<20) && !flush() {
-				return false
-			}
-			count += packets
-			return true
-		}
-		for _, b := range q {
-			if b.ready != nil {
-				if !flush() || !c.writeOrEnd(b.ready) {
-					return
-				}
-				if b.sent != nil {
-					b.sent()
-				}
-				continue
-			}
-			if b.packets != nil {
-				enc, err := encode(c.protocol, b.packets)
-				if err != nil {
-					report(err)
-				}
-				if !room(len(b.packets), len(enc)) {
-					return
-				}
-				a.add(piece{raw: enc})
-				continue
-			}
-			for _, s := range b.many {
-				f := s.form(c.protocol, level)
-				if f.err != nil {
-					report(f.err)
-				}
-				if !room(len(s.packets), len(f.raw)) {
-					return
-				}
-				a.addShared(s, f, b.except)
-			}
-			if b.shared != nil {
-				f := b.shared.form(c.protocol, level)
-				if f.err != nil {
-					report(f.err)
-				}
-				if !room(len(b.shared.packets), len(f.raw)) {
-					return
-				}
-				a.addShared(b.shared, f, 0)
-			}
-		}
-		if !flush() {
-			return
+			assemblers.Put(a)
 		}
 		if closing {
 			c.finish()
@@ -527,6 +471,70 @@ func (c *Conn) write(report func(error)) {
 			return
 		}
 	}
+}
+
+// writeAll sends a queue in as few batches as possible. It returns false if the connection has ended.
+func (c *Conn) writeAll(q []batch, a *assembler, level int, report func(error)) bool {
+	count := 0
+	// Neighbouring packets go in one batch: that's less work and compresses better.
+	flush := func() bool {
+		if a.size == 0 {
+			return true
+		}
+		count = 0
+		return c.writeOrEnd(a.batch(c.protocol, c.settings))
+	}
+	// room begins another batch if this one is full.
+	room := func(packets, bytes int) bool {
+		if count > 0 && (count+packets > 1000 || a.size+bytes > 1<<20) && !flush() {
+			return false
+		}
+		count += packets
+		return true
+	}
+	for _, b := range q {
+		if b.ready != nil {
+			if !flush() || !c.writeOrEnd(b.ready) {
+				return false
+			}
+			if b.sent != nil {
+				b.sent()
+			}
+			continue
+		}
+		if b.packets != nil {
+			enc, err := encode(c.protocol, b.packets)
+			if err != nil {
+				report(err)
+			}
+			if !room(len(b.packets), len(enc)) {
+				return false
+			}
+			a.add(piece{raw: enc})
+			continue
+		}
+		for _, s := range b.many {
+			f := s.form(c.protocol, level)
+			if f.err != nil {
+				report(f.err)
+			}
+			if !room(len(s.packets), len(f.raw)) {
+				return false
+			}
+			a.addShared(s, f, b.except)
+		}
+		if b.shared != nil {
+			f := b.shared.form(c.protocol, level)
+			if f.err != nil {
+				report(f.err)
+			}
+			if !room(len(b.shared.packets), len(f.raw)) {
+				return false
+			}
+			a.addShared(b.shared, f, 0)
+		}
+	}
+	return flush()
 }
 
 func (c *Conn) writeOrEnd(b []byte) bool {

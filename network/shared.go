@@ -34,6 +34,9 @@ type form struct {
 // Share prepares packets that are sent to several players. They must not be changed after this.
 func Share(packets ...packet.Packet) *Shared { return &Shared{packets: packets} }
 
+// Packets returns what is shared. It must not be changed.
+func (s *Shared) Packets() []packet.Packet { return s.packets }
+
 // ShareAbout is Share for packets that are about players, such as where they are. Who gets them with SendExcept doesn't get
 // their own. There's one packet for each number, and no number is there twice.
 func ShareAbout(of []int64, packets []packet.Packet) *Shared {
@@ -120,6 +123,8 @@ func encodeEach(proto int64, packets []packet.Packet, out *[]byte, done func(int
 
 // assembler puts a batch together out of what is there already. A compressed batch is a deflate stream, which consists of blocks,
 // and blocks that were made apart from each other can simply follow one another.
+//
+// Its buffers become as big as what a player gets when joining, so connections only have one while they write.
 type assembler struct {
 	pieces []piece
 	size   int // of all pieces
@@ -128,6 +133,8 @@ type assembler struct {
 	out    bytes.Buffer
 	plain  []byte
 }
+
+var assemblers = sync.Pool{New: func() any { return new(assembler) }}
 
 type piece struct {
 	raw, small []byte

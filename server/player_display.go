@@ -178,16 +178,19 @@ func (p *Player) ViewPlayer(o *Player, v View) {
 }
 
 func (p *Player) tagPacket(v View) packet.Packet {
+	if p.shown != nil && (p.shown.nameTag != p.nameTag || p.shown.scoreTag != p.scoreTag) {
+		p.shown = nil // the others don't know this name yet
+	}
 	if v.NameTag == "" {
 		v.NameTag = p.nameTag
 	}
 	if v.ScoreTag == "" {
 		v.ScoreTag = p.scoreTag
 	}
-	return packet.SetActorDataPacket_Create(p.id, map[int64]types.MetadataProperty{
+	return p.lookPacket(map[int64]types.MetadataProperty{
 		types.EntityMetadataProperties_NAMETAG:   types.NewStringMetadataProperty(v.NameTag),
 		types.EntityMetadataProperties_SCORE_TAG: types.NewStringMetadataProperty(v.ScoreTag),
-	}, types.NewPropertySyncData(nil, nil), 0)
+	})
 }
 
 // sendViews corrects the names for those who see this player in their own way.

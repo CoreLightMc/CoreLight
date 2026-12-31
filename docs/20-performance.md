@@ -159,9 +159,11 @@ When 500 players see each other, there are 250,000 movements to send in every ti
 
 - Movements are collected per chunk. At the end of the tick, each chunk's movements are encoded and compressed once per game version, and everyone near gets the same bytes in one batch.
 - Movements up to 3 chunks away are sent in every tick, up to 7 chunks away in every second, and farther away in every fourth; the client fills the steps in between. If a player gets more than `moves-per-tick` on average, these distances shrink in two steps. The last position is always sent.
+- When a player begins to run, sneak or eat, those who see it are told only what has changed. Somebody who begins to see the player gets everything.
+- What a new player needs to know about the others, which is mostly their skins, is prepared once for all who join at that time.
 - Things that look for players, such as dropped items and projectiles, look only near them.
 
-A plugin that handles `PacketSendEvent` turns the first two off, because it wants to see each packet. Avoid that event on a full server.
+A plugin that handles `PacketSendEvent` turns off that movements and lists are prepared once for all, because it wants to see each packet. Avoid that event on a full server.
 
 ## Why one world is not split
 

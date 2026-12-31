@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"weak"
 
 	"corelight/block"
 	"corelight/effect"
@@ -157,6 +158,7 @@ type Player struct {
 	respawnAt                       *Location
 	asleep                          *sleep // nil if the player is awake
 	dirtyAttributes, dirtyMetadata  bool
+	shown                           *look // what all who see the player know, or nil if they may know different things
 
 	attachments map[string]bool
 	ui          sync.Mutex // for the forms, the sidebar and the boss bar
@@ -169,6 +171,11 @@ type Player struct {
 	formID      int64
 	forms       map[int64]Form
 	sidebar     bool
+	entry       struct {
+		sync.Mutex
+		name   string
+		shared weak.Pointer[network.Shared]
+	}
 }
 
 type stage int
@@ -360,13 +367,12 @@ func (p *Player) begin() {
 	p.sendCreative()
 	p.Send(trims(proto))
 	p.sendRecipes()
-	list := []*types.PlayerListEntry{p.listEntry()}
 	p.listed = map[*Player]bool{}
+	s.sendShared([]*Player{p}, p.listEntry())
 	for _, o := range s.onlineNow() {
 		p.listed[o] = true
-		list = append(list, o.listEntry())
+		s.sendShared([]*Player{p}, o.listEntry())
 	}
-	p.Send(packet.PlayerListPacket_Create(list))
 }
 
 func emptyNBT() *types.CacheableNbt { return networkTag(nil) }
@@ -405,9 +411,19 @@ func (p *Player) join() {
 	}
 }
 
-func (p *Player) listEntry() *types.PlayerListEntry {
-	return types.PlayerListEntry_CreateAdditionEntry(p.UUID(), p.id, p.DisplayName(), p.login.Skin, p.XUID(), "", "", p.Client().DeviceOS, false, false, false,
-		&types.Color{R: 255, G: 255, B: 255, A: 255})
+// listEntry adds the player to the list of a client. It's mostly the skin, which is much: when many join, it's prepared once
+// for all of them. It isn't kept for longer than until the next garbage collection, because it takes memory for each version.
+func (p *Player) listEntry() *network.Shared {
+	p.entry.Lock()
+	defer p.entry.Unlock()
+	name := p.DisplayName()
+	if sh := p.entry.shared.Value(); sh != nil && p.entry.name == name {
+		return sh
+	}
+	sh := network.Share(packet.PlayerListPacket_Create([]*types.PlayerListEntry{types.PlayerListEntry_CreateAdditionEntry(p.UUID(), p.id, name,
+		p.login.Skin, p.XUID(), "", "", p.Client().DeviceOS, false, false, false, &types.Color{R: 255, G: 255, B: 255, A: 255})}))
+	p.entry.name, p.entry.shared = name, weak.Make(sh)
+	return sh
 }
 
 // leave removes the player from the game. The connection has ended or is about to.
@@ -739,7 +755,7 @@ func (p *Player) updateOne(o *Player) {
 
 func (p *Player) addPacket(proto int64) packet.Packet {
 	return packet.AddPlayerPacket_Create(p.UUID(), p.Name(), p.id, "", p.loc.Pos, nil, p.loc.Pitch, p.loc.Yaw, p.headYaw,
-		looseItem(proto, p.HeldItem()), p.mode.network(), p.metadata(), types.NewPropertySyncData(nil, nil), p.abilities(), nil, nil, "", p.Client().DeviceOS)
+		looseItem(proto, p.HeldItem()), p.mode.network(), p.lookFor().data(nil), types.NewPropertySyncData(nil, nil), p.abilities(), nil, nil, "", p.Client().DeviceOS)
 }
 
 // Viewers returns the players who see this one.
@@ -1048,75 +1064,6 @@ func (p *Player) SetNameTag(n string) { p.nameTag = n; p.sendMetadata() }
 
 // SetScoreTag changes the second line above the player's head.
 func (p *Player) SetScoreTag(n string) { p.scoreTag = n; p.sendMetadata() }
-
-func (p *Player) metadata() map[int64]types.MetadataProperty {
-	var flags [3]int64
-	set := func(flag int64, on bool) {
-		if on {
-			flags[flag/64] |= 1 << (flag % 64)
-		}
-	}
-	set(types.EntityMetadataFlags_AFFECTED_BY_GRAVITY, true)
-	set(types.EntityMetadataFlags_CAN_CLIMB, true)
-	set(types.EntityMetadataFlags_CAN_SHOW_NAMETAG, !p.has(effect.Invisibility))
-	set(types.EntityMetadataFlags_BREATHING, p.air >= fullAir || !p.underwater())
-	set(types.EntityMetadataFlags_ONFIRE, p.fire > 0)
-	set(types.EntityMetadataFlags_ACTION, p.using)
-	set(types.EntityMetadataFlags_HAS_COLLISION, !p.noClip)
-	set(types.EntityMetadataFlags_NO_AI, p.immobile)
-	set(types.EntityMetadataFlags_INVISIBLE, p.invisible || p.has(effect.Invisibility))
-	set(types.EntityMetadataFlags_SNEAKING, p.sneaking && p.asleep == nil)
-	set(types.EntityMetadataFlags_SLEEPING, p.asleep != nil)
-	set(types.EntityMetadataFlags_SPRINTING, p.sprinting)
-	set(types.EntityMetadataFlags_SWIMMING, p.swimming)
-	set(types.EntityMetadataFlags_GLIDING, p.gliding)
-	set(types.EntityMetadataFlags_CRAWLING, p.crawling)
-	color, ambient, visible := p.bubbles()
-	asByte := func(b bool) int64 {
-		if b {
-			return 1
-		}
-		return 0
-	}
-	data := map[int64]types.MetadataProperty{
-		types.EntityMetadataProperties_FLAGS:               types.NewLongMetadataProperty(flags[0]),
-		types.EntityMetadataProperties_FLAGS2:              types.NewLongMetadataProperty(flags[1]),
-		types.EntityMetadataProperties_ALWAYS_SHOW_NAMETAG: types.NewByteMetadataProperty(asByte(!p.has(effect.Invisibility))),
-		types.EntityMetadataProperties_BOUNDING_BOX_HEIGHT: types.NewFloatMetadataProperty(p.height()),
-		types.EntityMetadataProperties_BOUNDING_BOX_WIDTH:  types.NewFloatMetadataProperty(0.6),
-		types.EntityMetadataProperties_SCALE:               types.NewFloatMetadataProperty(1),
-		types.EntityMetadataProperties_LEAD_HOLDER_EID:     types.NewLongMetadataProperty(-1),
-		types.EntityMetadataProperties_OWNER_EID:           types.NewLongMetadataProperty(-1),
-		types.EntityMetadataProperties_TARGET_EID:          types.NewLongMetadataProperty(0),
-		types.EntityMetadataProperties_NAMETAG:             types.NewStringMetadataProperty(p.nameTag),
-		types.EntityMetadataProperties_SCORE_TAG:           types.NewStringMetadataProperty(p.scoreTag),
-		types.EntityMetadataProperties_COLOR:               types.NewByteMetadataProperty(0),
-		types.EntityMetadataProperties_AIR:                 types.NewShortMetadataProperty(int64(max(0, p.air))),
-		types.EntityMetadataProperties_MAX_AIR:             types.NewShortMetadataProperty(fullAir),
-		types.EntityMetadataProperties_POTION_AMBIENT:      types.NewByteMetadataProperty(asByte(ambient)),
-		types.EntityMetadataProperties_POTION_COLOR:        types.NewIntMetadataProperty(int64(color)),
-		types.EntityMetadataProperties_VISIBLE_MOB_EFFECTS: types.NewLongMetadataProperty(visible),
-		types.EntityMetadataProperties_PLAYER_FLAGS:        types.NewByteMetadataProperty(0),
-		types.EntityMetadataProperties_PLAYER_HAS_DIED:     types.NewByteMetadataProperty(0),
-	}
-	if p.asleep != nil {
-		data[types.EntityMetadataProperties_PLAYER_FLAGS] = types.NewByteMetadataProperty(1 << types.PlayerMetadataFlags_SLEEP)
-		data[types.EntityMetadataProperties_BOUNDING_BOX_WIDTH] = types.NewFloatMetadataProperty(0.2)
-		// Only for those who sleep: a client that gets up goes to this place, wherever it is.
-		data[types.EntityMetadataProperties_PLAYER_BED_POSITION] = types.NewBlockPosMetadataProperty(netPos(p.asleep.at))
-	}
-	return data
-}
-
-func (p *Player) sendMetadata() {
-	if p.stage != stagePlaying {
-		return
-	}
-	p.dirtyMetadata = false
-	to := p.Viewers()
-	p.s.send(append(to, p), packet.SetActorDataPacket_Create(p.id, p.metadata(), types.NewPropertySyncData(nil, nil), 0))
-	p.sendViews(to)
-}
 
 func (p *Player) sendAttributes() {
 	attr := func(id string, max, def, v float64) *types.UpdateAttribute {

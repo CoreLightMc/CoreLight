@@ -31,7 +31,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.7.9"
+	Version = "0.8.0"
 )
 
 // Server is a running server.
@@ -361,11 +361,12 @@ func (s *Server) addOnline(p *Player) {
 	others := s.online
 	s.online = append(slices.Clone(others), p)
 	s.mu.Unlock()
-	s.send(others, packet.PlayerListPacket_Create([]*types.PlayerListEntry{p.listEntry()}))
-	var come, gone []*types.PlayerListEntry
+	s.sendShared(others, p.listEntry())
+	var come []*Player
+	var gone []*types.PlayerListEntry
 	for _, o := range others {
 		if !p.listed[o] {
-			come = append(come, o.listEntry())
+			come = append(come, o)
 		}
 		delete(p.listed, o)
 	}
@@ -376,8 +377,8 @@ func (s *Server) addOnline(p *Player) {
 	if gone != nil {
 		p.Send(packet.PlayerListPacket_Create(gone))
 	}
-	if come != nil {
-		p.Send(packet.PlayerListPacket_Create(come))
+	for _, o := range come {
+		s.sendShared([]*Player{p}, o.listEntry())
 	}
 }
 
@@ -423,16 +424,18 @@ func (s *Server) Broadcast(message string) {
 
 // send sends packets to several players, encoding them only once for each version.
 func (s *Server) send(to []*Player, packets ...packet.Packet) {
-	if len(to) == 0 {
-		return
+	if len(to) > 0 {
+		s.sendShared(to, network.Share(packets...))
 	}
+}
+
+func (s *Server) sendShared(to []*Player, sh *network.Shared) {
 	if hasHandlers[PacketSendEvent](s) {
 		for _, p := range to {
-			p.Send(packets...)
+			p.Send(sh.Packets()...)
 		}
 		return
 	}
-	sh := network.Share(packets...)
 	for _, p := range to {
 		p.conn.SendShared(sh)
 	}
