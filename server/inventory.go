@@ -71,7 +71,7 @@ func (inv *Inventory) Clear() {
 // FirstEmpty returns the first empty slot, or -1.
 func (inv *Inventory) FirstEmpty() int { return slices.IndexFunc(inv.slots, item.Stack.Empty) }
 
-// matches tells whether a slot has the wanted item. NBT only counts if the wanted item has some, as in PocketMine.
+// matches tells whether a slot has the wanted item. NBT only counts if the wanted item has some.
 func matches(in, want item.Stack) bool {
 	if in.Empty() || want.Name == "" {
 		return false

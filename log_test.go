@@ -31,6 +31,22 @@ func TestConsoleAndFile(t *testing.T) {
 		}
 	}
 }
+func TestReportPalette(t *testing.T) {
+	for _, test := range []struct{ tag, line, part string }{
+		{"SYSTEM", "CoreLight stopped. Bye!", purple + "Bye!"},
+		{"JOIN", "Alex Smith joined the game", cyan + "Alex Smith"},
+		{"LEAVE", "Alex Smith left the game", cyan + "Alex Smith"},
+		{"STATUS", "Current TPS: 17.00 (5.00%)", palette["WARN"] + "17.00"},
+		{"STATUS", "Current TPS: 12.00 (3.00%)", palette["ERROR"] + "12.00"},
+		{"VERSION", "CoreLight: v0.7.8", purple + "CoreLight"},
+	} {
+		got := paint(test.tag, test.line)
+		if !strings.Contains(got, test.part) || escapes.ReplaceAllString(got, "") != test.line {
+			t.Fatal(got)
+		}
+	}
+}
+
 func TestTerminalFallback(t *testing.T) {
 	t.Setenv("FORCE_COLOR", "1")
 	t.Setenv("TERM", "dumb")

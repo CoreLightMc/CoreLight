@@ -190,7 +190,7 @@ func (l *Listener) handle(c *Conn) {
 		if r := c.Reason(); r != "" {
 			err = errors.New(r)
 		}
-		log.Info("login failed", "err", err)
+		log.Info("Login failed", "category", "LOGIN", "err", err)
 		return
 	}
 	go c.write(func(err error) { log.Error("packet couldn't be sent", "player", c.Login.Name, "err", err) })

@@ -25,7 +25,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Config holds the settings. The first part is in server.properties with PocketMine's names, the second in corelight.yml.
+// Config holds the settings. The first part is in server.properties, the second in corelight.yml.
 type Config struct {
 	Motd              string
 	SubMotd           string
@@ -94,7 +94,7 @@ type Config struct {
 	notes []string // for the log
 }
 
-const defaultProperties = `# Settings of the server. They have the same names as in PocketMine.
+const defaultProperties = `# CoreLight server settings.
 # The name in the server list.
 motd=CoreLight
 # The second line, which the game shows for servers in the same network and in some lists.
@@ -387,7 +387,7 @@ func readNames(path string) ([]string, error) {
 	b, err := fileOr(path, "")
 	var out []string
 	for _, l := range strings.Split(string(b), "\n") {
-		// PocketMine writes "name=true".
+		// Accept legacy "name=true" entries.
 		if l, _, _ = strings.Cut(strings.TrimSpace(l), "="); l != "" && l[0] != '#' {
 			out = append(out, strings.ToLower(l))
 		}

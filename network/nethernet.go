@@ -76,7 +76,7 @@ func serverKey(path string) (*ecdsa.PrivateKey, error) {
 		return nil, fmt.Errorf("%s isn't a PEM file", path)
 	}
 	key, err := x509.ParseECPrivateKey(block.Bytes)
-	if err != nil { // PocketMine and others write the other form
+	if err != nil { // also accept the alternate encoding
 		any, err2 := x509.ParsePKCS8PrivateKey(block.Bytes)
 		var ok bool
 		if key, ok = any.(*ecdsa.PrivateKey); err2 != nil || !ok {

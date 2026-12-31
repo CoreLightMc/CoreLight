@@ -326,7 +326,7 @@ func (w *World) make(pos world.ChunkPos, saved *world.Chunk) *world.Chunk {
 	c := w.gen.chunk(pos)
 	if saved != nil {
 		c.Entities, c.Tiles, c.OtherChanged = saved.Entities, saved.Tiles, true // saved again, with the ground this time
-		w.s.Log.Info("made the ground of a chunk again that was saved without it", "world", w.folder, "x", pos.X, "z", pos.Z)
+		w.s.Log.Info("Restored missing chunk terrain", "category", "WORLD", "world", w.folder, "x", pos.X, "z", pos.Z)
 	}
 	return c
 }

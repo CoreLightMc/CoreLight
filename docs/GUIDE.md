@@ -21,7 +21,7 @@
 | 15 | [15-custom-items](15-custom-items.md) | Custom items, tools, armor and food |
 | 16 | [16-custom-blocks](16-custom-blocks.md) | Custom blocks |
 | 17 | [17-network](17-network.md) | Proxies, NetherNet and resource packs |
-| 18 | [18-from-php](18-from-php.md) | PocketMine equivalents |
+| 18 | [18-from-php](18-from-php.md) | Migrating from PHP servers |
 | 19 | [19-develop](19-develop.md) | CoreLight development and tests |
 | 20 | [20-performance](20-performance.md) | CPUs, reading `/status`, finding what is slow with `/timings`, and measurements |
 | 21 | [21-architecture](21-architecture.md) | For CoreLight developers: data ownership, systems, and where new parts belong |

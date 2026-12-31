@@ -114,7 +114,7 @@ func (s *Server) watchMemory() {
 		case level > was && level > tight:
 			s.Log.Warn("memory is running out, so players see less far", "MB", n>>20, "limit", m.limit>>20, "nobody can join", level == full)
 		case level == enough:
-			s.Log.Info("there is enough memory again", "MB", n>>20, "limit", m.limit>>20)
+			s.Log.Info("Memory pressure cleared", "category", "SYSTEM", "MB", n>>20, "limit", m.limit>>20)
 		}
 		for _, p := range s.onlineNow() {
 			p.Do(func() {

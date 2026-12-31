@@ -29,7 +29,7 @@ func (s *Server) Console() *Console { return &Console{s} }
 func (*Console) Name() string { return "CONSOLE" }
 
 // SendMessage writes to the log.
-func (c *Console) SendMessage(m string) { c.s.Log.Info(Clean(m)) }
+func (c *Console) SendMessage(m string) { c.s.Log.Info(Clean(m), "category", "COMMAND") }
 
 // HasPermission is always true.
 func (*Console) HasPermission(string) bool { return true }
@@ -154,7 +154,7 @@ func (s *Server) Execute(by CommandSender, line string) {
 		return
 	}
 	if by.Name() != "CONSOLE" {
-		s.Log.Info("command", "player", by.Name(), "line", s.commands.forLog(e.Line))
+		s.Log.Info("Executed", "category", "COMMAND", "player", by.Name(), "line", s.commands.forLog(e.Line))
 	}
 	cmd := s.commands.find(args[0])
 	if cmd == nil || !cmd.allowed(by) {

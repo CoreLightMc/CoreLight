@@ -313,7 +313,7 @@ func (p *Player) openBlock(at world.BlockPos, id block.ID) (done bool) {
 			return true
 		}
 		if other := w.box(o); other != nil {
-			// PocketMine's order of the two halves
+			// Keep the stored order of the two halves.
 			if int64(o.X)+int64(o.Z)<<15 > int64(at.X)+int64(at.Z)<<15 {
 				parts = []*blockInventory{other, first}
 			} else {

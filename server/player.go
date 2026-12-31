@@ -396,9 +396,9 @@ func (p *Player) join() {
 			p.showEntities(c)
 		}
 	}
-	s.Log.Info("joined", "player", p.Name(), "world", p.loc.World.Name())
+	s.Log.Info(p.Name()+" joined the game", "category", "JOIN", "world", p.loc.World.Name())
 	if e := Call(s, &PlayerJoinEvent{Player: p, Message: "§e" + p.DisplayName() + " joined the game"}); e.Message != "" {
-		s.Broadcast(e.Message)
+		s.send(s.onlineNow(), packet.TextPacket_Raw(e.Message))
 	}
 }
 
@@ -446,13 +446,15 @@ func (p *Player) leave(reason string) {
 		s.protect("goodbye", func() {
 			e := Call(s, &PlayerQuitEvent{Player: p, Message: "§e" + p.DisplayName() + " left the game", Reason: reason})
 			if e.Message != "" {
-				s.Broadcast(e.Message)
+				s.send(s.onlineNow(), packet.TextPacket_Raw(e.Message))
 			}
 		})
 		s.protect("saving a player", p.save)
 		p.joined.Store(false)
+		s.Log.Info(p.Name()+" left the game", "category", "LEAVE", "reason", Clean(reason))
+	} else {
+		s.Log.Info("Disconnected before joining", "category", "NETWORK", "player", p.Name(), "reason", Clean(reason))
 	}
-	s.Log.Info("disconnected", "player", p.Name(), "reason", Clean(reason))
 }
 
 // vanish takes the player out of the list of the world, and out of the sight of the others.

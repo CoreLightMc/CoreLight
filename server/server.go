@@ -1,5 +1,4 @@
-// Package server is the game itself: worlds, players, commands and plugins. It follows PocketMine-MP (NetherGames)
-// in how it behaves and in the names plugins use.
+// Package server is the game itself: worlds, players, commands and plugins.
 //
 // Every world has a goroutine of its own, its loop, so worlds run at the same time on different cores. All that belongs to
 // a world - its blocks, items and players - may only be used in its loop. The server has a loop too, for the console,
@@ -32,7 +31,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.7.7"
+	Version = "0.7.8"
 )
 
 // Server is a running server.
@@ -110,7 +109,10 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	log.Info("Supported versions: " + conf.Protocols.Supported())
+	log.Info("Bedrock supported: " + network.Protocols(nil).Supported())
+	if len(conf.Protocols) > 0 {
+		log.Info("Bedrock allowed: " + conf.Protocols.String())
+	}
 	log.Info("Default Game Mode: " + conf.GameMode.String())
 	budget := cpus.Use(int(conf.Performance.CPU))
 	s := &Server{budget: budget, worldGate: newGate(budget.CPUs), Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, players: map[string]*Player{},
@@ -127,7 +129,7 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	s.async = newAsyncQueue(max(1, budget.CPUs/2), max(1, budget.CPUs*3/4), queues.Async.or(defaultAsync))
 	s.maxWrites = queues.ChunkWrites.or(defaultWrites)
 	log.Info(fmt.Sprintf("CPU budget: %d (%s)", budget.CPUs, budget.Reason))
-	log.Info("Workers:", "chunks", s.workers.limit, "calculations", s.calculations.limit, "files", s.disk.limit)
+	log.Info("Workers:", "category", "SYSTEM", "chunks", s.workers.limit, "calculations", s.calculations.limit, "files", s.disk.limit)
 	s.memory = newMemory(conf.Performance.Memory, cpus.Available())
 	log.Info(fmt.Sprintf("Memory limit: %d MiB (%s)", s.memory.limit>>20, s.memory.reason))
 	s.files = playerFiles{pool: s.disk, waiting: map[string]*playerFile{}}
@@ -144,10 +146,10 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 	if n, m := len(block.Customs()), len(item.Customs()); n+m > 0 {
-		log.Info("custom blocks and items", "blocks", n, "items", m)
+		log.Info("Custom blocks and items", "blocks", n, "items", m)
 	}
 	if n := len(s.packs.list); n > 0 {
-		log.Info("resource packs loaded", "count", n)
+		log.Info("Resource packs loaded", "count", n)
 	}
 	s.registerCommands()
 	for _, name := range append([]string{conf.LevelName}, conf.Worlds...) {
@@ -268,7 +270,7 @@ func (s *Server) Stopped() <-chan struct{} { return s.ended }
 func (s *Server) shutdown() {
 	defer close(s.ended)
 	s.stopping.Store(true) // whoever comes to a world now has to leave
-	s.Log.Info("stopping")
+	s.Log.Info("Stopping CoreLight", "category", "SYSTEM")
 	s.mu.RLock()
 	players := mapValues(s.players)
 	s.mu.RUnlock()
@@ -315,7 +317,7 @@ func (s *Server) shutdown() {
 		time.Sleep(300 * time.Millisecond) // let the last messages reach the players
 		s.listener.Close()
 	}
-	s.Log.Info("stopped")
+	s.Log.Info("CoreLight stopped. Bye!", "category", "SYSTEM")
 }
 
 // SaveAll saves all worlds and players, in the background.
@@ -415,7 +417,7 @@ func (s *Server) FindPlayer(prefix string) *Player {
 
 // Broadcast sends a message to all players and the console.
 func (s *Server) Broadcast(message string) {
-	s.Log.Info(Clean(message))
+	s.Log.Info(Clean(message), "category", "CHAT")
 	s.send(s.onlineNow(), packet.TextPacket_Raw(message))
 }
 
@@ -516,7 +518,7 @@ func (s *Server) login(c *network.Conn) (p, old *Player) {
 	l := c.Login
 	log := s.Log.With("player", l.Name)
 	refuse := func(message string) (p, old *Player) {
-		log.Info("refused", "ip", l.IP, "reason", Clean(message))
+		log.Info("Login refused", "category", "LOGIN", "ip", l.IP, "reason", Clean(message))
 		c.Send(disconnectPacket(message))
 		c.Close(message)
 		return nil, nil
@@ -563,7 +565,7 @@ func (s *Server) login(c *network.Conn) (p, old *Player) {
 	s.mu.Lock()
 	s.players[strings.ToLower(l.Name)] = p
 	s.mu.Unlock()
-	log.Info("logged in", "ip", l.IP, "version", l.Client.GameVersion, "protocol", c.Protocol())
+	log.Info("Login accepted", "category", "LOGIN", "ip", l.IP, "version", l.Client.GameVersion, "protocol", c.Protocol())
 	c.Send(packet.PlayStatusPacket_Create(packet.PlayStatusPacket_LOGIN_SUCCESS), s.packs.info())
 	return p, nil
 }

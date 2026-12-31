@@ -114,7 +114,7 @@ func (l *Level) Seed() int64 { return l.Tag.GetLong("RandomSeed") }
 
 // Time is the time of day in ticks, counting on over the days.
 func (l *Level) Time() int64 {
-	if v, ok := l.Tag.Get("Time").(nbt.Int); ok { // some older PocketMine worlds
+	if v, ok := l.Tag.Get("Time").(nbt.Int); ok { // some older worlds
 		return int64(v)
 	}
 	return l.Tag.GetLong("Time")

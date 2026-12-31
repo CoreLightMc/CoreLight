@@ -2,6 +2,8 @@
 
 [Guide index](GUIDE.md)
 
+Use `/ver` or `/version` for the CoreLight version, supported Bedrock range, allowed versions and Go platform. A clean build with revision metadata also shows its commit. Chat uses Bedrock colours and the console uses terminal colours when available.
+
 ```go
 s.AddPermission("heal.others", server.ForOps)
 ctx.AddCommand(server.Command{

@@ -41,7 +41,7 @@ func (voidGenerator) chunk(world.ChunkPos) *world.Chunk {
 }
 func (voidGenerator) spawn() world.BlockPos { return world.BlockPos{X: 0, Y: 64, Z: 0} }
 
-// flat is made from a preset like PocketMine's: "2;bedrock,2xdirt,grass;1;".
+// flat is made from a preset such as "2;bedrock,2xdirt,grass;1;".
 type flat struct {
 	layers []block.ID
 	biome  uint32

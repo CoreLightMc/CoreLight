@@ -20,8 +20,7 @@ import (
 	"github.com/CoreLightMc/BedrockProtocol/nbt"
 )
 
-// playerData is a player's file in the folder players. It has PocketMine's format, so its files can be used as well, and
-// what the software doesn't know (yet) stays in it.
+// playerData is a player's file in the folder players. It preserves unknown fields in imported files.
 type playerData struct {
 	path string
 	tag  *nbt.Compound

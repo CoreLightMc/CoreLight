@@ -2,6 +2,8 @@
 
 [Guide index](GUIDE.md)
 
+CoreLight announces joins and departures in yellow using the player display name. Edit the event message to replace it or clear it to suppress it. Avoid broadcasting a second copy. The console logs the connection separately.
+
 ```go
 server.On(ctx, server.Normal, func(e *server.BlockBreakEvent) {
 	if e.World.Name() == "lobby" {
@@ -24,7 +26,7 @@ server.On(ctx, server.Normal, func(e *server.BlockBreakEvent) {
 | `PlayerPreLoginEvent` | Via `Refuse` | `Login`; before login, no player exists yet. A message in `Refuse` rejects login. |
 | `PlayerLoginEvent` | Via `Refuse` | `Player` |
 | `PlayerJoinEvent` | | `Player`, `Message` (mutable; empty means no message) |
-| `PlayerQuitEvent` | | `Player`, `Message` (mutable), `Reason` |
+| `PlayerQuitEvent` | | `Player`, `Message` (mutable; empty means no message), `Reason` |
 | `PlayerKickEvent` | ✔ | `Player`, `Reason` |
 | `PlayerChatEvent` | ✔ | `Player`, `Message`, `Format`, `Recipients` (mutable) |
 | `CommandEvent` | ✔ | `Sender`, `Line` |

@@ -55,10 +55,10 @@ var mobKinds = map[string]mobKind{
 	"warden": {0.9, 2.9, 500, 5, nil}, "wither": {1, 3, 600, 50, []mobDrop{some("nether_star", 1, 1)}},
 }
 
-// classicMobs are the ones that PocketMine has, with their names in the files of a world.
+// classicMobs are the legacy mobs, with their names in the files of a world.
 var classicMobs = map[string]string{"Zombie": "zombie", "Villager": "villager", "Squid": "squid"}
 
-// Mob is a living thing that isn't a player. As in PocketMine it doesn't think: it stands where it is, falls, can be hurt and dies.
+// Mob is a living thing that isn't a player. It doesn't think: it stands where it is, falls, can be hurt and dies.
 // Plugins can move it.
 type Mob struct {
 	body

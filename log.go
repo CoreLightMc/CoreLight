@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"corelight/internal/statusstyle"
 	"fmt"
 	"io"
 	"log/slog"
@@ -107,53 +108,29 @@ const (
 )
 
 var palette = map[string]string{
+	"SYSTEM": purple, "LOGIN": cyan, "JOIN": green, "LEAVE": "\x1b[38;5;215m", "COMMAND": "\x1b[94m", "CHAT": white, "VERSION": purple,
 	"INFO": "\x1b[94m", "DEBUG": clockColor, "WORLD": "\x1b[32m", "PLUGIN": purple,
 	"STATUS": purple, "NETWORK": cyan, "READY": green, "WARN": "\x1b[93m", "ERROR": "\x1b[91m",
 }
 var escapes = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))?|[\x00-\x08\x0b-\x1f\x7f]`)
-var values = regexp.MustCompile(`CoreLight|\bv?[0-9][0-9.,:/%a-zA-Z-]*|=[^ ]+`)
+var values = regexp.MustCompile(`Bye!|CoreLight|\bv?[0-9][0-9.,:/%a-zA-Z-]*|=[^ ]+`)
 
 func paint(category, line string) string {
-	if category == "STATUS" {
-		parts := strings.Split(line, " | ")
-		for i, p := range parts {
-			label, value, ok := strings.Cut(p, ": ")
-			if !ok {
-				if title, value, found := strings.Cut(p, " "); found && title == "Download" {
-					parts[i] = white + title + " " + cyan + value
-					continue
-				}
-				parts[i] = cyan + p
-				continue
+	if category == "STATUS" || category == "VERSION" {
+		return (statusstyle.Palette{Label: white, Value: cyan, Healthy: green, Warning: palette["WARN"], Error: palette["ERROR"], Brand: purple}).Line(line)
+	}
+	if category == "JOIN" || category == "LEAVE" {
+		for _, suffix := range []string{" joined the game", " left the game"} {
+			if name, rest, ok := strings.Cut(line, suffix); ok {
+				return cyan + name + white + suffix + rest
 			}
-			shade := cyan
-			if strings.Contains(label, "TPS") || strings.Contains(value, " TPS") {
-				var tps float64
-				if _, err := fmt.Sscan(value, &tps); err == nil {
-					shade = green
-					if tps < 18 {
-						shade = palette["WARN"]
-					}
-					if tps < 15 {
-						shade = palette["ERROR"]
-					}
-				}
-			}
-			if label == "Network" {
-				value = strings.Replace(value, "Upload ", white+"Upload "+cyan, 1)
-			}
-			if label == "Memory" {
-				value = strings.Replace(value, "RSS ", white+"RSS "+cyan, 1)
-			}
-			parts[i] = white + label + ": " + shade + value
 		}
-		return strings.Join(parts, white+" | ")
 	}
 	if title, value, ok := strings.Cut(line, ": "); ok {
 		return white + title + ": " + cyan + value
 	}
 	return white + values.ReplaceAllStringFunc(line, func(s string) string {
-		if s == "CoreLight" {
+		if s == "CoreLight" || s == "Bye!" {
 			return purple + s + white
 		}
 		return cyan + s + white
@@ -168,6 +145,16 @@ func (l *logger) Handle(_ context.Context, r slog.Record) error {
 		if a.Key == "category" && palette[a.Value.String()] != "" && r.Level == slog.LevelInfo {
 			category = a.Value.String()
 			return true
+		}
+		if category == "INFO" {
+			switch a.Key {
+			case "plugin":
+				category = "PLUGIN"
+			case "world":
+				category = "WORLD"
+			case "addr":
+				category = "NETWORK"
+			}
 		}
 		if a.Key == "stack" {
 			fmt.Fprintf(&msg, "\n%s", a.Value)

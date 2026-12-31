@@ -16,7 +16,7 @@ import (
 )
 
 // simulate joins with a client that answers like the game does.
-func simulate(t *testing.T, s *Server, name string, proto int64) (c *SimulatedClient, refused chan string) {
+func simulate(t *testing.T, s *Server, name string, proto int64, messages ...chan<- string) (c *SimulatedClient, refused chan string) {
 	t.Helper()
 	skin, err := NewSkin("test", 64, 64, make([]byte, 64*64*4), "", "")
 	if err != nil {
@@ -31,6 +31,14 @@ func simulate(t *testing.T, s *Server, name string, proto int64) (c *SimulatedCl
 		defer mu.Unlock()
 		var err error
 		switch pk := pk.(type) {
+		case *packet.TextPacket:
+			for _, ch := range messages {
+				select {
+				case ch <- pk.Message:
+				default:
+					t.Errorf("unexpected message flood")
+				}
+			}
 		case *packet.ResourcePacksInfoPacket:
 			err = c.Send(packet.ResourcePackClientResponsePacket_Create(types.ResourcePackClientResponseStatus_HAVE_ALL_PACKS, nil))
 		case *packet.ResourcePackStackPacket:

@@ -255,7 +255,7 @@ func loadNPC(w *World, t *nbt.Compound, at Location) Entity {
 			if err != nil {
 				continue
 			}
-			switch slot := c.GetByte("Slot"); { // PocketMine's numbers
+			switch slot := c.GetByte("Slot"); { // legacy slot numbers
 			case slot == held+9:
 				n.held = it
 			case slot >= 100 && slot < 104:

@@ -269,7 +269,7 @@ func (s Stack) Save(slot int) *nbt.Compound {
 // ErrBadItem is returned for NBT that isn't an item.
 var ErrBadItem = errors.New("invalid item NBT")
 
-// Load reads a stack saved by any version of the game or PocketMine. slot is -1 if there's none.
+// Load reads a stack saved by the game or an imported world. slot is -1 if there's none.
 func Load(c *nbt.Compound) (s Stack, slot int, err error) {
 	slot = -1
 	if v, ok := c.Get("Slot").(nbt.Byte); ok {

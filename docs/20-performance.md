@@ -48,6 +48,8 @@ Each step ends when the use is 10% lower, after at least 20 seconds. Changes are
 
 ## Reading `/status`
 
+Chat and console use the same report. White labels separate aqua values. TPS is green from 18, yellow below 18 and red below 15. The percentage is tick load, not process CPU usage.
+
 | Value | Meaning |
 |---|---|
 | Current TPS / Average TPS | Completed ticks per second over 5 and 60 seconds respectively, capped at 20. A new loop uses the time since it started. Each window shows the slowest sampled loop, breaking ties by tick load. |

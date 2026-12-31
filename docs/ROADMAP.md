@@ -1,6 +1,6 @@
 # Roadmap
 
-Goal: A standalone server software capable of hosting a complete server without depending on PocketMine-MP.
+Goal: A standalone Bedrock game server.
 
 ## Implemented
 
@@ -20,7 +20,7 @@ Goal: A standalone server software capable of hosting a complete server without 
 - Falling, fire, lava, drowning, suffocation, cactus damage, and the void; death, death screen, and respawning.
 - Hunger, food, milk, drinkable potions, all status effects, experience and experience orbs, and Mending.
 - Bows and arrows (Power, Punch, Flame, Infinity), tridents, snowballs, eggs, ender pearls, splash and lingering potions, and experience bottles.
-- NPCs with skins, armor and held items that face players; floating text. Slapper NPCs from PocketMine maps can be loaded and saved intact (click interactions require a plugin).
+- NPCs with skins, armor and held items that face players; floating text. Slapper NPCs from imported worlds can be loaded and saved intact (click interactions require a plugin).
 - Mobs spawned via spawn eggs or `/summon`: health, damage, gravity, fire, drops and experience. Like NetherGames, they have no AI and do not walk.
 - Inventory and crafting table crafting, recipe book, and all recipes recognized by each version; shulker box dyeing, tool repair, book and banner copying, and decorated pots.
 - Furnaces, blast furnaces, smokers, and brewing stands; they operate when someone is nearby, persist their state in the world, and award furnace experience.
@@ -65,5 +65,5 @@ The following features are intentionally unimplemented: mob AI, redstone dust, p
 - Versions 1.20.0 through 1.20.50 and 1.26.40 through 1.26.50: implementations exist, but no bots are available for them.
 - Actual player files from another server (the format was implemented from NetherGames code).
 - More than 150 concurrent players: with 200 bots, worlds maintained 20 TPS, but the bots and server ran on the same computer, and some bots fell behind or disconnected.
-- Normal and nether terrain generated from the same seed should resemble PocketMine, but they have not been compared side by side.
+- Terrain continuity across imported normal and nether worlds still needs side-by-side testing.
 - With the actual game client: water and lava, plants, fire and TNT, flower pots and item frames, blocks, health and PvP, NPCs, arrows and mobs, crafting and furnaces and workstations, world transfers on the new multi-core engine, and sleeping, beacons, maps, fireworks, and books.

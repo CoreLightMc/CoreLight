@@ -238,7 +238,7 @@ func (p *Player) Chat(message string) {
 			if m = strings.TrimSpace(m); m == "" || len([]rune(m)) > 512 || i > 2 {
 				continue
 			}
-			if strings.HasPrefix(m, "./") { // PocketMine's way to write a command in chat
+			if strings.HasPrefix(m, "./") { // also accept the legacy command prefix
 				p.s.Execute(p, m[2:])
 				continue
 			}

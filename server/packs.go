@@ -29,7 +29,7 @@ type pack struct {
 	data    []byte
 }
 
-// packs are the resource packs in the folder resource_packs. An encrypted pack has its key next to it, as in PocketMine:
+// packs are the resource packs in the folder resource_packs. An encrypted pack has its key next to it:
 // Pack.zip and Pack.zip.key.
 type packs struct {
 	list  []*pack // the first has the highest priority

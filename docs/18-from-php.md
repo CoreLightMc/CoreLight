@@ -1,4 +1,4 @@
-# 18. Migrating from PocketMine
+# 18. Migrating from PHP servers
 
 [Guide Contents](GUIDE.md)
 

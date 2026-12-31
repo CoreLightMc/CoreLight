@@ -9,10 +9,10 @@ import (
 	"corelight/world"
 )
 
-// This file makes the same land as PocketMine does from the same seed, so that worlds that were begun there go on without a break.
+// Preserve terrain continuity in imported worlds by using the original seed algorithm.
 // Only what reaches over the edge of a chunk can differ a little, because there it depended on which chunk was made first.
 
-// pmRandom is PocketMine's random number generator.
+// pmRandom preserves the random sequence used by existing worlds.
 type pmRandom struct{ x, y, z, w int64 }
 
 func newPMRandom(seed int64) *pmRandom {

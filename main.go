@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"corelight/launcher"
 	_ "corelight/plugins"
@@ -30,7 +31,7 @@ func main() {
 	}
 	out, closeLog, err := openLog(dir)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "The log can't be written:", err)
+		fmt.Fprintf(os.Stderr, "[%s] [ERROR] Cannot open server.log: %v\n", time.Now().Format(time.TimeOnly), err)
 		os.Exit(1)
 	}
 	log := slog.New(out)
@@ -51,7 +52,7 @@ func main() {
 			}
 			why := err
 			if out, closeLog, err = openLog(dir); err != nil {
-				fmt.Fprintln(os.Stderr, "The log can't be written:", err)
+				fmt.Fprintf(os.Stderr, "[%s] [ERROR] Cannot open server.log: %v\n", time.Now().Format(time.TimeOnly), err)
 				os.Exit(1)
 			}
 			log = slog.New(out)

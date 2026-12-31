@@ -5,18 +5,30 @@ import (
 	"fmt"
 	"math"
 	"net/netip"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"corelight/effect"
+	"corelight/internal/statusstyle"
 	"corelight/item"
 	"corelight/world"
 )
 
-// registerCommands adds the commands of the server itself. The permissions have PocketMine's names.
+func (s *Server) sendReport(by CommandSender, category, text string) {
+	if _, ok := by.(*Console); ok {
+		s.Log.Info(text, "category", category)
+		return
+	}
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = statusstyle.Bedrock.Line(line)
+	}
+	by.SendMessage(strings.Join(lines, "\n") + "§r")
+}
+
+// registerCommands adds built-in commands with their existing permission keys.
 func (s *Server) registerCommands() {
 	for _, n := range []string{"help", "me", "tell", "version", "plugins", "list"} {
 		s.AddPermission("pocketmine.command."+n, ForEveryone)
@@ -82,7 +94,7 @@ func (s *Server) registerCommands() {
 		return nil
 	}, "?")
 	add("version", "", "Shows the version of the server", [][]Param{{}}, func(by CommandSender, _ []string) error {
-		by.SendMessage(fmt.Sprintf("This server runs %s %s (%s)", Name, Version, runtime.Version()))
+		s.sendReport(by, "VERSION", s.versionLines())
 		return nil
 	}, "ver", "about")
 	add("plugins", "", "Shows the plugins", [][]Param{{}}, func(by CommandSender, _ []string) error {
@@ -288,12 +300,7 @@ func (s *Server) registerCommands() {
 		return nil
 	})
 	add("status", "", "Shows how the server does", [][]Param{{}}, func(by CommandSender, _ []string) error {
-		message := s.statusLines()
-		if _, ok := by.(*Console); ok {
-			s.Log.Info(message, "category", "STATUS")
-		} else {
-			by.SendMessage(message)
-		}
+		s.sendReport(by, "STATUS", s.statusLines())
 		return nil
 	}, "tps")
 	add("timings", "[seconds|stop]", "Measures what needs the time", [][]Param{{{Name: "seconds", Type: Integer, Optional: true}}, {{Name: "action", Options: []string{"stop"}}}},
@@ -323,7 +330,7 @@ func (s *Server) registerCommands() {
 				if err != nil {
 					s.Log.Error("timings couldn't be saved", "err", err)
 				} else {
-					s.Log.Info("timings are ready", "file", file)
+					s.Log.Info("Timings saved", "category", "COMMAND", "file", file)
 					short += "\n§6Everything is in the file§f " + file
 				}
 				by.SendMessage(short)
