@@ -14,6 +14,10 @@ This page is for people who work on CoreLight itself: who owns which data, where
 | `server/`, core | Loops, players, entities, who sees what, saving, resources | What a mob wants or when a plant grows |
 | `server/`, systems | One part of the game each | Each other |
 | Plugins | The public API | Packets, except in the packet events |
+| `wasm/` | Running WebAssembly modules within limits | The game |
+| `pluginapi/` | The definition of the plugin API, manifests and versions | How the server does it |
+| `pluginhost/` | Plugins on one side, the public API of `server/` on the other | The core's insides |
+| `pluginbuild/`, `sdk/` | How a plugin is built and written | The server |
 
 ## Who owns the data
 
@@ -50,9 +54,11 @@ A system (`server/system.go`) is a part of the game that a world runs besides it
 - is told about every entity that comes into the world, also from the disk, and keeps its own data about those it cares for;
 - can be added to one world and not to another. A world without a system does not do anything for it.
 
+`World.AddSystem` adds one. A part of the game that owners should be able to turn off is registered with `server.RegisterGameplay`: it gets a line in `gameplay.yml`, `/timings` shows its time, and it adds its systems in the worlds where it's on. New kinds of worlds are registered with `server.RegisterGenerator`.
+
 `TestMobsCouldThink` in `server/system_test.go` is a complete small example. It exists only in the test: zombies look for a way around a wall outside the loop, walk it, and look again when a block is in the way.
 
-Systems are internal. Their interface has to prove itself before plugins can rely on it.
+Systems are open to plugins that are built into the server. They aren't part of the [plugin API](api/guide.md), whose promises are stricter; it only has the switches.
 
 ## Where future parts belong
 
@@ -63,7 +69,7 @@ Systems are internal. Their interface has to prove itself before plugins can rel
 | Farming | Random ticks as a system, `Schedule`, bone meal, events | More plants; what a block does is still chosen in `step` and `RandomTick`, and should become a table when plugins add to it |
 | Own blocks, items and recipes | Registration for all versions | - |
 | Physics | One place for all entities (`fly`), scheduled blocks | Pushing entities apart |
-| Plugin loader | Contexts that clean up after themselves | Not decided. Plugins are compiled in. |
+| Plugins | The [plugin API](api/design.md), and plugins that are compiled in | Databases and web requests in the plugin API |
 
 ## Why one world is one loop
 

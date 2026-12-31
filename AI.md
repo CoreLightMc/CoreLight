@@ -12,8 +12,13 @@ and which command to run.
 
 - A server for Minecraft Bedrock, written in Go (module `corelight`, Go 1.26 or newer). Clients from 1.20.0 to 1.26.70 can join the same server;
   the server translates blocks, items and recipes for each version, so plugins never deal with versions.
-- **Plugins are Go packages that are compiled into the server.** There are no plugin files to drop in at run time, no `plugin.yml`, no hot
-  reload. After a change the server is built again and restarted.
+- **There are two kinds of plugins.** This file is about Go packages that are compiled into the server: they have no `plugin.yml`, reach
+  everything, and after a change the server is built again and restarted. The other kind uses the **plugin API**: Go or Rust, compiled to one
+  `.wasm` file with a `plugin.yml`, isolated, and with a stable API. It lacks databases, web requests and packets. If the user doesn't say which, use
+  the plugin API when it has what the plugin needs. Don't mix them up: the names differ. For the plugin API read
+  [docs/api/guide.md](docs/api/guide.md), [go.md](docs/api/go.md) or [rust.md](docs/api/rust.md), and look up every function in
+  [reference.md](docs/api/reference.md) and every event in [events.md](docs/api/events.md). Complete plugins are in `examples/plugins`.
+- There is no hot reload for either kind: restart the server.
 - Plugins of other server software (PHP, Java, JavaScript) don't run here and must be rewritten.
 - **Every world runs in its own loop, at the same time as the others, on different CPU cores.** Section 4 is the part that matters most.
 - It's young: mobs have no AI and don't walk by themselves; redstone wire and pistons don't work; there is no weather.

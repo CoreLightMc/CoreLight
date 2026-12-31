@@ -6,7 +6,8 @@
 |---|---|---|
 | 1 | [01-start](01-start.md) | Installation, building, connecting and updating |
 | 2 | [02-settings](02-settings.md) | Configuration and commands |
-| 3 | [03-plugin](03-plugin.md) | First plugin and configuration file |
+| **API** | [**Plugin API**](api/guide.md) | **Plugins in Go and Rust as WebAssembly: guide, SDKs, reference, events, versions** |
+| 3 | [03-plugin](03-plugin.md) | The two kinds of plugins; first plugin that is built into the server |
 | 4 | [04-loops](04-loops.md) | **Multicore execution: where code runs** (most important page) |
 | 5 | [05-events](05-events.md) | All events and their fields |
 | 6 | [06-commands](06-commands.md) | Commands and permissions |
@@ -26,4 +27,4 @@
 | 20 | [20-performance](20-performance.md) | CPUs, reading `/status`, finding what is slow with `/timings`, and measurements |
 | 21 | [21-architecture](21-architecture.md) | For CoreLight developers: data ownership, systems, and where new parts belong |
 
-Example plugins are in [examples](../examples). See [README.md](../README.md) for the project overview and [ROADMAP.md](ROADMAP.md) for implemented and missing features. Follow [TEST.md](TEST.md) step by step to test the server with a real game client.
+Pages 4 to 16 are about plugins that are built into the server. Example plugins of both kinds are in [examples](../examples); those for the plugin API in [examples/plugins](../examples/plugins). See [README.md](../README.md) for the project overview and [ROADMAP.md](ROADMAP.md) for implemented and missing features. Follow [TEST.md](TEST.md) step by step to test the server with a real game client.

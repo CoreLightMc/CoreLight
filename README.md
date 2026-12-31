@@ -23,14 +23,15 @@ CoreLight is a Minecraft: Bedrock Edition server engine built for performance, f
 
 - **Multi-threaded architecture** — concurrent world simulation and asynchronous tasks.
 - **Multi-version support** — native support for multiple Bedrock protocol revisions without a separate translator.
-- **Native Go plugin API** — events, commands, forms, schedulers and custom content.
+- **Plugins in Go and Rust** — a stable, versioned [plugin API](docs/api/guide.md) with official SDKs. Plugins run isolated as WebAssembly, one file for every system.
+- **Native Go plugins** — compiled into the server, with access to everything.
 - **World management** — LevelDB, multiple worlds and read-only maps.
 - **Modern networking** — RakNet, experimental NetherNet and WaterdogPE support.
 - **Extensible by design** — custom blocks, items, resource packs, MySQL and Redis.
 
 ## Getting Started
 
-CoreLight is in development. When authorized, run the manual Build workflow in [Actions](https://github.com/CoreLightMc/CoreLight/actions) and download its Windows or Linux artifact within one day. No new releases are published until the project is ready. To build plugins or modify the engine, see the [developer guide](docs/GUIDE.md), [examples](examples) and [AI reference](AI.md).
+CoreLight is in development. When authorized, run the manual Build workflow in [Actions](https://github.com/CoreLightMc/CoreLight/actions) and download its Windows or Linux artifact within one day. No new releases are published until the project is ready. To write plugins, start with the [plugin API guide](docs/api/guide.md); its pages for [Go](docs/api/go.md) and [Rust](docs/api/rust.md), the [reference](docs/api/reference.md) and the [events](docs/api/events.md) have the details. To modify the engine, see the [developer guide](docs/GUIDE.md), [examples](examples) and [AI reference](AI.md).
 
 > **Development status:** CoreLight is currently in pre-release development. See the [roadmap](docs/ROADMAP.md) for feature coverage and known limitations.
 

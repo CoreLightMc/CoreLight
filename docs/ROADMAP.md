@@ -34,7 +34,9 @@ Goal: A standalone Bedrock game server.
 - Flower pots, item frames, jukeboxes, cakes, candles, campfires (including cooking food), and water cauldrons.
 - Redstone support at the same level as NetherGames: pressure plates, buttons, levers, and daylight sensors. Redstone dust, pistons, and hoppers do not function, as in NetherGames.
 - Chat, commands, permissions, bans, and allowlists.
-- Plugin API: events, commands, scheduling, forms, configuration, scoreboards, titles, and sounds.
+- [Plugin API](api/guide.md) for isolated plugins in Go and Rust, with official SDKs, versions, manifests and dependencies. It works without internet.
+- Plugins that are built into the server: events, commands, scheduling, forms, configuration, scoreboards, titles, and sounds.
+- `gameplay.yml`: parts of the game that worlds can do without.
 - MySQL and Redis for plugins, outside the game loop.
 - Chest-style menus (5, 9, 27, and 54 slots) that prevent players from taking menu items.
 - Custom items, tools, armor, food, and blocks, with a resource pack automatically generated from images by the server.

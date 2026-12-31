@@ -80,16 +80,28 @@ Up to v0.6.7 this file was called `server.yml`. At the first start of a newer ve
 | `save-player-data` | Save player data |
 | `performance` | CPUs, memory, workers and queues; `auto` suits almost every server. [Performance](20-performance.md) |
 | `disabled-plugins` | Names of plugins not to enable |
+| `plugins` | What each WebAssembly plugin may use: memory and time; [Building and loading](api/building.md#limits) |
 | `mysql`, `redis` | Databases for plugins; [Databases](14-database.md) |
-| `chunk-ticking` | Plant growth and other automatic block behavior, per world |
+| `chunk-ticking` | How often plants grow and other blocks change by themselves. `worlds` turns it on, as `gameplay.yml` does |
 | `debug` | More detailed logging |
 
-Plant growth is disabled by default because unwatered farmland in built worlds turns into dirt.
+## gameplay.yml
+
+Parts of the game that a world can do without. What is off isn't started there and costs nothing. The file is made at the first start with everything there is and a line of explanation for each.
 
 ```yaml
-chunk-ticking:
-  worlds: [survival]
+default:              # for all worlds
+  random-ticks: false
+worlds:               # for single ones, by the name of their folder
+  survival:
+    random-ticks: true
 ```
+
+| Name | Part of the game |
+|---|---|
+| `random-ticks` | Plants grow, grass spreads, leaves fall, ice melts, farmland dries out |
+
+It's off by default because unwatered farmland in built worlds turns into dirt. Worlds under `chunk-ticking.worlds` in `corelight.yml` have it too, unless `gameplay.yml` names the world itself. `/world grow` and plugins can change it while the server runs. Plugins that are built into the server can add parts of their own with `server.RegisterGameplay`; see [Architecture](21-architecture.md#systems).
 
 ## Commands
 

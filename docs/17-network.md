@@ -12,6 +12,14 @@ proxies: [127.0.0.1]
 
 The backend port **must not be publicly accessible**; otherwise anyone can join using any name. Addresses in this list are trusted to report the player's IP and Xbox identity, so do not add unrelated addresses.
 
+## Without internet
+
+The server starts and runs without any connection to the internet, for example in a network that is cut off from the rest of the world. Nothing is downloaded at the start; [what plugins need](api/building.md#servers-without-internet) can be prepared.
+
+With `xbox-auth=on`, each login is signed by Mojang's service, and the server checks it with the service's public keys. It fetches them when the first player joins and keeps them in `cache/xbox-keys.json` for up to 30 days. So after a restart without internet, players whose game still has a valid login get in. The keys are renewed in the background as soon as the service can be reached.
+
+If there are no keys, or the login isn't valid, the player is refused. A missing connection never lets anyone in without a check. The game itself also needs the internet from time to time to get a new login; the server can't change that. For players in a closed network, a trusted proxy with its own check of players is the safe way. Turn `xbox-auth` off only there or for tests: without it anyone can join with any name.
+
 ## NetherNet: The New Connection Transport
 
 Newer game clients try this transport first and fall back to the previous transport (RakNet) if it does not respond. It is disabled by default.
