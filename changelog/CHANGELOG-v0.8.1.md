@@ -26,5 +26,5 @@ Date: 2026-12-31
 - Measured in a running server on an i3-1315U: 0.4 to 1.7 µs for a call of the server from a plugin, 2 µs for a call into a plugin and back.
 - All tests of the server package pass. Bots of 24 game versions from 1.20.70 to 1.26.70 joined, built and broke blocks without an error; the bot of 1.20.60 gets no command list, as before.
 - The Windows program with a built-in plugin, a Go folder, a finished Rust module and a new project of each language was tried with all downloads blocked by a dead proxy.
-- `TestOffline` is made for a network that has a local address and no way out. The GitHub tests are set up to run it like that; this has not run yet. Here it passed with downloads blocked only.
-- Not tried yet: a real game client, a real Xbox login with kept keys, and Linux beyond building for it.
+- Without internet: on GitHub's Linux runner, in a network that has a local address and no way out, the server started within 4 seconds with plugins built from source and a finished module, kept the check of logins on, and was found and joined over the local network (`TestOffline`). The GitHub tests repeat this for every change.
+- Not tried yet: a real game client, and a real Xbox login with kept keys.
