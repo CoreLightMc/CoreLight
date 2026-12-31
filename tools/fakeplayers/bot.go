@@ -12,7 +12,6 @@ import (
 	"corelight/world"
 )
 
-// The slots of what a bot carries.
 const (
 	swordSlot = iota
 	pickaxeSlot
@@ -22,29 +21,28 @@ const (
 	foodSlot
 )
 
-// bot is one fake player. Everything here belongs to the loop of the world where the player is, except what is in client.
 type bot struct {
 	*client
 	m    *manager
 	name string
-	role string // see roles
+	role string
 	p    *server.Player
 	body
 	land
 
 	home    server.Vec3
-	settled bool // the kit is there and the bot is at home
+	settled bool
 	do      func() (steer, bool)
 	doing   string
-	until   int64 // when the bot has enough of what it does
+	until   int64
 	heading float64
 	rival   *server.Player
 	slot    int
-	packets []protocol.Packet             // for this tick
-	blocks  []*protocol.PlayerBlockAction // for this tick
-	dead    int64                         // when the bot will click on respawn
+	packets []protocol.Packet
+	blocks  []*protocol.PlayerBlockAction
+	dead    int64
 	last    time.Time
-	lost    int // ticks in which the server thought that the bot was somewhere else
+	lost    int
 }
 
 func (b *bot) tick() {
@@ -52,7 +50,7 @@ func (b *bot) tick() {
 	if !p.Online() || b.away.Load() {
 		return
 	}
-	if now := time.Now(); now.Sub(b.last) < 15*time.Millisecond { // the world is behind; a real client wouldn't send everything at once either
+	if now := time.Now(); now.Sub(b.last) < 15*time.Millisecond {
 		return
 	} else {
 		b.last = now
@@ -83,7 +81,7 @@ func (b *bot) tick() {
 		return
 	}
 	if server.Distance(at.Pos, b.pos) > 4 {
-		if b.lost++; b.lost > 40 { // something held the bot back
+		if b.lost++; b.lost > 40 {
 			b.put(at)
 			b.stop()
 		}
@@ -117,15 +115,17 @@ func (b *bot) tick() {
 	b.packets, b.blocks = nil, nil
 }
 
-// stop ends what the bot does.
 func (b *bot) stop() {
 	b.do, b.doing, b.rival = nil, "", nil
+	b.closeWindow()
+}
+
+func (b *bot) closeWindow() {
 	if w := b.takeWindow(); w != nil {
 		b.packets = append(b.packets, protocol.ContainerClosePacket_Create(w[0], w[1], false))
 	}
 }
 
-// start begins something that takes at most a number of seconds.
 func (b *bot) start(doing string, seconds float64, do func() (steer, bool)) {
 	b.do, b.doing, b.until = do, doing, b.ticks+int64(seconds*server.TicksPerSecond)
 }
@@ -143,7 +143,6 @@ func (b *bot) die() {
 	}
 }
 
-// settle gives the bot what it needs.
 func (b *bot) settle() {
 	b.settled = true
 	p := b.p
@@ -189,9 +188,6 @@ func centre(p world.BlockPos) server.Vec3 {
 	return server.Vec3{X: float64(p.X) + 0.5, Y: float64(p.Y) + 0.5, Z: float64(p.Z) + 0.5}
 }
 
-// ---- what to do next
-
-// roles are the kinds of players, with how much they like to do things.
 var roles = map[string]map[string]int{
 	"walker":   {"stroll": 6, "rest": 2, "visit": 1},
 	"explorer": {"explore": 12, "rest": 1},
@@ -230,7 +226,7 @@ func (b *bot) choose() {
 		case "talk":
 			b.talk()
 		}
-		if b.do == nil { // that's not possible here
+		if b.do == nil {
 			if what != "rest" && rand.IntN(3) > 0 && b.role != "afk" {
 				b.stroll(b.m.conf.Radius, 4, 12)
 			}
@@ -242,7 +238,6 @@ func (b *bot) choose() {
 	}
 }
 
-// goTo walks to a place, and then does something else.
 func (b *bot) goTo(doing string, to world.BlockPos, near float64, sprint bool, then func()) bool {
 	from, ok := b.ground(blockOf(b.pos), 1, 3)
 	if !ok {
@@ -280,7 +275,6 @@ func (b *bot) stroll(radius, least, most float64) {
 	}
 }
 
-// explore goes on and on in one direction, so that the server has to load or make new land.
 func (b *bot) explore() {
 	if b.heading == 0 {
 		b.heading = rand.Float64() * 2 * math.Pi
@@ -295,15 +289,12 @@ func (b *bot) explore() {
 	}
 }
 
-// rest is what players do most: nothing much.
 func (b *bot) rest(seconds float64) {
 	glance, crouch, inventory := int64(0), int64(0), int64(0)
 	b.start("resting", seconds, func() (s steer, done bool) {
-		if inventory > 0 { // the inventory is open, so nothing else moves
+		if inventory > 0 {
 			if inventory--; inventory == 0 {
-				if w := b.takeWindow(); w != nil {
-					b.packets = append(b.packets, protocol.ContainerClosePacket_Create(w[0], w[1], false))
-				}
+				b.closeWindow()
 			}
 			return s, false
 		}
@@ -336,20 +327,18 @@ func openInventory(id int64) protocol.Packet {
 	return pk
 }
 
-// nearest finds another player. real is for players who aren't bots.
 func (b *bot) nearest(within float64, real, bots bool) (best *server.Player) {
 	for _, o := range b.w.Players() {
 		if o == b.p || !o.Alive() || o.GameMode() == server.Spectator || !(o.Simulated() && bots || !o.Simulated() && real) {
 			continue
 		}
-		if d := server.Distance(o.Location().Pos, b.pos); d < within && (best == nil || rand.IntN(2) == 0) { // not always the same one
+		if d := server.Distance(o.Location().Pos, b.pos); d < within && (best == nil || rand.IntN(2) == 0) {
 			best = o
 		}
 	}
 	return best
 }
 
-// here tells whether another player is still in this world. Only then may the bot ask where they are.
 func (b *bot) here(o *server.Player) bool {
 	return o.Online() && o.World() == b.w && o.Location().World == b.w
 }
@@ -373,7 +362,7 @@ func (b *bot) visit() {
 			}
 			at := o.Location().Pos
 			b.lookAt(server.Vec3{X: at.X, Y: at.Y + eyes, Z: at.Z})
-			s.sneak = nod && b.ticks/5%2 == 0 && b.until-b.ticks < 40 // the usual greeting
+			s.sneak = nod && b.ticks/5%2 == 0 && b.until-b.ticks < 40
 			return s, false
 		})
 	})
@@ -384,11 +373,8 @@ func (b *bot) talk() {
 	b.rest(between(1, 5))
 }
 
-// ---- blocks
-
 var sides = [6][3]int32{{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}}
 
-// plain tells whether the block can be dug without harm for what is around it.
 func (b *bot) plain(at world.BlockPos) bool {
 	if !b.at(at).natural || b.w.Tile(at) != nil || b.w.Block(at.Add(0, 1, 0)) != block.Air() {
 		return false
@@ -402,8 +388,13 @@ func (b *bot) plain(at world.BlockPos) bool {
 	return true
 }
 
+func (b *bot) mayChange() bool {
+	g := b.p.GameMode()
+	return b.m.conf.Blocks && !b.w.ReadOnly() && g != server.Adventure && g != server.Spectator
+}
+
 func (b *bot) dig() {
-	if !b.m.conf.Blocks || b.w.ReadOnly() || b.p.GameMode() == server.Adventure || b.p.GameMode() == server.Spectator {
+	if !b.mayChange() {
 		return
 	}
 	feet := blockOf(b.pos)
@@ -458,7 +449,7 @@ func (b *bot) digAt(at world.BlockPos, face int64, point server.Vec3) {
 		case b.ticks > ends+int64(b.p.Ping().Seconds()*server.TicksPerSecond)+8:
 			b.stop()
 			if rand.IntN(4) > 0 {
-				b.dig() // the next one
+				b.dig()
 			}
 			return s, b.do == nil
 		}
@@ -466,9 +457,8 @@ func (b *bot) digAt(at world.BlockPos, face int64, point server.Vec3) {
 	})
 }
 
-// build puts up a small wall. The blocks go away again after a while, see changes.
 func (b *bot) build() {
-	if !b.m.conf.Blocks || b.w.ReadOnly() || b.p.GameMode() == server.Adventure || b.p.GameMode() == server.Spectator {
+	if !b.mayChange() {
 		return
 	}
 	feet := blockOf(b.pos)
@@ -523,9 +513,6 @@ func (b *bot) build() {
 	})
 }
 
-// ---- fighting
-
-// fight goes for another bot, or for a real player if the settings allow it.
 func (b *bot) fight(o *server.Player) {
 	if o == nil {
 		if o = b.nearest(24, b.m.conf.AttackPlayers, true); o == nil {
@@ -566,12 +553,12 @@ func (b *bot) fight(o *server.Player) {
 			s.x, s.z, s.sprint = x, z, true
 		case d < 1.4:
 			s.x, s.z = -x, -z
-		default: // around the other one, so that it's harder to hit
+		default:
 			s.x, s.z = -z*side+x*0.2, x*side+z*0.2
 		}
 		n := math.Max(0.01, math.Hypot(s.x, s.z))
 		if _, ok := b.ground(blockOf(server.Vec3{X: b.pos.X + s.x/n, Y: b.pos.Y, Z: b.pos.Z + s.z/n}), 1, 3); !ok && b.onGround {
-			s.x, s.z = 0, 0 // there's a hole or lava
+			s.x, s.z = 0, 0
 		}
 		s.jump = b.onGround && (b.blocked || rand.IntN(25) == 0)
 		if b.ticks >= next && d < 3 && math.Abs(angle(b.lookYaw-b.yaw)) < 25 {
@@ -587,7 +574,6 @@ func (b *bot) fight(o *server.Player) {
 	})
 }
 
-// hurt is called when somebody has hit the bot.
 func (b *bot) hurt(by *server.Player) {
 	if b.rival == by || by == b.p || b.role == "afk" || !b.settled {
 		return

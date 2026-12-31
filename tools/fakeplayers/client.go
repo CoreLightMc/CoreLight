@@ -11,20 +11,19 @@ import (
 	"corelight/protocol"
 )
 
-// client answers the server like the game does. The server calls it from several goroutines.
 type client struct {
 	*server.SimulatedClient
 	view int64
 
 	mu     sync.Mutex
 	id     int64
-	moved  bool          // the server has put the player somewhere
-	push   *server.Vec3  // the server has pushed the player
-	window *[2]int64     // number and type of the window that is open
-	reason string        // why the server ended the connection
-	began  bool          // the first loading screen is over
-	away   atomic.Bool   // behind the loading screen of another world
-	failed atomic.Uint64 // batches that the server didn't take in time
+	moved  bool
+	push   *server.Vec3
+	window *[2]int64
+	reason string
+	began  bool
+	away   atomic.Bool
+	failed atomic.Uint64
 }
 
 func newClient(name string, skin *server.Skin, version int64, ping time.Duration, view int) *client {
@@ -41,7 +40,7 @@ func (c *client) send(packets ...protocol.Packet) {
 
 func (c *client) receive(pk protocol.Packet) {
 	switch pk := pk.(type) {
-	case *protocol.ResourcePacksInfoPacket: // the game has the packs from the last time
+	case *protocol.ResourcePacksInfoPacket:
 		c.send(protocol.ResourcePackClientResponsePacket_Create(protocol.ResourcePackClientResponseStatus_HAVE_ALL_PACKS, nil))
 	case *protocol.ResourcePackStackPacket:
 		c.send(protocol.ResourcePackClientResponsePacket_Create(protocol.ResourcePackClientResponseStatus_COMPLETED, nil))
@@ -97,7 +96,6 @@ func (c *client) receive(pk protocol.Packet) {
 	}
 }
 
-// action tells the server about something that has nothing to do with a block.
 func (c *client) action(kind int64) {
 	c.mu.Lock()
 	id := c.id
@@ -105,7 +103,6 @@ func (c *client) action(kind int64) {
 	c.send(protocol.PlayerActionPacket_Create(id, kind, protocol.NewBlockPosition(0, 0, 0), protocol.NewBlockPosition(0, 0, 0), 0))
 }
 
-// news is what the server has told since the last time.
 func (c *client) news() (moved bool, push *server.Vec3) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

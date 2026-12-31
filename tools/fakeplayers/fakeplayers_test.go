@@ -86,7 +86,6 @@ func bots(m *manager) (out []*bot) {
 	return out
 }
 
-// Every kind must do what it's for, and the world must be as before in the end.
 func TestBehaviours(t *testing.T) {
 	dir := t.TempDir()
 	s, m, l := start(t, dir, "flat", "join-per-second: 50\nrestore-seconds: 600\nradius: 15")
@@ -152,7 +151,6 @@ func TestBehaviours(t *testing.T) {
 	}
 }
 
-// Bots in a real landscape must walk like people: never through walls, and not get stuck.
 func TestLandscape(t *testing.T) {
 	seconds := 20
 	if n, _ := strconv.Atoi(os.Getenv("FAKE_SECONDS")); n > 0 {
@@ -239,7 +237,6 @@ func TestSettings(t *testing.T) {
 	run(s, "fake do afk")
 	run(s, "fake remove Alice")
 	eventually(t, "leaving", 5*time.Second, func() bool { return s.Player("alice") == nil })
-	// Who is due leaves and comes back.
 	m.mu.Lock()
 	b := m.order[0].bot
 	m.order[0].leaveAt = time.Now()
@@ -255,14 +252,13 @@ func TestSettings(t *testing.T) {
 	stop(t, s, l)
 }
 
-// The speeds are those of the real game.
 func TestSpeed(t *testing.T) {
 	s, m, l := start(t, t.TempDir(), "flat", "")
 	w := s.DefaultWorld()
 	w.Wait(func() {
 		at := w.SafeSpawn().Pos
 		for x := int32(-32); x <= 32; x += 16 {
-			w.Block(blockOf(at).Add(x, 0, 0)) // loads the chunk
+			w.Block(blockOf(at).Add(x, 0, 0))
 		}
 		for _, c := range []struct {
 			what       string
@@ -296,7 +292,6 @@ func TestSpeed(t *testing.T) {
 	stop(t, s, l)
 }
 
-// The commands put players into other worlds, and those there go on with what they do.
 func TestWorlds(t *testing.T) {
 	s, m, l := start(t, t.TempDir(), "flat", "join-per-second: 50")
 	s.Wait(func() {
@@ -315,7 +310,7 @@ func TestWorlds(t *testing.T) {
 	run(s, "fake do walker")
 	m.mu.Lock()
 	at := s.World("c").SpawnLocation()
-	for _, seat := range m.order { // like /fake come
+	for _, seat := range m.order {
 		seat.world, seat.near = at.World, nil
 		m.place(seat)
 	}

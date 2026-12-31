@@ -9,23 +9,21 @@ import (
 	"corelight/world"
 )
 
-// body moves like a player of the real game does: with its speed, its friction and its gravity.
 type body struct {
-	pos, vel           server.Vec3 // pos is where the feet are
+	pos, vel           server.Vec3
 	yaw, pitch         float64
-	lookYaw, lookPitch float64 // where the head turns to
-	turning            float64 // how fast this player turns the head
+	lookYaw, lookPitch float64
+	turning            float64
 	onGround, inWater  bool
-	blocked            bool // there was a wall in the last tick
+	blocked            bool
 	sprinting          bool
 	sneaking           bool
 	device             protocol.InputMode
 	ticks              int64
 }
 
-// steer is what the player does with the keys in one tick.
 type steer struct {
-	x, z          float64 // the direction, or nothing
+	x, z          float64
 	sprint, sneak bool
 	jump          bool
 }
@@ -35,7 +33,6 @@ func newBody() body {
 	return body{turning: 0.2 + 0.2*rand.Float64(), device: devices[rand.IntN(len(devices))]}
 }
 
-// put is for when the server decides where the player is.
 func (b *body) put(l server.Location) {
 	b.pos, b.vel = l.Pos, server.Vec3{}
 	b.yaw, b.pitch, b.lookYaw, b.lookPitch = l.Yaw, l.Pitch, l.Yaw, l.Pitch
@@ -44,7 +41,6 @@ func (b *body) put(l server.Location) {
 
 func (b *body) eye() server.Vec3 { return server.Vec3{X: b.pos.X, Y: b.pos.Y + eyes, Z: b.pos.Z} }
 
-// lookAt turns the head to a point, not at once.
 func (b *body) lookAt(v server.Vec3) {
 	e := b.eye()
 	dx, dy, dz := v.X-e.X, v.Y-e.Y, v.Z-e.Z
@@ -55,7 +51,6 @@ func (b *body) lookAt(v server.Vec3) {
 	b.lookPitch = -math.Atan2(dy, flat) * 180 / math.Pi
 }
 
-// aims tells whether the head has turned far enough.
 func (b *body) aims() bool {
 	return math.Abs(angle(b.lookYaw-b.yaw)) < 6 && math.Abs(b.lookPitch-b.pitch) < 6
 }
@@ -66,14 +61,13 @@ func (b *body) turn() {
 	most := 40.0
 	move := func(d float64) float64 { return math.Max(-most, math.Min(most, d*b.turning)) }
 	if d := angle(b.lookYaw - b.yaw); math.Abs(d) > 0.5 {
-		b.yaw = angle(b.yaw + move(d) + (rand.Float64()-0.5)*0.6) // no hand is quite steady
+		b.yaw = angle(b.yaw + move(d) + (rand.Float64()-0.5)*0.6)
 	}
 	if d := b.lookPitch - b.pitch; math.Abs(d) > 0.5 {
 		b.pitch = math.Max(-90, math.Min(90, b.pitch+move(d)+(rand.Float64()-0.5)*0.4))
 	}
 }
 
-// tick moves the body and returns what the game would tell the server.
 func (b *body) tick(l land, s steer) *protocol.PlayerAuthInputPacket {
 	b.ticks++
 	b.turn()
@@ -108,7 +102,6 @@ func (b *body) tick(l land, s steer) *protocol.PlayerAuthInputPacket {
 	if moving {
 		n := math.Hypot(s.x, s.z)
 		s.x, s.z = s.x/n, s.z/n
-		// Which keys that are depends on where the player looks.
 		yaw := b.yaw * math.Pi / 180
 		ahead, left := -s.x*math.Sin(yaw)+s.z*math.Cos(yaw), s.x*math.Cos(yaw)+s.z*math.Sin(yaw)
 		pk.MoveVecX, pk.MoveVecZ = left, ahead
@@ -145,7 +138,7 @@ func (b *body) tick(l land, s steer) *protocol.PlayerAuthInputPacket {
 	}
 	switch {
 	case b.inWater:
-		b.vel.Y += 0.04 // swim up
+		b.vel.Y += 0.04
 	case s.jump && b.onGround:
 		b.vel.Y = 0.42
 		set(protocol.PlayerAuthInputFlags_START_JUMPING)
@@ -161,7 +154,7 @@ func (b *body) tick(l land, s steer) *protocol.PlayerAuthInputPacket {
 	hit := func(to server.Vec3) bool {
 		return math.Abs(to.X-from.X-want.X) > 1e-6 || math.Abs(to.Z-from.Z-want.Z) > 1e-6
 	}
-	if hit(to) && b.onGround && want.Y <= 0 { // up a slab or a carpet without a jump
+	if hit(to) && b.onGround && want.Y <= 0 {
 		up := l.slide(from, server.Vec3{Y: step})
 		over := l.slide(up, server.Vec3{X: want.X, Z: want.Z})
 		down := l.slide(over, server.Vec3{Y: want.Y - (up.Y - from.Y)})
@@ -201,19 +194,15 @@ func (b *body) tick(l land, s steer) *protocol.PlayerAuthInputPacket {
 
 func flat(a, b server.Vec3) float64 { return math.Hypot(a.X-b.X, a.Z-b.Z) }
 
-// ---- walking a way
-
-// walk follows a way from land.way.
 type walk struct {
 	way    []world.BlockPos
 	sprint bool
-	hops   bool    // jumps while sprinting, as many do
-	off    float64 // nobody walks exactly in the middle
+	hops   bool
+	off    float64
 	stuck  int
 	best   float64
 }
 
-// next tells what to do in this tick. done means that the player is there, or can't get there.
 func (w *walk) next(b *body, l land) (s steer, done bool) {
 	for len(w.way) > 0 {
 		c := w.centre(w.way[0])
@@ -240,7 +229,6 @@ func (w *walk) next(b *body, l land) (s steer, done bool) {
 		up = true
 	}
 	s.jump = b.onGround && (up || w.hops && b.sprinting && len(w.way) > 4 && w.level(4) && rand.IntN(3) == 0)
-	// Look along the way, a bit ahead.
 	at := w.centre(w.way[min(3, len(w.way)-1)])
 	b.lookAt(server.Vec3{X: at.X, Y: at.Y + eyes - 0.4, Z: at.Z})
 	return s, false

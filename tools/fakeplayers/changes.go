@@ -9,7 +9,6 @@ import (
 	"corelight/world"
 )
 
-// changes remembers which blocks the bots have changed, and brings the old ones back.
 type changes struct {
 	after time.Duration
 	kinds *kinds
@@ -19,23 +18,26 @@ type changes struct {
 
 type change struct {
 	was, now block.ID
+	bots     block.ID
 	due      time.Time
 }
 
-// note is called before a bot changes a block.
 func (c *changes) note(w *server.World, at world.BlockPos, was, now block.ID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.list[w] == nil {
 		c.list[w] = map[world.BlockPos]change{}
 	}
+	bots := was
 	if old, ok := c.list[w][at]; ok {
+		if !was.Is(old.now) && !was.Is(old.bots) {
+			bots = old.was
+		}
 		was = old.was
 	}
-	c.list[w][at] = change{was, now, time.Now().Add(c.after)}
+	c.list[w][at] = change{was, now, bots, time.Now().Add(c.after)}
 }
 
-// restore brings back what is due, or everything. It returns at once; the work is done in the loops of the worlds.
 func (c *changes) restore(only *server.World, all bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -71,15 +73,15 @@ func (c *changes) restoreIn(w *server.World, all bool) {
 	}
 	for at, ch := range due {
 		is := w.Block(at)
-		if is == ch.was || !is.Is(ch.now) && !(is.Liquid() && ch.now == block.Air()) {
-			continue // it was never changed, or somebody else has put something there
+		if is == ch.was || !is.Is(ch.now) && !is.Is(ch.bots) && !(is.Liquid() && ch.now == block.Air()) {
+			continue
 		}
 		if !all && c.kinds.of(ch.was).wall && inside(at, bodies) {
 			c.mu.Lock()
 			if c.list[w] == nil {
 				c.list[w] = map[world.BlockPos]change{}
 			}
-			c.list[w][at] = change{ch.was, ch.now, now.Add(3 * time.Second)}
+			c.list[w][at] = change{ch.was, ch.now, ch.bots, now.Add(3 * time.Second)}
 			c.mu.Unlock()
 			continue
 		}

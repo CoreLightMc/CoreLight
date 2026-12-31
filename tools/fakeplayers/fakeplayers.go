@@ -1,5 +1,3 @@
-// Package fakeplayers is a plugin for testing: players that don't exist, but join, walk, dig, build, fight and chat like real ones.
-// To use it, copy this folder into the folder plugins of a server.
 package fakeplayers
 
 import (
@@ -79,23 +77,22 @@ names: []
 `
 
 func init() {
-	server.Register(server.Plugin{Name: "FakePlayers", Version: "1.0.0", Enable: enable, Disable: disable})
+	server.Register(server.Plugin{Name: "FakePlayers", Version: "1.1.0", Enable: enable, Disable: disable})
 }
 
-// seat is one fake player as long as somebody wants it, also while it's away.
 type seat struct {
 	name    string
 	role    string
 	skin    *server.Skin
 	version int64
 	ping    time.Duration
-	world   *server.World // where it starts
-	near    *server.Vec3  // nil is the spawn
-	bot     *bot          // nil while it's away
-	in      bool          // it has joined
+	world   *server.World
+	near    *server.Vec3
+	bot     *bot
+	in      bool
 	since   time.Time
 	joinAt  time.Time
-	leaveAt time.Time // zero if it stays
+	leaveAt time.Time
 }
 
 type manager struct {
@@ -105,11 +102,11 @@ type manager struct {
 	changes *changes
 
 	mu     sync.Mutex
-	seats  map[string]*seat // by the name in small letters
-	order  []*seat          // the oldest first
+	seats  map[string]*seat
+	order  []*seat
 	tokens float64
 	spoke  time.Time
-	up     uint64 // what those who are gone have sent and received
+	up     uint64
 	down   uint64
 }
 
@@ -127,9 +124,11 @@ func enable(ctx *server.Context) error {
 	if err := ctx.Config("config.yml", defaults, c); err != nil {
 		return err
 	}
-	if roles[c.Behaviour] == nil {
-		return fmt.Errorf("config.yml: there is no behaviour %q", c.Behaviour)
+	role, err := parseRole(c.Behaviour)
+	if err != nil {
+		return fmt.Errorf("config.yml: %w", err)
 	}
+	c.Behaviour = role
 	if _, ok := server.ParseGameMode(c.GameMode); !ok && c.GameMode != "" {
 		return fmt.Errorf("config.yml: there is no game mode %q", c.GameMode)
 	}
@@ -155,7 +154,7 @@ func enable(ctx *server.Context) error {
 			}
 		}
 	})
-	server.On(ctx, server.Lowest, func(e *server.PlayerDeathEvent) { // what they carry comes from nowhere
+	server.On(ctx, server.Lowest, func(e *server.PlayerDeathEvent) {
 		if m.find(e.Player) != nil {
 			e.Drops, e.XP = nil, 0
 		}
@@ -167,7 +166,7 @@ func enable(ctx *server.Context) error {
 	})
 
 	ctx.Server.AddPermission("fakeplayers.use", server.ForOps)
-	behaviours := slices.Sorted(maps.Keys(roles))
+	behaviours := roleNames()
 	word := func(w string) server.Param { return server.Param{Name: "action", Options: []string{w}} }
 	ctx.AddCommand(server.Command{
 		Name:        "fake",
@@ -203,10 +202,13 @@ func (m *manager) command(by server.CommandSender, args []string) error {
 		}
 		by.SendMessage(fmt.Sprintf("§a%d fake players leave", n))
 	case "do":
-		if len(rest) != 1 || roles[strings.ToLower(rest[0])] == nil {
-			return errors.New("the behaviours are " + strings.Join(slices.Sorted(maps.Keys(roles)), ", "))
+		if len(rest) != 1 {
+			return server.ErrUsage
 		}
-		role := strings.ToLower(rest[0])
+		role, err := parseRole(rest[0])
+		if err != nil {
+			return err
+		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		for _, s := range m.order {
@@ -239,6 +241,16 @@ func (m *manager) command(by server.CommandSender, args []string) error {
 	return nil
 }
 
+func roleNames() []string { return slices.Sorted(maps.Keys(roles)) }
+
+func parseRole(name string) (string, error) {
+	name = strings.ToLower(name)
+	if roles[name] == nil {
+		return "", fmt.Errorf("there is no behaviour %q; there are %s", name, strings.Join(roleNames(), ", "))
+	}
+	return name, nil
+}
+
 func (m *manager) add(by server.CommandSender, args []string) error {
 	if len(args) < 1 || len(args) > 3 {
 		return server.ErrUsage
@@ -249,8 +261,8 @@ func (m *manager) add(by server.CommandSender, args []string) error {
 	}
 	role := m.conf.Behaviour
 	if len(args) > 1 {
-		if role = strings.ToLower(args[1]); roles[role] == nil {
-			return errors.New("the behaviours are " + strings.Join(slices.Sorted(maps.Keys(roles)), ", "))
+		if role, err = parseRole(args[1]); err != nil {
+			return err
 		}
 	}
 	w := m.ctx.Server.DefaultWorld()
@@ -268,15 +280,15 @@ func (m *manager) add(by server.CommandSender, args []string) error {
 			w, near = to, nil
 		}
 	}
-	real := 0
+	humans := 0
 	for _, p := range m.ctx.Server.Players() {
 		if !p.Simulated() {
-			real++
+			humans++
 		}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	room := min(m.conf.Most, m.ctx.Server.Conf.MaxPlayers-m.conf.FreeSlots-real) - len(m.order)
+	room := min(m.conf.Most, m.ctx.Server.Conf.MaxPlayers-m.conf.FreeSlots-humans) - len(m.order)
 	if room <= 0 {
 		return errors.New("there is no room for more: look at max-players in server.properties, and at most and free-slots in the plugin's config.yml")
 	}
@@ -322,7 +334,6 @@ func (m *manager) seat(role string, w *server.World, near *server.Vec3) (*seat, 
 	return s, nil
 }
 
-// remove sends away the newest ones, one with a name, or all.
 func (m *manager) remove(who string) (n int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -336,13 +347,16 @@ func (m *manager) remove(who string) (n int) {
 	} else if err != nil {
 		return 0
 	}
-	for ; n < most && len(m.order) > 0; n++ {
-		m.drop(m.order[len(m.order)-1])
+	n = max(0, min(most, len(m.order)))
+	keep := len(m.order) - n
+	for _, s := range m.order[keep:] {
+		delete(m.seats, strings.ToLower(s.name))
+		m.leave(s)
 	}
+	m.order = slices.Delete(m.order, keep, len(m.order))
 	return n
 }
 
-// drop forgets a fake player. m.mu must be locked.
 func (m *manager) drop(s *seat) {
 	delete(m.seats, strings.ToLower(s.name))
 	m.order = slices.DeleteFunc(m.order, func(o *seat) bool { return o == s })
@@ -358,7 +372,6 @@ func (m *manager) leave(s *seat) {
 	}
 }
 
-// work brings players in and lets them go. It runs in the server's loop.
 func (m *manager) work() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -401,7 +414,6 @@ func (m *manager) work() {
 	}
 }
 
-// joined is called in the loop of the player.
 func (m *manager) joined(p *server.Player) {
 	if !p.Simulated() {
 		return
@@ -417,7 +429,6 @@ func (m *manager) joined(p *server.Player) {
 	m.place(s)
 }
 
-// place puts a player near the place where they shall start. m.mu must be locked.
 func (m *manager) place(s *seat) {
 	b, w, near := s.bot, s.world, s.near
 	w.Do(func() {
@@ -427,7 +438,7 @@ func (m *manager) place(s *seat) {
 		}
 		a, d := rand.Float64()*2*math.Pi, 2+rand.Float64()*8
 		to := w.SafeAt(server.Vec3{X: at.X + math.Cos(a)*d, Y: at.Y, Z: at.Z + math.Sin(a)*d})
-		if math.Abs(to.Pos.Y-at.Y) > 8 { // a hole or a cliff
+		if math.Abs(to.Pos.Y-at.Y) > 8 {
 			to.Pos = at
 		}
 		to.Yaw = rand.Float64() * 360
@@ -438,7 +449,6 @@ func (m *manager) place(s *seat) {
 	})
 }
 
-// find returns the bot that plays a player, or nil.
 func (m *manager) find(p *server.Player) *bot {
 	if !p.Simulated() {
 		return nil
@@ -451,7 +461,6 @@ func (m *manager) find(p *server.Player) *bot {
 	return nil
 }
 
-// say lets a bot write something in the chat, if there wasn't too much of it.
 func (m *manager) say(b *bot, to string) {
 	if m.conf.ChatSeconds <= 0 || len(m.conf.Messages) == 0 {
 		return

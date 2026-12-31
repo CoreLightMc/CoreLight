@@ -22,7 +22,6 @@ func newName() string {
 	return n
 }
 
-// newSkin paints a simple person, a different one each time.
 func newSkin() (*server.Skin, error) {
 	const size = 64
 	pixels := make([]byte, size*size*4)
@@ -40,12 +39,12 @@ func newSkin() (*server.Skin, error) {
 	}
 	skins := []colour{{241, 194, 160}, {224, 172, 130}, {198, 134, 86}, {141, 85, 48}, {92, 58, 36}}
 	hairs := []colour{{40, 28, 20}, {92, 60, 30}, {190, 150, 70}, {150, 60, 30}, {110, 110, 115}}
-	any := func() colour { return colour{40 + rand.IntN(180), 40 + rand.IntN(180), 40 + rand.IntN(180)} }
-	skin, hair, shirt, trousers := skins[rand.IntN(len(skins))], hairs[rand.IntN(len(hairs))], any(), any()
-	paint(0, 0, 32, 16, skin)  // head
-	paint(8, 0, 16, 8, hair)   // from above
-	paint(0, 8, 32, 11, hair)  // around the head
-	paint(24, 8, 32, 14, hair) // the back
+	random := func() colour { return colour{40 + rand.IntN(180), 40 + rand.IntN(180), 40 + rand.IntN(180)} }
+	skin, hair, shirt, trousers := skins[rand.IntN(len(skins))], hairs[rand.IntN(len(hairs))], random(), random()
+	paint(0, 0, 32, 16, skin)
+	paint(8, 0, 16, 8, hair)
+	paint(0, 8, 32, 11, hair)
+	paint(24, 8, 32, 14, hair)
 	paint(9, 12, 11, 13, colour{250, 250, 250})
 	paint(13, 12, 15, 13, colour{250, 250, 250})
 	paint(10, 12, 11, 13, colour{40, 60, 140})
