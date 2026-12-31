@@ -9,6 +9,7 @@ import (
 	"corelight/item"
 	"corelight/world"
 
+	protocol "github.com/CoreLightMc/BedrockProtocol"
 	"github.com/CoreLightMc/BedrockProtocol/nbt"
 	"github.com/CoreLightMc/BedrockProtocol/types"
 )
@@ -17,11 +18,12 @@ func nbtText(t nbt.Tag) string { s, _ := t.(nbt.String); return string(s) }
 
 // click is remembered because the client sends some twice.
 type click struct {
-	at   time.Time
-	pos  world.BlockPos
-	face int64
-	feet Vec3
-	hit  Vec3
+	at      time.Time
+	pos     world.BlockPos
+	face    int64
+	feet    Vec3
+	hit     Vec3
+	refused bool
 }
 
 func (p *Player) useItem(d *types.UseItemTransactionData) {
@@ -40,13 +42,15 @@ func (p *Player) useItem(d *types.UseItemTransactionData) {
 
 func (p *Player) clickBlock(d *types.UseItemTransactionData) {
 	pos, ok := p.reach(d.BlockPosition)
-	if d.Face < 0 || d.Face > 5 {
+	if d.Face < 0 || d.Face > 5 || d.BlockPosition == nil {
 		return
 	}
 	face := block.Face(d.Face)
 	w := p.loc.World
 	if !ok {
-		p.showAround(pos, face)
+		if _, known := p.known[pos.Chunk()]; known && p.arriving == nil && p.mode != Spectator && d.BlockPosition.Y >= world.MinY && d.BlockPosition.Y < world.MaxY {
+			p.correctClick(pos, face)
+		}
 		return
 	}
 	var hit Vec3
@@ -54,38 +58,72 @@ func (p *Player) clickBlock(d *types.UseItemTransactionData) {
 		in := func(v float64) float64 { return math.Max(0, math.Min(1, v)) }
 		hit = Vec3{X: in(h.X), Y: in(h.Y), Z: in(h.Z)}
 	}
-	now := click{time.Now(), pos, d.Face, p.loc.Pos, hit}
+	now := click{at: time.Now(), pos: pos, face: d.Face, feet: p.loc.Pos, hit: hit}
 	last := p.lastClick
-	p.lastClick = now
-	if now.at.Sub(last.at) < 100*time.Millisecond && last.pos == pos && last.face == now.face && last.feet == now.feet && Distance(last.hit, hit) < 0.003 {
+	// A retry after a refusal can be a new placement. Prediction is only a hint
+	// for filtering repeats, never permission to bypass any placement check.
+	retry := last.refused && (p.Protocol() < protocol.PROTOCOL_1_21_20 || d.ClientInteractPrediction == types.PredictedResult_SUCCESS)
+	if !retry && now.at.Sub(last.at) < 100*time.Millisecond && last.pos == pos && last.face == now.face && last.feet == now.feet && Distance(last.hit, hit) < 0.003 {
 		return
+	}
+	p.lastClick = now
+	refuse := func() {
+		p.lastClick.refused = true
+		p.correctClick(pos, face)
+		if d.ClientInteractPrediction == types.PredictedResult_SUCCESS && p.mode != Creative {
+			p.view.correctHand()
+		}
 	}
 	id := w.Block(pos)
 	if id == block.Air() {
-		p.showAround(pos, face)
+		refuse()
 		return
 	}
-	if emit(p, &PlayerInteractEvent{Player: p, World: w, Pos: pos, Block: id, Face: int(face), Item: p.HeldItem()}).Cancelled() {
-		p.showAround(pos, face)
+	event := emit(p, &PlayerInteractEvent{Player: p, World: w, Pos: pos, Block: id, Face: int(face), Item: p.HeldItem()})
+	if p.closed.Load() || p.loc.World != w {
 		return
 	}
-	if id = w.Block(pos); p.closed.Load() || p.loc.World != w || id == block.Air() {
+	if id = w.Block(pos); event.Cancelled() || id == block.Air() {
+		refuse()
 		return
 	}
 	if (!p.sneaking || p.HeldItem().Empty()) && p.useBlock(pos, id) {
 		return
 	}
 	if p.mode == Adventure && !allowed(p.HeldItem(), "CanPlaceOn", id) {
-		p.showAround(pos, face)
+		refuse()
 		return
 	}
 	if !p.pour(pos, id, face) && !p.fertilize(pos, id) && !p.light(pos, id, face) && !p.useCopper(pos, id) && !p.useOn(pos, id, face) && !p.hangPainting(pos, face) && !p.placeCrystal(pos, id) && !p.lightRocket(pos, face) && !p.spawnEgg(pos, face) {
-		p.place(pos, face, hit)
+		// World.set and Update already publish every change. Sending unchanged
+		// neighbours here can erase the next block of a bridge on the client.
+		if !p.place(pos, face, hit) && !p.closed.Load() && p.loc.World == w {
+			refuse()
+		}
+		return
 	}
 	p.showAround(pos, face)
 }
 
-// showAround sends the blocks near a click, because the client may think that something has changed there.
+// correctClick restores both possible placement positions (replace or attach).
+func (p *Player) correctClick(pos world.BlockPos, face block.Face) {
+	if id, ok := p.HeldItem().Places(); ok {
+		if _, multi := id.OtherHalf(); multi {
+			p.showAround(pos, face)
+			return
+		}
+	}
+	for _, at := range [2]world.BlockPos{pos, side(pos, face)} {
+		if _, known := p.known[at.Chunk()]; !known || at.Y < world.MinY || at.Y >= world.MaxY {
+			continue
+		}
+		if id := p.loc.World.loaded(at); id != block.Missing {
+			p.resend(at, id)
+		}
+	}
+}
+
+// Multi-block placements and special item interactions may also affect adjacent blocks.
 func (p *Player) showAround(pos world.BlockPos, face block.Face) {
 	w := p.loc.World
 	for _, at := range [2]world.BlockPos{pos, side(pos, face)} {
