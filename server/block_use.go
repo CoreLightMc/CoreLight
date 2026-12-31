@@ -23,7 +23,7 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 		if !open {
 			on = off
 		}
-		w.Sound(pos, on)
+		w.blockSound(pos, on, w.loaded(pos))
 	}
 	if n == "redstone_ore" || n == "deepslate_redstone_ore" {
 		w.change(pos, block.Of("lit_"+n))
@@ -62,12 +62,12 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 		}
 		w.pressed[pos] = w.now + wait
 		w.change(pos, id.WithBit("button_pressed_bit", true))
-		w.Sound(pos, types.LevelSoundEvent_POWER_ON)
+		w.blockSound(pos, types.LevelSoundEvent_BUTTON_CLICK_ON, w.loaded(pos))
 		w.later(wait, func() {
 			delete(w.pressed, pos)
 			if now := w.loaded(pos); now != block.Missing && now.Is(id) && now.Bit("button_pressed_bit") {
 				w.change(pos, now.WithBit("button_pressed_bit", false))
-				w.Sound(pos, types.LevelSoundEvent_POWER_OFF)
+				w.blockSound(pos, types.LevelSoundEvent_BUTTON_CLICK_OFF, w.loaded(pos))
 			}
 		})
 	case isSign(id):
@@ -78,7 +78,11 @@ func (p *Player) useBlock(pos world.BlockPos, id block.ID) (done bool) {
 		return p.useAnchor(pos, id)
 	case n == "lever":
 		w.change(pos, id.WithBit("open_bit", !id.Open()))
-		sound(!id.Open(), types.LevelSoundEvent_POWER_ON, types.LevelSoundEvent_POWER_OFF)
+		if id.Open() {
+			w.Sound(pos, types.LevelSoundEvent_POWER_OFF)
+		} else {
+			w.Sound(pos, types.LevelSoundEvent_POWER_ON)
+		}
 	case id.Name() == "minecraft:sweet_berry_bush" && id.Age() >= 2 && (id.Age() >= 3 || p.HeldItem().Name != "minecraft:bone_meal"):
 		count := id.Age() - 1 + rand.IntN(2)
 		w.change(pos, id.Grown(1))
