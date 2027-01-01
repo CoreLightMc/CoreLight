@@ -31,7 +31,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.8.6"
+	Version = "0.8.7"
 )
 
 // Server is a running server.
@@ -79,6 +79,7 @@ type Server struct {
 	recording    atomic.Pointer[recording] // nil unless timings are being taken
 	disk         *pool                     // work that waits for files
 	files        playerFiles
+	journal      journal
 	patience     time.Duration // see defaultPatience
 
 	mu          sync.RWMutex // for what follows
@@ -141,6 +142,9 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	s.memory = newMemory(conf.Performance.Memory, cpus.Available())
 	log.Info(fmt.Sprintf("Memory limit: %d MiB (%s)", s.memory.limit>>20, s.memory.reason))
 	s.files.init(s)
+	if err := s.journal.open(path); err != nil {
+		s.Log.Error("the folder of the players can't be used", "err", err)
+	}
 	s.patience = defaultPatience
 	s.loop.main, s.loop.name = true, "server"
 	s.loop.init()

@@ -227,7 +227,7 @@ func (p *Player) makeInventories() {
 		}
 	})
 	p.offHand.OnChange(func(int, item.Stack) { p.broadcastOffHand() })
-	p.countChanges(p.inv, p.armor, p.offHand)
+	p.countChanges(p.inv, p.armor, p.offHand, p.enderChest)
 }
 
 // emptyHands puts what is on the cursor, in the crafting grid and on a table back into the inventory.

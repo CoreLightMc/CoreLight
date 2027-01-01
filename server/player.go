@@ -81,6 +81,7 @@ type Player struct {
 	mode        GameMode
 	data        *playerData
 	exchanged   map[*column]struct{} // see exchange
+	with        map[*Player]struct{} // see joinPlayer
 	itemChanges int                  // counts what has changed in the inventory, the armour and the other hand
 	savedAt     time.Time
 	fetch       func() (*playerData, error) // gives what was read from the player's file
@@ -538,9 +539,15 @@ func (p *Player) store() {
 	if p.data == nil || !p.s.Conf.SavePlayerData || p.Simulated() {
 		return
 	}
+	data := p.encode()
+	p.s.files.Put(p.data.path, data)
+}
+
+// encode returns the player's data as it is now, to be written.
+func (p *Player) encode() []byte {
 	p.data.set(p)
 	p.savedAt = time.Now()
-	p.s.files.Put(p.data.path, p.data.encode())
+	return p.data.encode()
 }
 
 // ---- the world around the player

@@ -130,6 +130,12 @@ func (w *World) close() error {
 		}
 		time.Sleep(wait)
 	}
+	if err == nil && await(w.notes.until(0), patience, w.s.moved.last) { // the players' own files are written
+		b := &world.Batch{}
+		if w.s.journal.clean(w, b); b.Len() > 0 {
+			err = w.storage.Write(b, false)
+		}
+	}
 	return errors.Join(err, w.closeStorage(patience))
 }
 
@@ -241,34 +247,89 @@ func (w *World) saveLevel() {
 	})
 }
 
-func (w *World) saveChunk(pos world.ChunkPos, c *column) {
-	for _, b := range c.boxes {
-		b.store()
+func (w *World) saveChunk(pos world.ChunkPos, c *column) { w.writeTogether(nil, []*column{c}) }
+
+// writeTogether writes players and chunks in one go: after a crash the disk has all of them as they are now, or none.
+func (w *World) writeTogether(players []*Player, columns []*column) {
+	type noted struct {
+		name    string
+		data    []byte
+		release func()
 	}
-	snapshot := c.Clone()
-	for _, e := range c.entities {
-		if t := e.save(); t != nil {
-			snapshot.Entities = append(snapshot.Entities, t)
+	var notes []noted
+	for _, p := range players {
+		w.s.protect("saving a player", func() {
+			data := p.encode()
+			name := strings.ToLower(p.Name())
+			notes = append(notes, noted{name, data, w.s.files.Hold(p.data.path, data)})
+			w.s.journal.add(w, p.data.path, name, p.data.tag.GetLong(savedTag))
+		})
+	}
+	snapshots := make([]*world.Chunk, len(columns))
+	for i, c := range columns {
+		for _, b := range c.boxes {
+			b.store()
 		}
+		snapshots[i] = c.Clone()
+		for _, e := range c.entities {
+			if t := e.save(); t != nil {
+				snapshots[i].Entities = append(snapshots[i].Entities, t)
+			}
+		}
+		c.BlocksChanged, c.BiomesChanged, c.OtherChanged = false, false, false
+		c.saving++
 	}
-	c.BlocksChanged, c.BiomesChanged, c.OtherChanged = false, false, false
-	c.saving++
-	w.write("a chunk", func() error {
+	what := "a chunk"
+	if len(players) > 0 {
+		what = "players with their chunks"
+	}
+	w.write(what, func() error {
 		err := errors.New("it crashed")
 		defer func() {
-			if err != nil {
-				c.failed.Store(true)
+			for _, n := range notes { // if it failed, the files are better than nothing
+				n.release()
+			}
+			for _, c := range columns {
+				if err != nil {
+					c.failed.Store(true)
+				}
 			}
 			w.Do(func() {
-				c.saving--
-				if err == nil {
-					c.Stored = true
-				} else if c.failed.Load() {
-					c.fail()
+				for _, c := range columns {
+					c.saving--
+					if err == nil {
+						c.Stored = true
+					} else if c.failed.Load() {
+						c.fail()
+					}
+				}
+				if err != nil { // the next time they belong together again
+					for _, p := range players {
+						for _, c := range columns {
+							if p.in(w) && !p.left {
+								p.exchange(c)
+							}
+						}
+					}
 				}
 			})
 		}()
-		w.s.timed("saving", "writing chunks", func() { err = w.storage.Save(pos, snapshot, false) })
+		w.s.timed("saving", "writing chunks", func() {
+			b, id := &world.Batch{}, ""
+			if len(notes) > 0 {
+				if id, err = w.s.journal.mark(); err != nil {
+					return
+				}
+			}
+			w.s.journal.clean(w, b)
+			for _, n := range notes {
+				b.Player(n.name, append([]byte(id), n.data...))
+			}
+			for i, c := range snapshots {
+				b.Chunk(columns[i].at, c, false)
+			}
+			err = w.storage.Write(b, len(notes) > 0)
+		})
 		return err
 	})
 }
@@ -298,6 +359,7 @@ func (f *playerFiles) init(s *Server) {
 		err := writePlayer(path, data)
 		if err == nil {
 			s.moved.now()
+			s.journal.written(path, data)
 		}
 		return err
 	}

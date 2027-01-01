@@ -409,3 +409,52 @@ func TestNewestWins(t *testing.T) {
 		}
 	}
 }
+
+// What is held isn't written before it may be, whatever else happens to the file, but it's there to read.
+func TestHold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &disk{files: map[string]string{}}
+		k := files(d, nil)
+		on := func(want string) {
+			t.Helper()
+			synctest.Wait()
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			if d.files["a"] != want {
+				t.Errorf("the disk has %q, not %q", d.files["a"], want)
+			}
+		}
+		one := k.Hold("a", []byte("1"))
+		two := k.Hold("a", []byte("2"))
+		k.Put("a", []byte("3"))
+		if b, ok := k.Get("a"); !ok || string(b) != "3" {
+			t.Errorf("%q %v", b, ok)
+		}
+		on("")
+		two()
+		on("")
+		one()
+		on("3")
+		if n, _ := k.Count(); n != 0 {
+			t.Errorf("%d are left", n)
+		}
+		d.set(true) // held while it's waiting for the next try
+		k.Put("a", []byte("4"))
+		synctest.Wait()
+		free := k.Hold("a", []byte("5"))
+		d.set(false)
+		time.Sleep(time.Minute)
+		on("3")
+		if err := k.Finish(time.Second); !errors.Is(err, ErrUnfinished) && err == nil {
+			t.Error("finished with a file that is held")
+		}
+		free()
+		on("5")
+		if err := k.Finish(time.Second); err != nil {
+			t.Error(err)
+		}
+		if n, failing := k.Count(); n+failing != 0 {
+			t.Error(n, failing)
+		}
+	})
+}

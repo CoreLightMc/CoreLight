@@ -89,24 +89,45 @@ type file struct {
 	since   time.Time
 	running bool // it's being written or will be soon
 	failing bool
-	tries   int // that failed, one after the other
+	held    int  // how many wait for something else first, see Hold
+	parked  bool // it waits for that, and nothing else will start it
+	tries   int  // that failed, one after the other
 	next    time.Time
 }
 
 // Put has a file written, or deleted if data is nil. It never waits and never refuses, even if the budget is used up. data must not
 // be changed any more.
-func (k *Files) Put(name string, data []byte) { k.put(name, data, true) }
+func (k *Files) Put(name string, data []byte) { k.put(name, data, true, false) }
+
+// Hold is Put, but the file isn't written before release is called, which must happen once. Get returns the new content at once, and
+// newer content has to wait as well.
+func (k *Files) Hold(name string, data []byte) (release func()) {
+	k.put(name, data, true, true)
+	return func() {
+		k.mu.Lock()
+		f := k.waiting[name] // it can't be gone
+		f.held--
+		start := f.held == 0 && f.parked
+		if start {
+			f.parked, f.running = false, true
+		}
+		k.mu.Unlock()
+		if start {
+			k.Run(func() { k.write(f, false) })
+		}
+	}
+}
 
 // Offer is Put, but if the budget is used up, it changes nothing and returns ErrFull. What is smaller than the content that it
 // replaces is always accepted.
 func (k *Files) Offer(name string, data []byte) error {
-	if !k.put(name, data, false) {
+	if !k.put(name, data, false, false) {
 		return ErrFull
 	}
 	return nil
 }
 
-func (k *Files) put(name string, data []byte, always bool) bool {
+func (k *Files) put(name string, data []byte, always, hold bool) bool {
 	k.mu.Lock()
 	f := k.waiting[name]
 	size := int64(cap(data)+len(name)) + overhead
@@ -129,7 +150,13 @@ func (k *Files) put(name string, data []byte, always bool) bool {
 	}
 	f.data, f.size = data, size
 	f.version++
-	start := !f.running && !f.failing // or else its turn comes anyway
+	if hold {
+		f.held++
+	}
+	start := !f.running && !f.failing && !f.parked // or else its turn comes anyway
+	if start && f.held > 0 {
+		f.parked, start = true, false
+	}
 	f.running = f.running || start
 	k.mu.Unlock()
 	if start {
@@ -199,6 +226,15 @@ func (k *Files) State() State {
 func (k *Files) write(f *file, again bool) {
 	for {
 		k.mu.Lock()
+		if f.held > 0 {
+			f.running, f.parked = false, true
+			if again {
+				k.trying--
+			}
+			k.plan()
+			k.mu.Unlock()
+			return
+		}
 		data, version := f.data, f.version
 		f.writing = version
 		k.mu.Unlock()

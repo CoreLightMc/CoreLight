@@ -51,6 +51,102 @@ func (c *column) join(o *column) {
 	c.with[o], o.with[c] = struct{}{}, struct{}{}
 }
 
+// joinPlayer is join for two players, when a plugin has given something of one to the other.
+func (p *Player) joinPlayer(o *Player) {
+	if p == o || !p.keepsData() || !o.keepsData() {
+		return
+	}
+	if p.with == nil {
+		p.with = map[*Player]struct{}{}
+	}
+	if o.with == nil {
+		o.with = map[*Player]struct{}{}
+	}
+	p.with[o], o.with[p] = struct{}{}, struct{}{}
+}
+
+// move is a slot of a player or a chunk that has got more or less of an item. Plugins move items by taking them here and putting them
+// there. So if one loses something in the same tick in which another gets the same, it's taken for an exchange. Sometimes it's none,
+// and then they are saved together without need.
+type move struct {
+	p    *Player // or nil
+	c    *column // or nil
+	name string
+	more bool
+}
+
+// noteMove notes the change of a slot. Only the last thousands of one tick matter.
+func (w *World) noteMove(p *Player, c *column, before, after item.Stack) {
+	if w == nil || len(w.moves) >= 4096 || w.ReadOnly() || p != nil && !p.keepsData() || before.Equal(after) {
+		return
+	}
+	if before.SameType(after) {
+		w.moves = append(w.moves, move{p, c, after.Name, after.Count > before.Count})
+		return
+	}
+	if !before.Empty() {
+		w.moves = append(w.moves, move{p, c, before.Name, false})
+	}
+	if !after.Empty() {
+		w.moves = append(w.moves, move{p, c, after.Name, true})
+	}
+}
+
+// settleMoves finds the exchanges since the last time.
+func (w *World) settleMoves() {
+	if len(w.moves) == 0 {
+		return
+	}
+	first, mixed := w.moves[0], false
+	for _, m := range w.moves[1:] {
+		mixed = mixed || m.p != first.p || m.c != first.c
+	}
+	if mixed {
+		w.pairMoves()
+	}
+	clear(w.moves)
+	w.moves = w.moves[:0]
+}
+
+func (w *World) pairMoves() {
+	type side struct {
+		p *Player
+		c *column
+	}
+	type sides struct{ less, more []side }
+	byName := map[string]*sides{}
+	for _, m := range w.moves {
+		s := byName[m.name]
+		if s == nil {
+			s = &sides{}
+			byName[m.name] = s
+		}
+		list := &s.less
+		if m.more {
+			list = &s.more
+		}
+		if who := (side{m.p, m.c}); !slices.Contains(*list, who) {
+			*list = append(*list, who)
+		}
+	}
+	for _, s := range byName {
+		for _, a := range s.less {
+			for _, b := range s.more {
+				switch {
+				case a.p != nil && b.p != nil:
+					a.p.joinPlayer(b.p)
+				case a.p != nil:
+					a.p.exchange(b.c)
+				case b.p != nil:
+					b.p.exchange(a.c)
+				default:
+					a.c.join(b.c)
+				}
+			}
+		}
+	}
+}
+
 // trades is called before the player uses something in these chunks, and the result after it. If this has changed what the player has,
 // they are saved together.
 func (p *Player) trades(at ...world.ChunkPos) (done func()) {
@@ -69,7 +165,11 @@ func (p *Player) trades(at ...world.ChunkPos) (done func()) {
 
 // save saves the player, and what has exchanged items with them.
 func (p *Player) save() {
-	if w := p.home.Load(); w != nil && len(p.exchanged) > 0 {
+	w := p.home.Load()
+	if w != nil {
+		w.settleMoves()
+	}
+	if w != nil && len(p.exchanged)+len(p.with) > 0 {
 		w.saveTogether([]*Player{p}, nil)
 		return
 	}
@@ -78,6 +178,7 @@ func (p *Player) save() {
 
 // saveColumn saves a chunk, and what has exchanged items with it.
 func (w *World) saveColumn(c *column) {
+	w.settleMoves()
 	if len(c.by)+len(c.with) > 0 {
 		w.saveTogether(nil, []*column{c})
 		return
@@ -99,6 +200,13 @@ func (w *World) saveTogether(players []*Player, columns []*column) {
 				}
 			}
 			clear(p.exchanged)
+			for o := range p.with {
+				delete(o.with, p)
+				if !slices.Contains(players, o) {
+					players = append(players, o)
+				}
+			}
+			clear(p.with)
 			continue
 		}
 		c := columns[j]
@@ -118,14 +226,14 @@ func (w *World) saveTogether(players []*Player, columns []*column) {
 		}
 		clear(c.with)
 	}
-	for _, p := range players {
-		w.s.protect("saving a player", p.store)
-	}
-	for _, c := range columns {
-		if c.Changed() && !c.damaged && !w.ReadOnly() {
-			w.saveChunk(c.at, c)
+	columns = slices.DeleteFunc(columns, func(c *column) bool { return !c.Changed() || c.damaged })
+	if w.ReadOnly() || len(columns) == 0 && len(players) < 2 {
+		for _, p := range players {
+			w.s.protect("saving a player", p.store)
 		}
+		return
 	}
+	w.writeTogether(players, columns)
 }
 
 // setHands saves what the player is moving around at the moment: on the cursor, in the crafting grid and on a table. Normally this goes
@@ -165,6 +273,7 @@ func (p *Player) countChanges(inventories ...*Inventory) {
 		inv.OnChange(func(slot int, before item.Stack) {
 			if !before.Equal(inv.Item(slot)) {
 				p.itemChanges++
+				p.home.Load().noteMove(p, nil, before, inv.Item(slot))
 			}
 		})
 	}

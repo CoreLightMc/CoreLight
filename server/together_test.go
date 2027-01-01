@@ -1,12 +1,14 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,7 +25,13 @@ func onDisk(t *testing.T, s *Server, chests []world.BlockPos, players ...string)
 	t.Helper()
 	s.defaultWorld.disk.Wait()
 	s.files.Finish(5 * time.Second)
-	dir := t.TempDir()
+	return diamonds(t, killed(t, s), chests, players...)
+}
+
+// killed copies the files as they are, which is what a killed process leaves.
+func killed(t *testing.T, s *Server) (dir string) {
+	t.Helper()
+	dir = t.TempDir()
 	err := filepath.WalkDir(s.Path, func(path string, d os.DirEntry, err error) error {
 		rel, _ := filepath.Rel(s.Path, path)
 		switch {
@@ -41,7 +49,7 @@ func onDisk(t *testing.T, s *Server, chests []world.BlockPos, players ...string)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return diamonds(t, dir, chests, players...)
+	return dir
 }
 
 func diamonds(t *testing.T, dir string, chests []world.BlockPos, players ...string) (all int, where string) {
@@ -229,6 +237,54 @@ func TestKilled(t *testing.T) {
 	}
 }
 
+// The process dies after the world was written, but before the player's own file.
+func TestKilledBetween(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	w := s.defaultWorld
+	players, chests := square(t, s, "Anna", "Bert")
+	w.disk.Wait()
+	s.files.Finish(5 * time.Second)
+	a, b := players[0], players[1]
+	free := make(chan struct{})
+	for range s.disk.limit - 1 {
+		s.disk.add(soon, func() { <-free }) // so there is only one that works, and worlds come first
+	}
+	write := s.files.Write
+	var hold atomic.Bool
+	hold.Store(true)
+	s.files.Write = func(path string, data []byte) error {
+		if hold.Load() {
+			return errors.New("not yet")
+		}
+		return write(path, data)
+	}
+	w.Wait(func() { put(t, a, 0, chests[0], 0); put(t, b, 3, chests[0], 0); drop(t, b, 3, 20); a.save() })
+	w.disk.Wait()
+	if n, _ := s.files.Count(); n != 2 {
+		t.Errorf("%d files wait instead of 2", n)
+	}
+	dir := killed(t, s)
+	n, where := diamonds(t, dir, chests, "Anna", "Bert")
+	if n != 128 || !strings.HasPrefix(where, "Anna 0, Bert 108,") {
+		t.Errorf("%d diamonds instead of 128: %s", n, where)
+	}
+	// Everything was put in order by that, and nothing is left in the world.
+	o := start(t, dir)
+	if all, err := o.defaultWorld.storage.Players(); err != nil || len(all) != 0 {
+		t.Errorf("%d notes are left: %v", len(all), err)
+	}
+	stop(t, o)
+	// The same world on another server means nothing for its players.
+	other := killed(t, s)
+	os.RemoveAll(filepath.Join(other, "players"))
+	if n, where := diamonds(t, other, nil, "Anna", "Bert"); !strings.HasPrefix(where, "Anna 0, Bert 0,") {
+		t.Error("players came with the world:", n, where)
+	}
+	hold.Store(false)
+	close(free)
+}
+
 // The same for blocks that are placed, and for players who go to another world with what they have taken.
 func TestKilledElsewhere(t *testing.T) {
 	s := start(t, t.TempDir())
@@ -266,6 +322,66 @@ func TestKilledElsewhere(t *testing.T) {
 		p.save()
 		if c := w.chunks[at.Chunk()]; c.Changed() || len(p.exchanged)+len(c.by) > 0 {
 			t.Error("the chunk wasn't saved with the player")
+		}
+	})
+}
+
+// Plugins move items without the server knowing what they want, by taking them here and putting them there.
+func TestKilledWithPlugins(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	w := s.defaultWorld
+	names := []string{"Anna", "Bert", "Carl"}
+	players, chests := square(t, s, names...)
+	a, b, c := players[0], players[1], players[2]
+	diamonds := func(n int) item.Stack { return item.Must("diamond", n) }
+	check := func(what string) {
+		t.Helper()
+		if n, where := onDisk(t, s, chests, names...); n != 64*3 {
+			t.Errorf("%s: %d diamonds instead of %d: %s", what, n, 64*3, where)
+		}
+	}
+	w.Wait(func() { a.inv.Remove(diamonds(10)); b.inv.Add(diamonds(10)); b.save() })
+	check("from one player to another, and that one is saved")
+	w.Wait(func() { a.inv.Remove(diamonds(10)); w.Container(chests[0]).Add(diamonds(10)); a.save() })
+	check("from a player to a chest")
+	w.Wait(func() {
+		w.Container(chests[0]).Remove(diamonds(5))
+		c.enderChest.Add(diamonds(5))
+		w.saveColumn(w.column(chests[0].Chunk()))
+	})
+	check("from a chest to an ender chest")
+	w.Wait(func() {
+		w.Container(chests[0]).Remove(diamonds(5))
+		w.Container(chests[2]).Add(diamonds(5))
+		w.saveColumn(w.column(chests[2].Chunk()))
+	})
+	check("from a chest to another")
+	w.Wait(func() {
+		b.inv.Remove(diamonds(7))
+		w.DropItem(Vec3{X: 10, Y: 100, Z: 10}, diamonds(7), &Vec3{}).SetPickupDelay(-1)
+		b.save()
+	})
+	check("dropped somewhere")
+	w.Wait(func() {
+		for _, e := range w.entities {
+			if d, ok := e.(*DroppedItem); ok && d.stack.SameType(diamonds(1)) {
+				s := d.Item()
+				d.Remove()
+				c.Give(s)
+			}
+		}
+		c.save()
+	})
+	check("collected from there")
+	w.Wait(func() {}) // who has nothing to do with each other is saved alone
+	time.Sleep(100 * time.Millisecond)
+	w.Wait(func() {
+		a.inv.Add(item.Must("dirt", 1))
+		b.inv.Add(item.Must("dirt", 1))
+		w.settleMoves()
+		if len(a.with)+len(b.with)+len(a.exchanged) > 0 {
+			t.Error("two who got the same are taken for an exchange")
 		}
 	})
 }

@@ -67,6 +67,9 @@ type World struct {
 	leaving        []world.ChunkPos                   // chunks to remove from the memory, a few in every tick
 	leavingPerTick int
 	unsaved        unsaved
+	moves          []move              // see noteMove
+	settled        map[string]struct{} // notes that aren't needed any more, see journal
+	notes          pending             // those that are
 	failures       failures
 	told           func() // for who unloads the world, in the server's loop after the end
 	saveAt         int64  // so that not all worlds save in the same tick
@@ -220,6 +223,7 @@ func (s *Server) addWorld(name string, st *world.Storage) *World {
 	s.worlds[strings.ToLower(name)] = w
 	s.folders[strings.ToLower(name)] = struct{}{}
 	s.mu.Unlock()
+	s.recover(w)
 	go w.live()
 	return w
 }
@@ -465,6 +469,7 @@ func (w *World) tick() {
 		}
 	}()
 	w.happen(players)
+	w.settleMoves()                   // of plugins since the last tick
 	if w.NothingGrows == w.growthOn { // someone has changed it
 		w.SetGameplay(growth, !w.NothingGrows)
 	}

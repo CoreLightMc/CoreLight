@@ -102,7 +102,10 @@ func (w *World) box(p world.BlockPos) *blockInventory {
 	if isShulker(w.Block(p).Name()) {
 		b.accepts = func(_ int, s item.Stack) bool { return !isShulker(s.Name) }
 	}
-	b.OnChange(func(int, item.Stack) { b.dirty, c.OtherChanged = true, true })
+	b.OnChange(func(slot int, before item.Stack) {
+		b.dirty, c.OtherChanged = true, true
+		w.noteMove(nil, c, before, b.Item(slot))
+	})
 	if b.machine = newMachine(k.tile, t); b.machine != nil {
 		b.accepts = b.machine.accepts
 		b.OnChange(func(int, item.Stack) { w.machines[p] = struct{}{} })

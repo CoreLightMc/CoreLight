@@ -44,6 +44,7 @@ func (w *World) DropItem(pos Vec3, s item.Stack, motion *Vec3) *DroppedItem {
 	if !w.spawn(d) {
 		return nil
 	}
+	w.noteMove(nil, d.col, item.Stack{}, s)
 	emit(w, &ItemSpawnEvent{Item: d})
 	return d
 }
@@ -64,6 +65,14 @@ func (p *Player) throw(s item.Stack) {
 		d.delay = 40
 		p.exchange(d.col)
 	}
+}
+
+// Remove takes it out of the world.
+func (d *DroppedItem) Remove() {
+	if !d.removed && d.col != nil {
+		d.w.noteMove(nil, d.col, d.stack, item.Stack{}) // a plugin may give it to someone
+	}
+	d.body.Remove()
 }
 
 // Item is what lies there.

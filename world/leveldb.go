@@ -1,12 +1,15 @@
 package world
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"iter"
+	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"corelight/block"
 
@@ -14,6 +17,7 @@ import (
 	"github.com/df-mc/goleveldb/leveldb"
 	"github.com/df-mc/goleveldb/leveldb/filter"
 	"github.com/df-mc/goleveldb/leveldb/opt"
+	"github.com/df-mc/goleveldb/leveldb/util"
 )
 
 // The kinds of data a chunk has in the database, written after its position.
@@ -44,6 +48,14 @@ type Storage struct {
 	db     *leveldb.DB
 	blocks sync.Map // the NBT of a block state -> block.ID, as it's the same in all chunks
 	known  sync.Map
+
+	use   sync.RWMutex // locked while db is replaced
+	open  func(readOnly bool) (*leveldb.DB, error)
+	probe func() error // tells whether the disk has room
+
+	writing sync.Mutex
+	broken  error // why the last write failed
+	tried   time.Time
 }
 
 // ErrNoChunk is returned for a chunk that isn't saved in the world.
@@ -61,11 +73,11 @@ func Open(path string) (*Storage, error) {
 	}
 	o := options()
 	o.ErrorIfMissing = true
-	db, err := leveldb.OpenFile(filepath.Join(path, "db"), o)
-	if err != nil {
+	s := &Storage{Path: path, Level: l}
+	if err := s.openDB(o); err != nil {
 		return nil, fmt.Errorf("open world %s: %w", path, err)
 	}
-	return &Storage{Path: path, Level: l, db: db}, nil
+	return s, nil
 }
 
 // Create makes an empty world in a new folder.
@@ -73,15 +85,22 @@ func Create(path string, l *Level) (*Storage, error) {
 	if err := l.save(path); err != nil {
 		return nil, err
 	}
-	db, err := leveldb.OpenFile(filepath.Join(path, "db"), options())
-	if err != nil {
+	s := &Storage{Path: path, Level: l}
+	if err := s.openDB(options()); err != nil {
 		return nil, fmt.Errorf("create world %s: %w", path, err)
 	}
-	return &Storage{Path: path, Level: l, db: db}, nil
+	return s, nil
 }
 
 // Close closes the database. Chunks must have been saved before.
-func (s *Storage) Close() error { return s.db.Close() }
+func (s *Storage) Close() error {
+	s.use.Lock()
+	defer s.use.Unlock()
+	if s.db == nil {
+		return errNotOpen
+	}
+	return s.db.Close()
+}
 
 func (s *Storage) report(format string, a ...any) {
 	msg := fmt.Sprintf(format, a...)
@@ -96,6 +115,11 @@ func chunkKey(p ChunkPos, kind ...byte) []byte {
 }
 
 func (s *Storage) get(key []byte) ([]byte, error) {
+	s.use.RLock()
+	defer s.use.RUnlock()
+	if s.db == nil {
+		return nil, errNotOpen
+	}
 	b, err := s.db.Get(key, nil)
 	if errors.Is(err, leveldb.ErrNotFound) {
 		return nil, nil
@@ -106,17 +130,33 @@ func (s *Storage) get(key []byte) ([]byte, error) {
 // Chunks lists the positions of all chunks in the world.
 func (s *Storage) Chunks() iter.Seq[ChunkPos] {
 	return func(yield func(ChunkPos) bool) {
-		it := s.db.NewIterator(nil, nil)
-		defer it.Release()
-		for it.Next() {
-			if k := it.Key(); len(k) == 9 && (k[8] == keyVersion || k[8] == keyOldVersion) {
-				p := ChunkPos{int32(binary.LittleEndian.Uint32(k)), int32(binary.LittleEndian.Uint32(k[4:]))}
-				if !yield(p) {
-					return
-				}
+		var all []ChunkPos
+		s.scan(nil, func(k, _ []byte) {
+			if len(k) == 9 && (k[8] == keyVersion || k[8] == keyOldVersion) {
+				all = append(all, ChunkPos{int32(binary.LittleEndian.Uint32(k)), int32(binary.LittleEndian.Uint32(k[4:]))})
+			}
+		})
+		for _, p := range all {
+			if !yield(p) {
+				return
 			}
 		}
 	}
+}
+
+// scan calls f with everything in a part of the database. f must not use the Storage.
+func (s *Storage) scan(part *util.Range, f func(key, value []byte)) error {
+	s.use.RLock()
+	defer s.use.RUnlock()
+	if s.db == nil {
+		return errNotOpen
+	}
+	it := s.db.NewIterator(part, nil)
+	defer it.Release()
+	for it.Next() {
+		f(it.Key(), it.Value())
+	}
+	return it.Error()
 }
 
 type cursor struct{ b []byte }
@@ -456,10 +496,108 @@ func appendTags(tags []*nbt.Compound) (b []byte) {
 	return b
 }
 
+// Batch is a number of changes that are written together: after a crash or a power failure the world has all of them or none.
+type Batch struct{ leveldb.Batch }
+
 // Save writes the changed parts of a chunk, and all of it if it isn't Stored. all writes everything in any case.
 func (s *Storage) Save(pos ChunkPos, c *Chunk, all bool) error {
+	b := &Batch{}
+	b.Chunk(pos, c, all)
+	if err := s.Write(b, false); err != nil {
+		return fmt.Errorf("save chunk %d %d: %w", pos.X, pos.Z, err)
+	}
+	return nil
+}
+
+// Write writes the changes. With sync it returns when they are really on the disk, with all that was written before, and not only
+// with the operating system.
+func (s *Storage) Write(b *Batch, sync bool) error {
+	return s.write(func() error { return s.db.Write(&b.Batch, &opt.WriteOptions{Sync: sync}) })
+}
+
+// write calls f to write something. After a failure, such as a full disk, the database refuses everything for ever. So it's closed and
+// opened again as soon as the disk has room. Until then it's only read.
+func (s *Storage) write(f func() error) error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	if s.broken != nil {
+		if time.Since(s.tried) < time.Second {
+			return s.broken
+		}
+		if err := s.renew(); err != nil {
+			s.broken, s.tried = err, time.Now()
+			return err
+		}
+	}
+	s.broken = f()
+	return s.broken
+}
+
+func (s *Storage) renew() error {
+	if err := s.probe(); err != nil {
+		return err
+	}
+	s.use.Lock() // who wants to read waits a moment
+	defer s.use.Unlock()
+	if s.db != nil {
+		s.db.Close() // what it says is known already
+	}
+	db, err := s.open(false)
+	if err != nil {
+		db, _ = s.open(true)
+	}
+	s.db = db
+	return err
+}
+
+// room tells whether a few megabytes can be written to a folder, which is what the database needs for its next steps.
+func room(dir string) error {
+	f, err := os.CreateTemp(dir, "room-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	part := make([]byte, 1<<20)
+	for range 8 {
+		if _, err = f.Write(part); err != nil {
+			break
+		}
+	}
+	return errors.Join(err, f.Close())
+}
+
+// openDB opens the database of the world in a folder.
+func (s *Storage) openDB(o *opt.Options) (err error) {
+	s.open = func(readOnly bool) (*leveldb.DB, error) {
+		o := options()
+		o.ErrorIfMissing, o.ReadOnly = true, readOnly
+		return leveldb.OpenFile(filepath.Join(s.Path, "db"), o)
+	}
+	s.probe = func() error { return room(s.Path) }
+	s.db, err = leveldb.OpenFile(filepath.Join(s.Path, "db"), o)
+	return err
+}
+
+var errNotOpen = errors.New("the database of the world couldn't be opened again")
+
+const keyPlayer = "CoreLightPlayer_"
+
+// Player notes what a player has, in the format of the caller, until Forget.
+func (b *Batch) Player(name string, data []byte) { b.Put([]byte(keyPlayer+name), data) }
+
+// Forget removes what Player has noted.
+func (b *Batch) Forget(name string) { b.Delete([]byte(keyPlayer + name)) }
+
+// Players returns what Player has noted.
+func (s *Storage) Players() (map[string][]byte, error) {
+	out := map[string][]byte{}
+	err := s.scan(util.BytesPrefix([]byte(keyPlayer)), func(k, v []byte) { out[string(k[len(keyPlayer):])] = bytes.Clone(v) })
+	return out, err
+}
+
+// Chunk adds the changed parts of a chunk, as Save does.
+func (w *Batch) Chunk(pos ChunkPos, c *Chunk, all bool) {
 	all = all || !c.Stored
-	w := &leveldb.Batch{}
 	w.Put(chunkKey(pos, keyVersion), []byte{chunkVersion})
 	if all || c.BlocksChanged {
 		for i, sub := range c.Subs {
@@ -509,10 +647,6 @@ func (s *Storage) Save(pos ChunkPos, c *Chunk, all bool) error {
 	w.Delete(chunkKey(pos, keyBiomeColours))
 	w.Delete(chunkKey(pos, keyLegacy))
 	w.Delete(chunkKey(pos, keyOldVersion))
-	if err := s.db.Write(w, nil); err != nil {
-		return fmt.Errorf("save chunk %d %d: %w", pos.X, pos.Z, err)
-	}
-	return nil
 }
 
 // SaveLevel writes level.dat.
@@ -526,5 +660,5 @@ func (s *Storage) Map(id int64) ([]byte, error) { return s.get(fmt.Appendf(nil, 
 
 // SaveMap writes the data of a map.
 func (s *Storage) SaveMap(id int64, b []byte) error {
-	return s.db.Put(fmt.Appendf(nil, "map_%d", id), b, nil)
+	return s.write(func() error { return s.db.Put(fmt.Appendf(nil, "map_%d", id), b, nil) })
 }

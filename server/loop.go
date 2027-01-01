@@ -332,7 +332,7 @@ func (p *Player) cross() {
 	}
 	if p.home.Load() != nil {
 		p.s.protect("world change", p.disappear) // whatever happens, the player must arrive somewhere
-		if len(p.exchanged) > 0 {
+		if p.home.Load().settleMoves(); len(p.exchanged)+len(p.with) > 0 {
 			p.s.protect("saving a player", p.save)
 		}
 	}

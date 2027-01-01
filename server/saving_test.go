@@ -386,7 +386,10 @@ func TestChunksSurviveFailures(t *testing.T) {
 	w.Wait(func() {
 		w.SetBlock(at, block.Of("stone"))
 		w.chunks[at.Chunk()].BiomesChanged = true
-		w.storage.Close() // now every write fails
+		w.storage.Close() // now every write fails, and it can't be opened again either
+		if err := os.Rename(filepath.Join(w.storage.Path, "db"), filepath.Join(w.storage.Path, "gone")); err != nil {
+			t.Error(err)
+		}
 		w.Save()
 	})
 	w.disk.Wait()

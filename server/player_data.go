@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -288,6 +289,7 @@ func (d *playerData) set(p *Player) {
 	d.tag.SetTag("Rotation", nbt.NewList(nbt.Float(l.Yaw), nbt.Float(l.Pitch)))
 	d.tag.SetString("Level", l.World.Name())
 	d.tag.SetInt("playerGameType", int64(p.mode))
+	d.tag.SetLong(savedTag, max(time.Now().UnixNano(), d.tag.GetLong(savedTag)+1))
 	now := time.Now().UnixMilli()
 	if d.tag.GetLong("firstPlayed") == 0 {
 		d.tag.SetLong("firstPlayed", now)
@@ -309,5 +311,31 @@ func writePlayer(path string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return writeFile(path, buf.Bytes())
+	return writeSafe(path, buf.Bytes())
+}
+
+// writeSafe is writeFile that returns when the file is really on the disk, so that not even a power failure leaves half of it.
+func writeSafe(path string, b []byte) error {
+	tmp := path + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	if runtime.GOOS != "windows" { // the new name; Windows can't do that
+		if d, err := os.Open(filepath.Dir(path)); err == nil {
+			d.Sync()
+			d.Close()
+		}
+	}
+	return nil
 }
