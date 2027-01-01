@@ -231,11 +231,15 @@ func (p *Player) SendForm(f Form) {
 	p.sendForm(f)
 }
 
+// mostForms is how many forms of a player can wait for an answer.
+const mostForms = 100
+
 func (p *Player) sendForm(f Form) {
 	p.ui.Lock()
 	p.formID++
 	id := p.formID
 	p.forms[id] = f
+	delete(p.forms, id-mostForms) // or a client that never answers would fill the memory
 	p.ui.Unlock()
 	data := toJSON(f.json())
 	p.onceThere(func() { p.Send(packet.ModalFormRequestPacket_Create(id, data)) })

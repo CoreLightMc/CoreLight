@@ -10,6 +10,7 @@ import (
 // Task is something a plugin has planned. It runs in the server's loop; use Player.Do and World.Do in it to work with those.
 type Task struct {
 	ctx    *Context
+	at     Place // what the work is for, if it's only for that
 	next   int64
 	number int64 // those of the same tick run in the order in which they were made
 	period int64
@@ -39,12 +40,14 @@ type Place interface{ Do(func()) bool }
 // LaterFor is Later for work with a player or world: f runs in the right loop, wherever the player is by then. If the
 // player has left or the world is closed, f doesn't run.
 func (c *Context) LaterFor(at Place, ticks int64, f func()) *Task {
-	return c.Later(ticks, func() { at.Do(c.guarded(at, f)) })
+	t := &Task{ctx: c, at: at, run: func() { at.Do(c.guarded(at, f)) }}
+	c.add(t, ticks)
+	return t
 }
 
 // EveryFor is Every for work with a player or world. It ends by itself when the player leaves or the world is closed.
 func (c *Context) EveryFor(at Place, ticks int64, f func()) *Task {
-	t := &Task{ctx: c, period: max(1, ticks)}
+	t := &Task{ctx: c, at: at, period: max(1, ticks)}
 	work := c.guarded(at, func() {
 		if !t.done.Load() {
 			f()
@@ -95,6 +98,24 @@ func (c *Context) add(t *Task, delay int64) {
 	s.taskNumber++
 	t.number = s.taskNumber
 	heap.Push(&s.tasks, t)
+}
+
+// forgetTasks drops the tasks for a player who has left or a world that is closed. They couldn't run any more, but would keep it in
+// memory until they are due.
+func (s *Server) forgetTasks(at Place) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	before := len(s.tasks)
+	s.tasks = slices.DeleteFunc(s.tasks, func(t *Task) bool {
+		if t.at != at {
+			return false
+		}
+		t.done.Store(true)
+		return true
+	})
+	if len(s.tasks) < before {
+		heap.Init(&s.tasks)
+	}
 }
 
 // finishWork waits for the Async and Compute work of all plugins.

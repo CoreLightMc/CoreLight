@@ -442,6 +442,7 @@ func (p *Player) leave(reason string) {
 		p.mail.mu.Lock()
 		p.mail.shut = true
 		p.mail.mu.Unlock()
+		s.forgetTasks(p)
 		close(p.hasLeft)
 	}()
 	p.stay()

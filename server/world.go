@@ -284,6 +284,9 @@ func (w *World) live() {
 	w.stopGameplay()
 	w.finish(w.s)
 	w.s.protect("closing world "+w.folder, func() { w.err = w.close() })
+	// Nothing may keep the closed world in memory.
+	loops.Delete(w.id.Load())
+	w.s.forgetTasks(w)
 	close(w.ended)
 	w.s.open.Done()
 }

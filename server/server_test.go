@@ -19,6 +19,7 @@ import (
 	"corelight/world"
 
 	protocol "github.com/CoreLightMc/BedrockProtocol"
+	"github.com/CoreLightMc/BedrockProtocol/packet"
 )
 
 // The tests also find out whether something is used in the wrong loop.
@@ -228,6 +229,23 @@ func TestForms(t *testing.T) {
 		if ok := x.f.answer(p, []byte(x.data)); ok != x.ok || !reflect.DeepEqual(got, x.want) {
 			t.Errorf("%s: %v %v", x.data, ok, got)
 		}
+	}
+	// A client that never answers doesn't fill the memory, and its last form still works.
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	p = fake(s, "Silent")
+	p.forms = map[int64]Form{}
+	for range 5 * mostForms {
+		p.sendForm(menu)
+	}
+	if len(p.forms) != mostForms {
+		t.Errorf("%d forms are waiting", len(p.forms))
+	}
+	got = nil
+	data := "1"
+	p.formResponse(&packet.ModalFormResponsePacket{FormId: p.formID, FormData: &data})
+	if len(got) != 1 || len(p.forms) != mostForms-1 {
+		t.Errorf("the last form wasn't answered: %v", got)
 	}
 }
 

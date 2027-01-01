@@ -3,12 +3,14 @@ package server
 import (
 	"fmt"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"weak"
 
 	"corelight/block"
 	"corelight/item"
@@ -233,5 +235,70 @@ func TestWandering(t *testing.T) {
 		if p.Do(func() {}) {
 			t.Errorf("%s still takes work", p.Name())
 		}
+	}
+}
+
+// A closed world and a player who has left must not stay in memory, not even with tasks that are due much later.
+func TestNothingIsKept(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	ctx := testPlugin(s)
+	worlds, players := []weak.Pointer[World]{}, []weak.Pointer[Player]{}
+	func() { // so that the test itself has nothing afterwards
+		for i := range 3 {
+			var w *World
+			s.Wait(func() { w, _ = s.CreateWorld(fmt.Sprint("arena", i), "flat", "", 1) })
+			name := fmt.Sprint("Guest", i)
+			c, _ := simulate(t, s, name, 0)
+			eventually(t, "joining", func() bool { return s.Player(name) != nil })
+			p := s.Player(name)
+			worlds, players = append(worlds, weak.Make(w)), append(players, weak.Make(p))
+			p.Do(func() { p.Teleport(w.SpawnLocation()) })
+			eventually(t, "going to the world", func() bool {
+				there := make(chan bool, 1)
+				return p.World() == w && p.Do(func() { there <- p.arriving == nil }) && <-there
+			})
+			for _, at := range []Place{p, w} {
+				ctx.LaterFor(at, 1_000_000, func() { t.Error("a task ran for something that is gone") })
+				ctx.EveryFor(at, 1_000_000, func() { t.Error("a task ran for something that is gone") })
+			}
+			c.Leave()
+			<-c.Done()
+			<-p.hasLeft
+			closed := make(chan error, 1)
+			s.Wait(func() {
+				if err := s.UnloadWorld(w, func(err error) { closed <- err }); err != nil {
+					closed <- err
+				}
+			})
+			if err := <-closed; err != nil {
+				t.Error(err)
+			}
+		}
+	}()
+	other := ctx.Later(1_000_000, func() {})
+	s.mu.Lock()
+	if len(s.tasks) != 1 || s.tasks[0] != other {
+		t.Errorf("%d tasks are left instead of one", len(s.tasks))
+	}
+	s.mu.Unlock()
+	kept := func() (n int) {
+		for _, w := range worlds {
+			if w.Value() != nil {
+				n++
+			}
+		}
+		for _, p := range players {
+			if p.Value() != nil {
+				n++
+			}
+		}
+		return n
+	}
+	for end := time.Now().Add(10 * time.Second); kept() > 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("%d of %d closed worlds and players who left are still in memory", kept(), len(worlds)+len(players))
+		}
+		runtime.GC()
 	}
 }
