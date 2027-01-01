@@ -48,4 +48,4 @@ func lamps(ctx *server.Context, lamp block.ID) {
 
 `Looks: []block.Look{{Texture: …, Light: 15}}` defines appearance 1; appearance 0 is the base block.
 
-If a custom block's plugin is removed, the blocks remain in the world but appear as unknown blocks to players. Restoring the plugin restores the blocks' appearance.
+If a custom block's plugin is removed, the blocks remain in the world but appear as unknown blocks to players. Restoring the plugin restores the blocks' appearance. Its items stay in the chests and other blocks they are in; if such a block is broken meanwhile, they lie there as dropped items once the plugin is back.

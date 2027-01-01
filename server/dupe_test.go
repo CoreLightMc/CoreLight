@@ -164,3 +164,82 @@ func TestCauldronTakesOne(t *testing.T) {
 		}
 	})
 }
+
+// What an enchanting table offers is for the item that lies on it. A changed client may exchange it in the same request.
+func TestOfferIsForOneItem(t *testing.T) {
+	s, c := setup(t, 766)
+	defer stop(t, s)
+	s.defaultWorld.Wait(func() {
+		p := c.p
+		field(p)
+		c.table("enchanting_table")
+		p.setXP(30, 0)
+		p.inv.Clear()
+		p.view.table.SetItem(0, item.Must("wooden_sword", 1))
+		p.view.table.SetItem(1, item.Must("lapis_lazuli", 10))
+		rich := item.Must("diamond_sword", 1).WithEnchantment(item.Sharpness, 5)
+		for _, other := range []item.Stack{rich, item.Must("stick", 1), item.Must("diamond_sword", 1)} {
+			p.inv.SetItem(3, other)
+			p.view.flush()
+			thing, powder := types.ContainerUIIds_ENCHANTING_INPUT, types.ContainerUIIds_ENCHANTING_MATERIAL
+			for id, o := range p.view.table.offers {
+				swapped := c.known(thing, 14)
+				swapped.StackId = c.next - 2
+				if c.ask(&types.SwapStackRequestAction{Slot1: c.known(thing, 14), Slot2: c.known(hotbar, 3)}, craft(id, 1), use(1, swapped), use(int64(o.cost), c.known(powder, 15)), c.made(1, 5)) {
+					t.Errorf("the offer for a wooden sword made %v %v", p.inv.Item(5), p.inv.Item(5).NBT)
+				}
+			}
+		}
+	})
+}
+
+// When what they are in is broken, they must still be there as soon as their plugin is back.
+func TestUnknownItemsOutliveTheirBlock(t *testing.T) {
+	s, _ := setup(t, 766)
+	defer stop(t, s)
+	w := s.defaultWorld
+	w.Wait(func() {
+		gone := item.Must("stone", 7).Save(3).SetString("Name", "other:block")
+		gone.SetTag("Block", nbt.NewCompound().SetString("name", "other:block").SetTag("states", nbt.NewCompound()).SetInt("version", 18153475))
+		at := pos(8, 64, 10)
+		for name, tag := range map[string]string{"chest": "Items", "furnace": "Items", "jukebox": "RecordItem", "lectern": "book", "frame": "Item"} {
+			c := w.column(at.Chunk())
+			c.Entities = nil
+			w.SetBlock(at, block.Of(name))
+			tile := w.tileOf(at, w.Block(at))
+			if tag == "Items" {
+				tile.SetTag(tag, nbt.NewList(gone.Clone()))
+			} else {
+				tile.SetTag(tag, gone.Clone())
+			}
+			if name == "furnace" {
+				gone.SetByte("Slot", 1)
+				tile.SetTag(tag, nbt.NewList(gone.Clone()))
+			}
+			w.SetTile(at, tile)
+			w.fallApart(at, w.Block(at))
+			w.takeEntities(c)
+			if len(c.Entities) != 1 {
+				t.Errorf("%s: %d things are left in the chunk", name, len(c.Entities))
+				continue
+			}
+			// Now the block is known.
+			c.Entities[0].GetCompoundTag("Item").SetString("Name", "minecraft:stone").SetTag("Block", item.Must("stone", 1).Save(-1).GetCompoundTag("Block"))
+			before := 0
+			for range w.items() {
+				before++
+			}
+			w.takeEntities(c)
+			after, n := 0, 0
+			for d := range w.items() {
+				if after++; d.stack.Name == "minecraft:stone" && d.life < 0 {
+					n += d.stack.Count
+					d.Remove()
+				}
+			}
+			if n != 7 || after != before+1 || len(c.Entities) != 0 {
+				t.Errorf("%s: %d of 7 came back", name, n)
+			}
+		}
+	})
+}

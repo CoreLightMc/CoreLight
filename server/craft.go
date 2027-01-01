@@ -60,7 +60,8 @@ type openTable struct {
 	w    *World
 	pos  world.BlockPos
 
-	offers map[int64]enchantOffer // of an enchanting table, by the number that the client uses
+	offers  map[int64]enchantOffer // of an enchanting table, by the number that the client uses
+	offered item.Stack             // what they are for
 }
 
 type enchantOffer struct {
@@ -342,7 +343,7 @@ func (w *World) shelves(p world.BlockPos) (n int) {
 func (p *Player) offerEnchantments(t *openTable) {
 	options := item.EnchantOptions(t.Item(0), p.enchantSeed, t.w.shelves(t.pos))
 	options = emit(p, &PlayerEnchantOptionsEvent{Player: p, World: t.w, Pos: t.pos, Item: t.Item(0), Options: options}).Options
-	t.offers = map[int64]enchantOffer{}
+	t.offers, t.offered = map[int64]enchantOffer{}, t.Item(0)
 	list := []*types.EnchantOption{}
 	last := int64(item.ForProtocol(int32(p.Protocol())).LastEnchantment())
 	for i, o := range options[:min(len(options), 3)] {
@@ -367,6 +368,9 @@ func (t *transaction) enchant(id int64) error {
 	in := t.at(0)
 	if !ok || in.Empty() {
 		return fmt.Errorf("the table doesn't offer %d", id)
+	}
+	if !in.SameType(table.offered) { // another one was put in its place in this request
+		return fmt.Errorf("the offer is for %s", table.offered.Name)
 	}
 	in.Count = 1
 	free := p.mode == Creative

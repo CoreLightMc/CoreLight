@@ -349,6 +349,11 @@ func (w *World) contents(p world.BlockPos, id block.ID) (out []item.Stack) {
 				b.SetItem(i, item.Stack{})
 			}
 		}
+		for i, tag := range b.unknown {
+			w.leaveUnknown(p, tag)
+			delete(b.unknown, i)
+			b.dirty = true
+		}
 		if f, ok := b.machine.(*furnace); ok {
 			w.DropXP(middle(p), f.xp)
 			f.xp = 0
@@ -358,7 +363,9 @@ func (w *World) contents(p world.BlockPos, id block.ID) (out []item.Stack) {
 	t := w.Tile(p)
 	load := func(tag *nbt.Compound) {
 		if tag.Len() > 0 {
-			if s, _, err := item.Load(tag); err == nil && !s.Empty() {
+			if s, _, err := item.Load(tag); err != nil {
+				w.leaveUnknown(p, tag)
+			} else if !s.Empty() {
 				out = append(out, s)
 			}
 		}
@@ -427,4 +434,16 @@ func keepTile(s item.Stack, t *nbt.Compound) item.Stack {
 		}
 	}
 	return s
+}
+
+// leaveUnknown lets an item that this server doesn't know lie where its block was. Nobody sees it, but it's saved with the chunk, and it's
+// there again when the chunk is loaded by a server that knows it, for example because the plugin it belongs to is back.
+func (w *World) leaveUnknown(p world.BlockPos, tag *nbt.Compound) {
+	c, at := w.column(p.Chunk()), middle(p)
+	t := tag.Clone()
+	t.Remove("Slot")
+	c.Entities = append(c.Entities, nbt.NewCompound().SetString("identifier", "minecraft:item").SetTag("Item", t).
+		SetTag("Pos", nbt.NewList(nbt.Float(at.X), nbt.Float(at.Y), nbt.Float(at.Z))).
+		SetTag("Motion", nbt.NewList(nbt.Float(0), nbt.Float(0), nbt.Float(0))).SetShort("Age", neverAge).SetShort("PickupDelay", 10))
+	c.OtherChanged = true
 }
