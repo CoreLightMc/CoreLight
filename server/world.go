@@ -207,6 +207,9 @@ func (s *Server) addWorld(name string, st *world.Storage) *World {
 		time: st.Level.Time()}
 	log := s.Log.With("world", name)
 	st.Report = func(problem string) { log.Warn("problem in the map", "problem", problem) }
+	if st.Lost {
+		log.Error("a part of what was saved last in this world was damaged on the disk and is missing now, so some chunks may be as they were earlier. That happens after a power failure or with a faulty disk. Look at the world, and put back a backup if it isn't right")
+	}
 	w.readOnly.Store(slices.ContainsFunc(s.Conf.ReadOnlyWorlds, func(n string) bool { return strings.EqualFold(n, name) }))
 	kind, options := st.Level.Generator()
 	var err error

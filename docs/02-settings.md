@@ -15,6 +15,9 @@ Everything is in the server directory (`run`). Restart the server after modifyin
 | `plugin_data/` | Plugin data files |
 | `cache/` | The server built with the plugins. It may be deleted while the server is off. |
 | `ops.txt`, `white-list.txt`, `bans.json`, `banned-ips.json` | Operators, whitelist, bans and banned addresses |
+| `permissions.yml` | Who may do what; [below](#permissions) |
+| `server.log`, `errors.log` | Everything that the console showed, and only the warnings and errors of it; [when something goes wrong](#when-something-goes-wrong) |
+| `crashes/` | A report for each crash and each time the memory ran out |
 
 ## server.properties
 
@@ -109,7 +112,7 @@ It's off by default because unwatered farmland in built worlds turns into dirt. 
 |---|---|
 | `/help`, `/list`, `/version`, `/plugins`, `/status` | Information |
 | `/timings` | Measures which world, plugin and part of the game needs the time; [Performance](20-performance.md) |
-| `/op`, `/deop`, `/kick`, `/ban`, `/pardon`, `/banlist`, `/ban-ip`, `/pardon-ip`, `/whitelist` | Player administration |
+| `/op`, `/deop`, `/permission`, `/kick`, `/ban`, `/pardon`, `/banlist`, `/ban-ip`, `/pardon-ip`, `/whitelist` | Player administration |
 | `/me`, `/tell`, `/say`, `/title` | Messaging |
 | `/gamemode`, `/defaultgamemode`, `/spawnpoint`, `/give`, `/clear`, `/enchant`, `/effect`, `/xp`, `/kill` | Players |
 | `/tp`, `/world`, `/setworldspawn`, `/time`, `/difficulty`, `/seed`, `/particle` | Worlds |
@@ -121,3 +124,48 @@ In commands, `@s` means yourself: `/give @s diamond 5`. Behind a proxy, `/ban-ip
 Create a new world with `/world create terrain normal` (use an English name) and visit it with `/world tp terrain`. `/world grow terrain on` enables plant growth until shutdown.
 
 `/clearentities npcs` and `texts` also remove NPCs and floating text saved in the world itself.
+
+## Permissions
+
+Every command has the permission `corelight.command.<name>`, such as `corelight.command.kick`. Operators have them all; everyone has those of `/help`, `/list`, `/version`, `/plugins`, `/me` and `/tell`. Commands that work on other players as well have a second one for that: with `corelight.command.gamemode`, but without `corelight.command.gamemode.other`, a player can only change their own game mode. Whoever has the first also has the second, unless it is taken away. These are `gamemode`, `give`, `clear`, `tp`, `spawnpoint`, `kill`, `effect`, `enchant` and `xp`.
+
+| Command | What it does |
+|---|---|
+| `/permission give <player> <permission>` | Gives a permission; the player needn't be online |
+| `/permission take <player> <permission>` | Takes it away, even from an operator |
+| `/permission reset <player> <permission>` | Back to the default |
+| `/permission check <player> <permission>` | Says whether an online player has it, and why |
+| `/permission list [text]` | All permissions, those of plugins too, and who has them by default |
+| `/permission reload` | Reads `permissions.yml` again |
+
+Names may end in `.*`: `corelight.command.*` stands for all commands. The same can be written into `permissions.yml`, also for everyone or for all operators:
+
+```yaml
+everyone:
+  - corelight.command.seed
+operators:
+  - -corelight.command.stop        # the minus takes it away
+players:
+  Steve:
+    - corelight.command.gamemode
+    - -corelight.command.gamemode.other
+```
+
+What fits best counts: first what a plugin has set for the player, then the player's own lines, then those for operators or everyone, then the default. Names that begin with `pocketmine.command.`, as up to v0.8.9, still work.
+
+## When something goes wrong
+
+`errors.log` has all warnings and errors. Most of them come with a line `What to do`. If the same problem happens again and again, it's written a few times and then only counted.
+
+| What happened | Where it is |
+|---|---|
+| The server ended by itself: a crash, no memory, or something ended it from outside | In the console and in `errors.log`, either at once or at the next start, with the cause, the plugin it came from, and the time of the last sign of life. The report is in `crashes/`. |
+| The memory is nearly used up | A warning, and `crashes/memory-….txt` with the parts of the program that have it. [Memory](20-performance.md#when-memory-runs-out) |
+| The server or a world doesn't react | After 10 seconds `errors.log` says which world is stuck, in which code and because of which plugin |
+| A plugin crashes in an event, command or task | The server goes on; `errors.log` has the plugin and the place in its code |
+| The disk is nearly full | A warning below 1 GB, and an error below 200 MB |
+| A world was damaged on the disk | If it can't be opened, the server says so and doesn't start. If only a part of the last saving is missing, it starts and `errors.log` names the world. |
+| The server doesn't start: port in use, wrong settings, database not reachable | The last lines in the console and in `errors.log` |
+| Someone stopped it | `Stopping CoreLight:` and by whom or why |
+
+A server that is ended from outside can't save. Stop it with `stop`. If the system ends it because the whole computer has no memory left, lower `memory` under `performance` in `corelight.yml`.

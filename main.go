@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -13,6 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	"corelight/crash"
+	"corelight/internal/computer"
 	"corelight/launcher"
 	"corelight/pluginbuild"
 	"corelight/pluginhost"
@@ -28,6 +31,10 @@ func main() {
 		fmt.Println(built)
 		return
 	}
+	if dir := os.Getenv(crash.Variable); dir != "" {
+		tellDeath(dir)
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
 		os.Exit(pluginbuild.Command(os.Args[2:]))
 	}
@@ -41,6 +48,9 @@ func main() {
 		os.Exit(1)
 	}
 	log := slog.New(out)
+	if d := crash.Last(dir); d != nil {
+		d.Log(log, true)
+	}
 	if built == "" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		program := launcher.Prepare(ctx, dir, log)
@@ -73,13 +83,23 @@ func main() {
 		closeLog()
 		return
 	}
+	watch, err := crash.Start(dir, server.Version)
+	if errors.Is(err, computer.ErrHeld) {
+		log.Error("the server couldn't start, because another CoreLight is already running in this folder. Stop that one first")
+		closeLog()
+		os.Exit(1)
+	} else if err != nil {
+		log.Warn("if the server ends without being stopped, the log may not say why", "err", err)
+	}
 	pluginhost.Load(dir, log)
 	s, err := server.Start(dir, log)
 	if err != nil {
 		log.Error("the server couldn't start", "err", err)
+		watch.End()
 		closeLog()
 		os.Exit(1)
 	}
+	go follow(s, watch)
 	if s.Conf.Debug {
 		out.level.Set(slog.LevelDebug)
 	}
@@ -93,10 +113,53 @@ func main() {
 	}()
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	if !signal.Ignored(syscall.SIGHUP) { // the terminal was closed; with nohup that doesn't matter
+		signal.Notify(sig, syscall.SIGHUP)
+	}
 	go func() {
-		<-sig
-		s.Stop()
+		name := map[os.Signal]string{os.Interrupt: "Ctrl+C or the panel", syscall.SIGTERM: "the system or the panel", syscall.SIGHUP: "the terminal, which was closed"}[<-sig]
+		s.StopBecause("asked for by " + name)
 	}()
 	<-s.Stopped()
+	watch.End()
 	closeLog()
+}
+
+// tellDeath is what the program does that waits for the end of the server.
+func tellDeath(dir string) {
+	d := crash.Wait(dir)
+	if d == nil {
+		return
+	}
+	if out, closeLog, err := openLog(dir); err == nil {
+		d.Log(slog.New(out), false)
+		closeLog()
+	}
+}
+
+// follow notes how the server is doing, for the case that it ends without being stopped.
+func follow(s *server.Server, w *crash.Watch) {
+	t := time.NewTicker(crash.Every)
+	defer t.Stop()
+	for {
+		var names []string
+		for _, p := range s.Plugins() {
+			names = append(names, p.Name+" "+p.Version)
+		}
+		tps, _ := s.TPS()
+		used, limit := s.Memory()
+		w.Note(func(n *crash.Notes) {
+			n.Doing = "running"
+			if s.Stopping() {
+				n.Doing = "stopping"
+			}
+			n.Players, n.Worlds, n.Plugins, n.TPS = len(s.Players()), len(s.Worlds()), strings.Join(names, ", "), tps
+			n.Used, n.Limit, n.Held = used, limit, crash.Held()
+		})
+		select {
+		case <-s.Stopped():
+			return
+		case <-t.C:
+		}
+	}
 }

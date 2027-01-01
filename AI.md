@@ -213,7 +213,8 @@ ctx.AddCommand(server.Command{
 
 `by` is a `*server.Player` or the console. A returned error is shown to the sender in red. Param types: `Text` (the rest of the line), `Word`, `Integer`,
 `Number`, `Target`, `Position`; or `Options: []string{…}`; `Optional: true`. An empty `Permission` lets everyone use the command.
-`p.HasPermission("a.b")`; `p.SetPermission("a.*", true)` lasts until the player leaves.
+`p.HasPermission("a.b")`; `p.SetPermission("a.*", true)` lasts until the player leaves. Server owners use `/permission` and `permissions.yml`, which last.
+CoreLight's own commands have `corelight.command.<name>`, and `corelight.command.<name>.other` for using them on other players.
 
 ```go
 p.SendForm(&server.Menu{Title: "Warps", Content: "Where to?", Buttons: []server.Button{
@@ -483,7 +484,8 @@ When the user has an error:
 | `fatal error: concurrent map writes` | rule 4 of section 4 |
 | the log warns of a database used in a game loop | put it into `server.AsyncFor` |
 | `a tick took very long`, `work has to wait for very long` | a plugin does too much in that loop. `/timings 60` measures which one and in which event; the report is in `timings/`. See [docs/20-performance.md](docs/20-performance.md) |
-| players see "Unknown command" | the command needs a permission that they don't have |
+| players see "You don't have the permission to use …" | an operator can give it with `/permission give <player> <permission>`; `/permission check` says why somebody has it or not |
+| the server ended by itself, or `is stuck` is in the log | the cause and the plugin are in `errors.log`, the whole report is in `crashes/` |
 
 Ask the user for the lines of the log around the error, but never for `corelight.yml`, `nethernet.key` or passwords.
 

@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"corelight/cpus"
+	"corelight/crash"
 )
 
 const leastMemory = 256 << 20
@@ -31,6 +32,7 @@ type memory struct {
 	since   int64  // the tick of the last change
 	cycles  uint64 // how often garbage was collected until the last look
 	looked  int64  // the tick when that number last changed
+	told    int64  // the tick of the last report
 }
 
 const (
@@ -121,6 +123,18 @@ func (s *Server) watchMemory() {
 		switch {
 		case level > was && level > tight:
 			s.Log.Warn("memory is running out, so players see less far", "MB", n>>20, "limit", m.limit>>20, "nobody can join", level == full)
+			if level == full && (m.told == 0 || now-m.told > 10*60*TicksPerSecond) {
+				m.told = now
+				state := s.statusLines()
+				go s.protect("the report about the memory", func() {
+					file, most, err := crash.Memory(s.Path, state)
+					if err != nil {
+						s.Log.Error("the report about the memory couldn't be written", "err", err)
+						return
+					}
+					s.Log.Warn("what needs the memory is in "+file, "the most", most)
+				})
+			}
 		case level == enough:
 			s.Log.Info("Memory pressure cleared", "category", "SYSTEM", "MB", n>>20, "limit", m.limit>>20)
 		}

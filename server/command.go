@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/CoreLightMc/BedrockProtocol/packet"
 	"github.com/CoreLightMc/BedrockProtocol/types"
@@ -157,8 +158,12 @@ func (s *Server) Execute(by CommandSender, line string) {
 		s.Log.Info("Executed", "category", "COMMAND", "player", by.Name(), "line", s.commands.forLog(e.Line))
 	}
 	cmd := s.commands.find(args[0])
-	if cmd == nil || !cmd.allowed(by) {
+	if cmd == nil {
 		by.SendMessage("§cUnknown command: " + Clean(args[0]) + ". Use /help for a list.")
+		return
+	}
+	if !cmd.allowed(by) {
+		by.SendMessage("§cYou don't have the permission to use /" + cmd.Name + ".")
 		return
 	}
 	err := errors.New("the command crashed; the staff can find out more in the log")
@@ -181,8 +186,20 @@ func (cmd *Command) answer(by CommandSender, err error) {
 		}
 		by.SendMessage("§cUsage: " + usage)
 	case err != nil:
-		by.SendMessage("§c" + strings.ToUpper(err.Error()[:1]) + err.Error()[1:] + ".")
+		by.SendMessage("§c" + sentence(err.Error()))
 	}
+}
+
+// sentence makes one of an error, in any language.
+func sentence(text string) string {
+	first, n := utf8.DecodeRuneInString(text)
+	if n == 0 {
+		return "That didn't work."
+	}
+	if last, _ := utf8.DecodeLastRuneInString(text); !unicode.In(last, unicode.Po) {
+		text += "."
+	}
+	return string(unicode.ToUpper(first)) + text[n:]
 }
 
 // With runs f, a part of a command that works on a player who may be in another world. If the player is where the sender is,
@@ -291,73 +308,4 @@ func (p *Player) sendCommands() {
 		pk.CommandData = append(pk.CommandData, types.NewCommandRawData(c.Name, c.Description, 0, string(types.CommandPermissions_NORMAL), aliases, nil, overloads))
 	}
 	p.Send(pk)
-}
-
-// ---- permissions
-
-// Default tells who has a permission without further ado.
-type Default int
-
-const (
-	ForOps Default = iota
-	ForEveryone
-	ForNobody
-)
-
-// AddPermission says who has a permission from the start. Permissions that weren't added are for ops.
-func (s *Server) AddPermission(name string, d Default) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.permissions[strings.ToLower(name)] = d
-}
-
-// HasPermission tells whether the player may do something. What was set for the player counts first, then the default.
-func (p *Player) HasPermission(name string) bool {
-	name = strings.ToLower(name)
-	if v, ok := p.attachments[name]; ok {
-		return v
-	}
-	// "shop.*" covers "shop.buy".
-	for i := strings.LastIndexByte(name, '.'); i > 0; i = strings.LastIndexByte(name[:i], '.') {
-		if v, ok := p.attachments[name[:i]+".*"]; ok {
-			return v
-		}
-	}
-	if v, ok := p.attachments["*"]; ok {
-		return v
-	}
-	p.s.mu.RLock()
-	d := p.s.permissions[name]
-	p.s.mu.RUnlock()
-	switch d {
-	case ForEveryone:
-		return true
-	case ForNobody:
-		return false
-	}
-	return p.IsOp()
-}
-
-// SetPermission gives the player a permission or takes it away, until they leave.
-func (p *Player) SetPermission(name string, on bool) {
-	p.attachments[strings.ToLower(name)] = on
-	p.sendCommands()
-}
-
-// UnsetPermission undoes SetPermission.
-func (p *Player) UnsetPermission(name string) {
-	delete(p.attachments, strings.ToLower(name))
-	p.sendCommands()
-}
-
-// IsOp tells whether the player is an operator, who may do nearly everything.
-func (p *Player) IsOp() bool { return p.s.lists.isOp(p.Name()) }
-
-// SetOp makes someone an operator, or not any more. They needn't be online.
-func (s *Server) SetOp(name string, on bool) error {
-	err := s.lists.change(func() { s.lists.ops = toggleName(s.lists.ops, name, on) })
-	if p := s.Player(name); p != nil {
-		p.Do(func() { p.sendAbilities(); p.sendCommands() })
-	}
-	return err
 }

@@ -213,7 +213,8 @@ func TestCommandsAndPermissions(t *testing.T) {
 				t.Errorf("%s should be %v", name, want)
 			}
 		}
-		check("pocketmine.command.list", true)
+		check("pocketmine.command.list", true) // the old name
+		check("corelight.command.list", true)
 		check("pocketmine.command.stop", false)
 		check("unknown.permission", false)
 		p.SetPermission("shop.*", true)

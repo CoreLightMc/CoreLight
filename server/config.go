@@ -248,7 +248,7 @@ func fileOr(path, def string) ([]byte, error) {
 		}
 		b = []byte(def)
 	}
-	return b, err
+	return bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), err // some editors put that in front
 }
 
 func loadConfig(path string) (Config, error) {
@@ -466,9 +466,17 @@ func (l *lists) pardon(name string) {
 func (l *lists) save() error {
 	b, err := json.MarshalIndent(l.bans, "", "  ")
 	ips, err2 := json.MarshalIndent(l.ips, "", "  ")
-	return errors.Join(err, err2, writeFile(filepath.Join(l.path, "bans.json"), b), writeFile(filepath.Join(l.path, "banned-ips.json"), ips),
-		writeFile(filepath.Join(l.path, "ops.txt"), []byte(strings.Join(l.ops, "\n")+"\n")),
-		writeFile(filepath.Join(l.path, "white-list.txt"), []byte(strings.Join(l.white, "\n")+"\n")))
+	return errors.Join(err, err2, l.write("bans.json", b), l.write("banned-ips.json", ips),
+		l.write("ops.txt", []byte(strings.Join(l.ops, "\n")+"\n")), l.write("white-list.txt", []byte(strings.Join(l.white, "\n")+"\n")))
+}
+
+// write replaces a file if it has to change.
+func (l *lists) write(name string, b []byte) error {
+	path := filepath.Join(l.path, name)
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, b) {
+		return nil
+	}
+	return writeSafely(path, b)
 }
 
 func (l *lists) isOp(n string) bool {
@@ -508,9 +516,23 @@ func toggleName(list []string, name string, on bool) []string {
 }
 
 // writeFile replaces a file so that a crash can't leave half of it.
-func writeFile(path string, b []byte) error {
+func writeFile(path string, b []byte) error { return replaceFile(path, b, false) }
+
+// writeSafely is for files that must not be empty after a power failure either. It takes longer.
+func writeSafely(path string, b []byte) error { return replaceFile(path, b, true) }
+
+func replaceFile(path string, b []byte, sync bool) error {
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil && sync {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		os.Remove(tmp)
 		return err
 	}
 	return os.Rename(tmp, path)

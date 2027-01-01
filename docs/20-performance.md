@@ -46,6 +46,8 @@ Go collects garbage in time to stay below the limit. What is really in use depen
 
 Each step ends when the use is 10% lower, after at least 20 seconds. Changes are always saved, and nobody is disconnected. The limit is no guarantee: if the players and plugins need more even so, the server uses more.
 
+At 90% the server also writes `crashes/memory-….txt`: which parts of the program have the memory, the worlds, and the players. Send this file along when you report a problem with memory. If the computer itself has almost nothing left, `errors.log` warns of that too, because the system may end the server then. If that happens, the next start says so.
+
 ## Reading `/status`
 
 Chat and console use the same report. White labels separate aqua values. TPS is green from 18, yellow below 18 and red below 15. The percentage is tick load, not process CPU usage.
@@ -77,7 +79,7 @@ if st := w.Stats(); st.TPS < 18 {
 
 ## Timings: what needs the time
 
-`/status` tells which world is slow. `/timings` tells why. It needs the permission `pocketmine.command.timings`, which operators have, and also works in the console.
+`/status` tells which world is slow. `/timings` tells why. It needs the permission `corelight.command.timings`, which operators have, and also works in the console.
 
 | Command | What it does |
 |---|---|

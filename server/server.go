@@ -31,7 +31,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.8.9"
+	Version = "0.9.0"
 )
 
 // Server is a running server.
@@ -51,6 +51,7 @@ type Server struct {
 	commands     commandMap
 	packs        *packs
 	lists        lists
+	grants       grants
 	defaultWorld *World
 	nextEntity   atomic.Int64
 	stopping     atomic.Bool
@@ -80,7 +81,8 @@ type Server struct {
 	disk         *pool                     // work that waits for files
 	files        playerFiles
 	journal      journal
-	patience     time.Duration // see defaultPatience
+	patience     time.Duration          // see defaultPatience
+	why          atomic.Pointer[string] // the server stops
 
 	mu          sync.RWMutex // for what follows
 	worlds      map[string]*World
@@ -149,7 +151,7 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	s.loop.main, s.loop.name = true, "server"
 	s.loop.init()
 	s.whitelist.Store(conf.Whitelist)
-	if err = s.lists.load(path); err != nil {
+	if err = errors.Join(s.lists.load(path), s.grants.load(path)); err != nil {
 		return nil, err
 	}
 	if s.packs, err = loadPacks(filepath.Join(path, "resource_packs")); err != nil {
@@ -186,7 +188,13 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 		log.Info("Loaded world: "+w.Name(), "category", "WORLD")
 	}
 	s.updatePong()
+	s.loop.id.Store(goroutine()) // until the loop runs
+	go s.guard()
+	if left, _ := cpus.Free(); left > 0 && s.memory.limit > 0 && left < s.memory.limit/2 {
+		log.Warn("much less memory is free than the server may use; if it runs out, the system ends programs", "MB free", left>>20, "limit", s.memory.limit>>20)
+	}
 	s.enablePlugins()
+	s.loop.rest()
 	if len(s.Plugins()) == 0 {
 		log.Info("No plugins enabled", "category", "PLUGIN")
 	}
@@ -279,7 +287,22 @@ func (s *Server) updatePong() {
 }
 
 // Stop ends the server after the current work. Wait for Stopped to know when all is saved.
-func (s *Server) Stop() { s.Do(func() { s.stopping.Store(true) }) }
+func (s *Server) Stop() {
+	why := "the program asked for it"
+	if _, file, line, ok := runtime.Caller(1); ok {
+		why = fmt.Sprintf("asked for at %s:%d", file, line)
+	}
+	s.StopBecause(why)
+}
+
+// StopBecause is Stop with a reason for the log.
+func (s *Server) StopBecause(why string) {
+	s.why.CompareAndSwap(nil, &why)
+	s.Do(func() { s.stopping.Store(true) })
+}
+
+// Stopping tells whether the server is being stopped.
+func (s *Server) Stopping() bool { return s.stopping.Load() }
 
 // Stopped is closed when the server has stopped.
 func (s *Server) Stopped() <-chan struct{} { return s.ended }
@@ -290,7 +313,11 @@ const mostLeaving = 15 * time.Second
 func (s *Server) shutdown() {
 	defer close(s.ended)
 	s.stopping.Store(true) // whoever comes to a world now has to leave
-	s.Log.Info("Stopping CoreLight", "category", "SYSTEM")
+	text := "Stopping CoreLight"
+	if why := s.why.Load(); why != nil {
+		text += ": " + *why
+	}
+	s.Log.Info(text, "category", "SYSTEM")
 	s.mu.RLock()
 	players := mapValues(s.players)
 	s.mu.RUnlock()
@@ -301,6 +328,7 @@ func (s *Server) shutdown() {
 	late := make(chan struct{})
 	defer time.AfterFunc(mostLeaving, func() { close(late) }).Stop()
 	s.work(s, time.Time{}, false) // the loop may have ended in the middle of it
+	s.rest()
 	var stuck []string
 	for _, p := range players {
 		for gone := false; !gone; {
@@ -315,6 +343,7 @@ func (s *Server) shutdown() {
 				gone = true
 			case <-s.wake: // players who are still loading leave in this loop
 				s.work(s, time.Time{}, false)
+				s.rest()
 			case <-late:
 				stuck = append(stuck, p.Name())
 				gone = true
@@ -328,8 +357,10 @@ func (s *Server) shutdown() {
 	plugins := slices.Clone(s.plugins)
 	s.mu.RUnlock()
 	for _, c := range slices.Backward(plugins) {
+		s.begin(s)
 		c.disable()
 	}
+	s.rest()
 	s.finishWork(plugins)
 	s.databases.close()
 	for _, w := range s.Worlds() {
@@ -357,6 +388,7 @@ func (s *Server) shutdown() {
 		}
 	}
 	s.finish(s)
+	s.rest()
 	if s.listener != nil {
 		time.Sleep(300 * time.Millisecond) // let the last messages reach the players
 		s.listener.Close()

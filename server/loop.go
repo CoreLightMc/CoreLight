@@ -29,6 +29,7 @@ type loop struct {
 	kept   any          // for hosts; see Spot.Kept
 	name   string       // for the log
 	id     atomic.Int64 // of the goroutine
+	busy   atomic.Int64 // since when it does the current piece of work, or 0; see watchdog
 	meter  meter
 	gate   *gate // nil if the loop needs no place
 	place  *place
@@ -113,6 +114,7 @@ func (l *loop) run(s *Server, tick func(), over func() bool) {
 		l.enter(next)
 		l.keepTime(s)
 		now = time.Now()
+		l.begin(s)
 		at := l.clock.begin("other", "the rest of the ticks")
 		s.protect("tick", tick)
 		l.depart(s)
@@ -148,6 +150,7 @@ func (l *loop) enter(due time.Time) {
 }
 
 func (l *loop) leave() {
+	l.rest()
 	if l.gate != nil {
 		l.gate.leave(l.place)
 	}
@@ -180,6 +183,7 @@ func (l *loop) work(s *Server, until time.Time, yield bool) {
 		l.doing[l.at] = nil
 		l.at++
 		any = true
+		l.begin(s)
 		at := l.clock.begin("other", "work between the ticks")
 		s.protect("work", f)
 		l.depart(s)

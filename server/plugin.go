@@ -154,6 +154,7 @@ func (s *Server) enable(p Plugin) bool {
 	c := &Context{Server: s, Plugin: p, Log: s.Log.With("plugin", p.Name)}
 	c.enabled.Store(true)
 	err := fmt.Errorf("it crashed")
+	s.begin(s)
 	c.protect("start", func() { err = p.Enable(c) })
 	if err != nil {
 		c.Log.Error("plugin couldn't be enabled", "err", err)

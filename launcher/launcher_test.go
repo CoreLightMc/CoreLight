@@ -231,3 +231,13 @@ func isDir(path string) bool {
 	st, err := os.Stat(path)
 	return err == nil && st.IsDir()
 }
+
+// A build that fails because of the computer says what to do, and one that fails because of the plugin doesn't.
+func TestReadable(t *testing.T) {
+	for out, hint := range map[string]bool{"signal: killed": true, "go: creating work dir: mkdir /tmp/x: no space left on device": true,
+		"# corelight/plugins/local/a\nplugins/local/a/a.go:3:5: undefined: b": false} {
+		if text := readable(out); strings.Contains(text, "What to do: ") != hint || strings.Contains(text, "local/") {
+			t.Errorf("%q became %q", out, text)
+		}
+	}
+}

@@ -33,7 +33,8 @@ Goal: A standalone Bedrock game server.
 - Visible falling sand, gravel, and anvils; fire and fire spread; TNT and explosions.
 - Flower pots, item frames, jukeboxes, cakes, candles, campfires (including cooking food), and water cauldrons.
 - Redstone support at the same level as NetherGames: pressure plates, buttons, levers, and daylight sensors. Redstone dust, pistons, and hoppers do not function, as in NetherGames.
-- Chat, commands, permissions, bans, and allowlists.
+- Chat, commands, bans, and allowlists. Permissions for single players, operators or everyone with `/permission` or `permissions.yml`.
+- Causes of every sudden end in the log: crashes, no memory left, a server or world that is stuck, a full disk, wrong settings; with reports in `crashes`.
 - [Plugin API](api/guide.md) for isolated plugins in Go and Rust, with official SDKs, versions, manifests and dependencies. It works without internet.
 - Plugins that are built into the server: events, commands, scheduling, forms, configuration, scoreboards, titles, and sounds.
 - `gameplay.yml`: parts of the game that worlds can do without.

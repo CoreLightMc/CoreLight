@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"corelight/internal/statusstyle"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,12 +13,17 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"corelight/internal/advice"
+	"corelight/internal/statusstyle"
 )
 
-// logger writes short lines to the window and to server.log.
+// logger writes short lines to the window and to server.log, and what is a problem also to errors.log.
 type logger struct {
 	mu           *sync.Mutex
 	out, console io.Writer
+	errors       io.Writer // nil without a file for them
+	again        *repeats  // nil if everything is written
 	color        bool
 	level        *slog.LevelVar
 	attrs        []slog.Attr
@@ -28,17 +33,218 @@ func openLog(dir string) (*logger, func(), error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, nil, err
 	}
-	path := filepath.Join(dir, "server.log")
-	if st, err := os.Stat(path); err == nil && st.Size() > 20<<20 { // keep one old log
-		os.Rename(path, path+".old")
-	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := openGrowing(filepath.Join(dir, "server.log"))
 	if err != nil {
+		return nil, nil, err
+	}
+	bad, err := openGrowing(filepath.Join(dir, "errors.log"))
+	if err != nil {
+		f.Close()
 		return nil, nil, err
 	}
 	w := &window{lines: make(chan []byte, 2000), done: make(chan struct{})}
 	go w.run()
-	return &logger{mu: &sync.Mutex{}, out: f, console: w, color: terminalColor(), level: &slog.LevelVar{}}, func() { w.close(); f.Close() }, nil
+	l := &logger{mu: &sync.Mutex{}, out: f, errors: bad, console: w, color: terminalColor(), level: &slog.LevelVar{}}
+	l.again = &repeats{write: l.write, seen: map[string]*repeat{}}
+	return l, func() { l.again.finish(); w.close(); f.Close(); bad.Close() }, nil
+}
+
+// mostLog is how big a log gets before a new one begins. One old log is kept.
+const mostLog = 20 << 20
+
+// growing is a file that is put aside when it has become big.
+type growing struct {
+	path string
+	most int64
+	file *os.File // nil if it couldn't be opened again
+	size int64
+	shut bool
+}
+
+func openGrowing(path string) (*growing, error) {
+	g := &growing{path: path, most: mostLog}
+	if st, err := os.Stat(path); err == nil && st.Size() > g.most {
+		os.Rename(path, path+".old")
+	}
+	return g, g.open()
+}
+
+func (g *growing) open() error {
+	f, err := os.OpenFile(g.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	g.file, g.size = f, 0
+	if st, err := f.Stat(); err == nil {
+		g.size = st.Size()
+	}
+	return nil
+}
+
+// Write is never called twice at the same time.
+func (g *growing) Write(b []byte) (int, error) {
+	if g.shut {
+		return 0, os.ErrClosed
+	}
+	if g.file != nil && g.size > g.most {
+		g.file.Close()
+		g.file = nil
+		if os.Rename(g.path, g.path+".old") != nil { // somebody has it open; it's tried again much later
+			g.most += mostLog
+		}
+	}
+	if g.file == nil {
+		if err := g.open(); err != nil {
+			return 0, err
+		}
+	}
+	n, err := g.file.Write(b)
+	g.size += int64(n)
+	return n, err
+}
+
+func (g *growing) Close() {
+	g.shut = true
+	if g.file != nil {
+		g.file.Close()
+	}
+}
+
+const (
+	mostAlike = 5 // times that the same problem is written in full
+	alikeFor  = time.Minute
+	mostKinds = 1000
+)
+
+// repeats keeps a problem that comes back all the time, such as 20 times a second, from filling the log. It's written in full a few
+// times in a minute, and then only how often it happened.
+type repeats struct {
+	write func(slog.Record, []slog.Attr) error
+
+	mu   sync.Mutex
+	seen map[string]*repeat
+}
+
+type repeat struct {
+	n     int // since the minute began
+	rec   slog.Record
+	attrs []slog.Attr
+	timer *time.Timer
+}
+
+// key is the same for problems that are the same. Numbers and the like in them may differ.
+func key(r slog.Record, attrs []slog.Attr) string {
+	var b strings.Builder
+	b.WriteString(r.Message)
+	add := func(a slog.Attr) bool {
+		v := a.Value.String()
+		if a.Key == "stack" { // the same place
+			v = place(v)
+		}
+		b.WriteString("\x00" + a.Key + digits.ReplaceAllString(v, "0"))
+		return true
+	}
+	for _, a := range attrs {
+		add(a)
+	}
+	r.Attrs(add)
+	return b.String()
+}
+
+var digits = regexp.MustCompile(`[0-9]+`)
+
+// place is the line in a stack where the panic came from.
+func place(stack string) string {
+	line, _, _ := strings.Cut(shorten(stack), "\n")
+	return line
+}
+
+const mostFrames = 12
+
+// shorten makes one line of each function in a stack, and leaves out what only shows how the panic was caught.
+func shorten(stack string) string {
+	lines := strings.Split(strings.TrimSpace(strings.ReplaceAll(stack, "\r\n", "\n")), "\n")
+	var out []string
+	for i := 0; i+1 < len(lines); i++ {
+		f, file := lines[i], lines[i+1]
+		if strings.HasPrefix(f, "\t") || !strings.HasPrefix(file, "\t") {
+			continue
+		}
+		i++
+		if strings.HasPrefix(f, "panic(") { // what came before is about catching it
+			out = nil
+			continue
+		}
+		if n := strings.LastIndexByte(f, '('); n > 0 && !strings.HasPrefix(f, "created by ") {
+			f = f[:n]
+		}
+		if strings.HasPrefix(f, "runtime.") || strings.HasPrefix(f, "created by ") {
+			continue
+		}
+		file, _, _ = strings.Cut(strings.TrimSpace(file), " +0x")
+		out = append(out, "  at "+f+" ("+file+")")
+	}
+	switch {
+	case len(out) == 0:
+		return stack
+	case len(out) > mostFrames:
+		out = append(out[:mostFrames], fmt.Sprintf("  and %d more", len(out)-mostFrames))
+	}
+	return strings.Join(out, "\n")
+}
+
+// more tells whether a problem should be written.
+func (q *repeats) more(r slog.Record, attrs []slog.Attr) bool {
+	k := key(r, attrs)
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	e := q.seen[k]
+	if e == nil {
+		if len(q.seen) >= mostKinds {
+			return true
+		}
+		e = &repeat{rec: r.Clone(), attrs: attrs}
+		e.timer = time.AfterFunc(alikeFor, func() { q.end(k) })
+		q.seen[k] = e
+	}
+	e.n++
+	return e.n <= mostAlike
+}
+
+func (q *repeats) end(k string) {
+	q.mu.Lock()
+	e := q.seen[k]
+	delete(q.seen, k)
+	q.mu.Unlock()
+	if e != nil {
+		q.tell(e)
+	}
+}
+
+func (q *repeats) tell(e *repeat) {
+	if e.n <= mostAlike {
+		return
+	}
+	r := slog.NewRecord(time.Now(), e.rec.Level, fmt.Sprintf("the same happened %d more times: %s", e.n-mostAlike, e.rec.Message), 0)
+	e.rec.Attrs(func(a slog.Attr) bool {
+		if a.Key != "stack" {
+			r.AddAttrs(a)
+		}
+		return true
+	})
+	q.write(r, e.attrs)
+}
+
+func (q *repeats) finish() {
+	q.mu.Lock()
+	all := q.seen
+	q.seen = map[string]*repeat{}
+	q.mu.Unlock()
+	for _, e := range all {
+		if e.timer.Stop() {
+			q.tell(e)
+		}
+	}
 }
 
 // window writes to the server's window. While someone marks text in it, Windows lets nothing be written, and the server must go on
@@ -138,8 +344,16 @@ func paint(category, line string) string {
 }
 
 func (l *logger) Handle(_ context.Context, r slog.Record) error {
+	if r.Level >= slog.LevelWarn && l.again != nil && !l.again.more(r, l.attrs) {
+		return nil
+	}
+	return l.write(r, l.attrs)
+}
+
+func (l *logger) write(r slog.Record, attrs []slog.Attr) error {
 	category := r.Level.String()
 	var msg, file, screen strings.Builder
+	var hint string
 	msg.WriteString(r.Message)
 	write := func(a slog.Attr) bool {
 		if a.Key == "category" && palette[a.Value.String()] != "" && r.Level == slog.LevelInfo {
@@ -156,8 +370,11 @@ func (l *logger) Handle(_ context.Context, r slog.Record) error {
 				category = "NETWORK"
 			}
 		}
+		if err, ok := a.Value.Any().(error); ok && hint == "" && r.Level >= slog.LevelWarn {
+			hint = advice.For(err)
+		}
 		if a.Key == "stack" {
-			fmt.Fprintf(&msg, "\n%s", a.Value)
+			fmt.Fprintf(&msg, "\n%s", shorten(a.Value.String()))
 		} else if s := a.Value.String(); strings.ContainsAny(s, " \n\"") {
 			fmt.Fprintf(&msg, " %s=%q", a.Key, s)
 		} else {
@@ -165,16 +382,19 @@ func (l *logger) Handle(_ context.Context, r slog.Record) error {
 		}
 		return true
 	}
-	for _, a := range l.attrs {
+	for _, a := range attrs {
 		write(a)
 	}
 	r.Attrs(write)
+	if hint != "" {
+		msg.WriteString("\nWhat to do: " + hint)
+	}
 	plain := escapes.ReplaceAllString(strings.ReplaceAll(msg.String(), "\r", "\n"), "")
 	stamp := r.Time.Format("15:04:05")
 	date := r.Time.Format("2006-01-02 15:04:05.000")
 	for line := range strings.SplitSeq(plain, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
+		line = strings.TrimRight(line, " \t")
+		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		fmt.Fprintf(&file, "[%s] [%s] %s\n", date, category, line)
@@ -187,6 +407,10 @@ func (l *logger) Handle(_ context.Context, r slog.Record) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	_, err := io.WriteString(l.out, file.String())
+	if l.errors != nil && r.Level >= slog.LevelWarn {
+		_, e := io.WriteString(l.errors, file.String())
+		err = errors.Join(err, e)
+	}
 	if l.console != nil {
 		_, e := io.WriteString(l.console, screen.String())
 		if err == nil {

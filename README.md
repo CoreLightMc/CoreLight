@@ -26,6 +26,7 @@ CoreLight is a Minecraft: Bedrock Edition server engine built for performance, f
 - **Plugins in Go and Rust** — a stable, versioned [plugin API](docs/api/guide.md) with official SDKs. Plugins run isolated as WebAssembly, one file for every system.
 - **Native Go plugins** — compiled into the server, with access to everything.
 - **World management** — LevelDB, multiple worlds and read-only maps.
+- **Clear about problems** — when something breaks, the log says what it was, which plugin caused it and what to do.
 - **Modern networking** — RakNet, experimental NetherNet and WaterdogPE support.
 - **Extensible by design** — custom blocks, items, resource packs, MySQL and Redis.
 

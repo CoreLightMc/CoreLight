@@ -46,6 +46,12 @@ All limits come from `performance` in `corelight.yml`. New work belongs to one o
 | Waiting for something | `Async`, `AsyncFor` |
 | Files of the server | `s.disk`; the writes of a world keep their order. Files that must not get lost go through `internal/keep`, which tries again until they are written. |
 
+## When the program ends
+
+A program that crashed can't tell about it any more, so a second, tiny copy of it (`crash/`) watches the server through a pipe. Go writes its crash output into `cache/crash.txt`, and the server notes its state in `cache/running.json` every 5 seconds and keeps that file locked. When the pipe closes without a clean end, the watcher explains the cause and writes the report. If the watcher was ended as well, the next start does it. The lock also keeps a second server out of the same folder.
+
+Inside of the server, `guard` in `server/watchdog.go` runs outside of all loops and looks at them from there. Every piece of work of a loop must be between `begin` and `rest`, so that it can see one that doesn't end. What to do about known errors is in `internal/advice`.
+
 ## Systems
 
 A system (`server/system.go`) is a part of the game that a world runs besides its core. Growing plants are the first one. The thinking of mobs, natural spawning and farming can be others. A system

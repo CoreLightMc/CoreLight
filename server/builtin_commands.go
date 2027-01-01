@@ -28,16 +28,23 @@ func (s *Server) sendReport(by CommandSender, category, text string) {
 	by.SendMessage(strings.Join(lines, "\n") + "§r")
 }
 
-// registerCommands adds built-in commands with their existing permission keys.
+// registerCommands adds CoreLight's own commands. Each has the permission corelight.command.<name>, and those that work on other
+// players as well have corelight.command.<name>.other for that.
 func (s *Server) registerCommands() {
 	for _, n := range []string{"help", "me", "tell", "version", "plugins", "list"} {
-		s.AddPermission("pocketmine.command."+n, ForEveryone)
+		s.AddPermission(commandPermission+n, ForEveryone)
+	}
+	for _, n := range []string{"gamemode", "give", "clear", "tp", "spawnpoint", "kill", "effect", "enchant", "xp"} {
+		s.AddPermission(commandPermission+n+".other", AsParent)
 	}
 	target := Param{Name: "player", Type: Target}
 	modes := []string{"survival", "creative", "adventure", "spectator"}
 	add := func(name, params, description string, forms [][]Param, run func(CommandSender, []string) error, aliases ...string) {
+		if _, ok := s.Permissions()[commandPermission+name]; !ok {
+			s.AddPermission(commandPermission+name, ForOps)
+		}
 		s.addCommand(Command{Name: name, Aliases: aliases, Description: description, Usage: strings.TrimSpace("/" + name + " " + params),
-			Permission: "pocketmine.command." + name, Params: forms, Run: func(by CommandSender, args []string) error {
+			Permission: commandPermission + name, Params: forms, Run: func(by CommandSender, args []string) error {
 				// @s is who sends the command
 				if p, ok := by.(*Player); ok && slices.ContainsFunc(forms, func(f []Param) bool { return slices.ContainsFunc(f, func(p Param) bool { return p.Type == Target }) }) {
 					for i := range args {
@@ -58,10 +65,18 @@ func (s *Server) registerCommands() {
 		}
 		return nil, ErrNoPlayer
 	}
+	// other returns the named player if the sender may use the command on them.
+	other := func(by CommandSender, name string, args []string) (*Player, error) {
+		p, err := online(args)
+		if err == nil && by != CommandSender(p) && !by.HasPermission(commandPermission+name+".other") {
+			return nil, errors.New("you may only do that with yourself")
+		}
+		return p, err
+	}
 	// self returns the named player, or the sender if there's no name.
-	self := func(by CommandSender, args []string) (*Player, error) {
+	self := func(by CommandSender, name string, args []string) (*Player, error) {
 		if len(args) > 0 {
-			return online(args)
+			return other(by, name, args)
 		}
 		if p, ok := by.(*Player); ok {
 			return p, nil
@@ -141,16 +156,27 @@ func (s *Server) registerCommands() {
 		if len(args) != 1 {
 			return ErrUsage
 		}
+		if err := s.SetOp(args[0], true); err != nil {
+			return err
+		}
 		by.SendMessage(args[0] + " is an operator now")
-		return s.SetOp(args[0], true)
+		return nil
 	})
 	add("deop", "<player>", "Takes the operator rank from someone", [][]Param{{target}}, func(by CommandSender, args []string) error {
 		if len(args) != 1 {
 			return ErrUsage
 		}
+		if err := s.SetOp(args[0], false); err != nil {
+			return err
+		}
 		by.SendMessage(args[0] + " isn't an operator any more")
-		return s.SetOp(args[0], false)
+		return nil
 	})
+	what := Param{Name: "permission", Type: Word}
+	add("permission", "<give|take|reset|check> <player> <permission> | list [text] | reload", "Controls who may do what", [][]Param{
+		{{Name: "action", Options: []string{"give", "take", "reset", "check"}}, target, what},
+		{{Name: "list", Options: []string{"list"}}, {Name: "text", Type: Word, Optional: true}}, {{Name: "reload", Options: []string{"reload"}}}},
+		s.permissionCommand, "perm")
 	add("kick", "<player> [reason]", "Throws a player out", [][]Param{{target, {Name: "reason", Type: Text, Optional: true}}}, func(by CommandSender, args []string) error {
 		p, err := online(args)
 		if err != nil {
@@ -268,7 +294,7 @@ func (s *Server) registerCommands() {
 			return nil
 		})
 	add("stop", "", "Stops the server", [][]Param{{}}, func(by CommandSender, _ []string) error {
-		s.stopping.Store(true)
+		s.StopBecause("/stop from " + by.Name())
 		return nil
 	})
 	add("save-all", "", "Saves worlds and players", [][]Param{{}}, func(by CommandSender, _ []string) error {
@@ -349,7 +375,7 @@ func (s *Server) registerCommands() {
 			if !ok {
 				return fmt.Errorf("there is no game mode %q", args[0])
 			}
-			p, err := self(by, args[1:])
+			p, err := self(by, "gamemode", args[1:])
 			if err != nil {
 				return err
 			}
@@ -366,7 +392,7 @@ func (s *Server) registerCommands() {
 			if len(args) < 2 || len(args) > 3 {
 				return ErrUsage
 			}
-			p, err := online(args)
+			p, err := other(by, "give", args)
 			if err != nil {
 				return err
 			}
@@ -398,7 +424,7 @@ func (s *Server) registerCommands() {
 			if len(args) > 3 {
 				return ErrUsage
 			}
-			p, err := self(by, args)
+			p, err := self(by, "clear", args)
 			if err != nil {
 				return err
 			}
@@ -435,7 +461,7 @@ func (s *Server) registerCommands() {
 		func(by CommandSender, args []string) error {
 			who := by
 			if len(args) == 2 || len(args) == 4 {
-				p, err := online(args)
+				p, err := other(by, "tp", args)
 				if err != nil {
 					return err
 				}
@@ -509,7 +535,7 @@ func (s *Server) registerCommands() {
 				}
 				w, err := s.LoadWorld(name)
 				if err != nil {
-					return fmt.Errorf("world %s couldn't be loaded", name)
+					return fmt.Errorf("world %s couldn't be loaded: %w", Clean(name), err)
 				}
 				p.Teleport(w.SpawnLocation())
 			case "load":
@@ -555,7 +581,7 @@ func (s *Server) registerCommands() {
 		}, "mw")
 	add("spawnpoint", "[player] [x y z]", "Sets where a player comes back after death", [][]Param{{{Name: "player", Type: Target, Optional: true}, {Name: "position", Type: Position, Optional: true}}},
 		func(by CommandSender, args []string) error {
-			p, err := self(by, args[:min(len(args), 1)])
+			p, err := self(by, "spawnpoint", args[:min(len(args), 1)])
 			if err != nil {
 				return err
 			}
@@ -701,7 +727,7 @@ func (s *Server) registerCommands() {
 			p.SendTitle(args[1], strings.Join(args[2:], " "), 0, 0, 0)
 			return nil
 		})
-	s.registerLifeCommands(add, online, self)
+	s.registerLifeCommands(add, other, self)
 	add("transferserver", "<address> [port]", "Sends you to another server", [][]Param{{{Name: "address", Type: Word}, {Name: "port", Type: Integer, Optional: true}}},
 		func(by CommandSender, args []string) error {
 			p, ok := by.(*Player)
@@ -722,7 +748,7 @@ func (s *Server) registerCommands() {
 
 // registerLifeCommands adds the commands for health, effects, experience and enchantments.
 func (s *Server) registerLifeCommands(add func(name, params, description string, forms [][]Param, run func(CommandSender, []string) error, aliases ...string),
-	online func([]string) (*Player, error), self func(CommandSender, []string) (*Player, error)) {
+	other, self func(CommandSender, string, []string) (*Player, error)) {
 	target := Param{Name: "player", Type: Target}
 	count := func(s string, lo, hi int) (int, error) {
 		n, err := strconv.Atoi(s)
@@ -732,7 +758,7 @@ func (s *Server) registerLifeCommands(add func(name, params, description string,
 		return n, nil
 	}
 	add("kill", "[player]", "Kills a player", [][]Param{{{Name: "player", Type: Target, Optional: true}}}, func(by CommandSender, args []string) error {
-		p, err := self(by, args)
+		p, err := self(by, "kill", args)
 		if err != nil {
 			return err
 		}
@@ -823,7 +849,7 @@ func (s *Server) registerLifeCommands(add func(name, params, description string,
 			if len(args) < 2 || len(args) > 5 {
 				return ErrUsage
 			}
-			p, err := online(args)
+			p, err := other(by, "effect", args)
 			if err != nil {
 				return err
 			}
@@ -874,7 +900,7 @@ func (s *Server) registerLifeCommands(add func(name, params, description string,
 			if len(args) < 1 || len(args) > 2 {
 				return ErrUsage
 			}
-			p, err := self(by, args[1:])
+			p, err := self(by, "xp", args[1:])
 			if err != nil {
 				return err
 			}
@@ -902,7 +928,7 @@ func (s *Server) registerLifeCommands(add func(name, params, description string,
 			if len(args) < 2 || len(args) > 3 {
 				return ErrUsage
 			}
-			p, err := online(args)
+			p, err := other(by, "enchant", args)
 			if err != nil {
 				return err
 			}

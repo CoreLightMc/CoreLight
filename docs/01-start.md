@@ -60,6 +60,8 @@ $env:GOOS="linux"; $env:GOARCH="amd64"; ./bin/bundle.exe -o bin/corelight; $env:
 - Enter `op YourName` in the server console to become an operator.
 - Enter `stop` to shut down. Do not close the window directly, since everything since the last autosave may be lost. Players and the chests they used are saved together, so items are not duplicated.
 
+If the server doesn't start or ends by itself, look into `errors.log`; [chapter 2](02-settings.md#when-something-goes-wrong) explains what is there.
+
 ## Trying the examples
 
 There are five example plugins in the `examples` directory:

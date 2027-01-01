@@ -63,6 +63,7 @@ While the repositories are private, Go needs `GOPRIVATE=github.com/CoreLightMc/*
 - `tools/bot` with `-nethernet` connects using NetherNet instead of RakNet and works with all other tests; the server must have `xbox-auth=off`.
 - `tools/bot` with `-tour home,a,b -copies 10` sends bots to another world every two seconds. A single bot process cannot support much more than 150 players; for heavier loads, run multiple processes with separate `-versions`. Behind a proxy, `-fight` requires `-foe 1.21.50`.
 - `SCALE=all go test ./server -run TestScale -v` measures the server under load; [Performance](20-performance.md).
+- `go test . -run Death` lets real server processes crash, run out of memory and get ended, and checks that the cause is in the log.
 - `/timings` (`server/timings.go`) measures the parts of a loop. A new part of the game that can take long gets its own line with `at := w.clock.begin("group", "name")` and `w.clock.end(at)`; without a recording the clock is nil and both do nothing.
 - The `server` tests detect improper access to a player or world from another loop.
 - `tools/bot` connects using 25 game versions and checks maps, movement, chat, commands, and forms. Version 1.20.60 fails because the bot library has incorrect command type IDs for that version.

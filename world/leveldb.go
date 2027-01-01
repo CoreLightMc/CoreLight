@@ -5,9 +5,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sync"
 	"time"
 
@@ -45,7 +47,9 @@ type Storage struct {
 	// Report is called for damaged or unknown data that was replaced, once for each different problem.
 	Report func(problem string)
 
-	db     *leveldb.DB
+	db *leveldb.DB
+	// Lost is set if a part of what was written last turned out to be damaged when the world was opened, and is missing now.
+	Lost   bool
 	blocks sync.Map // the NBT of a block state -> block.ID, as it's the same in all chunks
 	known  sync.Map
 
@@ -77,8 +81,26 @@ func Open(path string) (*Storage, error) {
 	if err := s.openDB(o); err != nil {
 		return nil, fmt.Errorf("open world %s: %w", path, err)
 	}
+	s.Lost = lost(path)
 	return s, nil
 }
+
+// lost tells whether the database has left something out because it was damaged on the disk. It only writes that to its own log.
+func lost(path string) bool {
+	f, err := os.Open(filepath.Join(path, "db", "LOG"))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil {
+		f.Seek(max(0, st.Size()-64<<10), io.SeekStart)
+	}
+	b, _ := io.ReadAll(f)
+	return dropped.Match(b[max(0, bytes.LastIndex(b, []byte("db@open opening"))):])
+}
+
+// The other reasons are about a write that wasn't finished when the program was ended. Nobody was told that it was saved.
+var dropped = regexp.MustCompile(`@drop .*(checksum mismatch|invalid chunk type|orphan chunk|zero header)`)
 
 // Create makes an empty world in a new folder.
 func Create(path string, l *Level) (*Storage, error) {

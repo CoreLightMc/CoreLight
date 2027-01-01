@@ -5,6 +5,7 @@ package launcher
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -15,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"corelight/internal/advice"
 )
 
 // CheckVariable makes a server with plugins only say which one it is. That shows whether its plugins can be loaded at all.
@@ -236,11 +239,15 @@ func exists(path string) bool {
 
 // readable names the files where people have them, and leaves out what the plugin's author can't do anything about.
 func readable(out string) string {
+	hint := advice.For(errors.New(out)) // such as a full disk, which isn't the plugin's fault
+	if hint != "" {
+		hint = "\nWhat to do: " + hint
+	}
 	lines := slices.DeleteFunc(strings.Split(strings.TrimSpace(out), "\n"), func(l string) bool { return strings.HasPrefix(l, "# ") })
 	return inTree.ReplaceAllStringFunc(strings.Join(lines, "\n"), func(at string) string {
 		at = strings.TrimPrefix(strings.ReplaceAll(at, `\`, "/"), "./")
 		return "plugins/" + strings.TrimPrefix(at, "plugins/local/")
-	})
+	}) + hint
 }
 
 var inTree = regexp.MustCompile(`(\.[\\/])?plugins[\\/]local[\\/][^\s:]*`)

@@ -64,5 +64,8 @@ ctx.AddCommand(server.Command{Name: "clan", Description: "Clans", Params: params
 
 - An empty `Permission` allows everyone.
 - `s.AddPermission(name, server.ForOps | server.ForEveryone | server.ForNobody)` specifies the default. Unregistered permissions are operator-only.
+- `server.AsParent` is for a part of another permission: with it, whoever has `shop.sell` also has `shop.sell.other`, unless that is taken away.
 - `p.HasPermission("shop.buy")`, `p.SetPermission("shop.*", true)`, `p.UnsetPermission(…)`. Permissions last until the player leaves; rank plugins must grant them again on every `PlayerJoinEvent`.
+- Server owners can give and take permissions without a plugin, with `/permission` or in [`permissions.yml`](02-settings.md#permissions). What a plugin sets counts more. Registered permissions appear in `/permission list`, so register all that your plugin has.
+- CoreLight's own commands have `corelight.command.<name>`.
 - `s.Execute(p, "list")` executes as the player, and `s.Execute(s.Console(), "save-all")` executes as the console (from the server loop).

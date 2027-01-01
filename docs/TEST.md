@@ -204,13 +204,25 @@ Ask another player to join, preferably using a different game version.
 | 11-9 | In Survival, jump on the trampoline from a height | It throws you up again without damage; it does not when you sneak |
 | 11-10 | Right-click the present | It disappears and you get a diamond |
 
-## 12. Before Opening to the Public
+## 12. Permissions and Errors
+
+`Friend` is a second player who isn't an operator.
 
 | ID | Action | Expected result |
 |---|---|---|
-| 12-1 | Join using a phone and other game versions | Players can join and blocks appear correctly |
-| 12-2 | Set `xbox-auth=on` in `server.properties` and join with an Xbox account | You can join with an account; connections without an account are rejected |
-| 12-3 | Run the server on a real host | It remains online for several days without problems |
+| 12-1 | `Friend` runs `/gamemode creative` | They are told that they don't have the permission |
+| 12-2 | Run `/permission give Friend corelight.command.gamemode`; `Friend` repeats it | The command appears in their chat suggestions, and their mode changes |
+| 12-3 | Run `/permission take Friend corelight.command.gamemode.other`; `Friend` runs `/gamemode creative YourName` | They may only do it with themselves |
+| 12-4 | Restart the server; `Friend` runs `/gamemode survival` | The permission is still there |
+| 12-5 | End the server in the task manager or with the kill button of the panel, then start it | The console says at once or at the next start that it was ended from outside, and there is a new file in `crashes` |
+
+## 13. Before Opening to the Public
+
+| ID | Action | Expected result |
+|---|---|---|
+| 13-1 | Join using a phone and other game versions | Players can join and blocks appear correctly |
+| 13-2 | Set `xbox-auth=on` in `server.properties` and join with an Xbox account | You can join with an account; connections without an account are rejected |
+| 13-3 | Run the server on a real host | It remains online for several days without problems |
 
 ## Known Unimplemented Features (Not Bugs)
 
