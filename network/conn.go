@@ -89,17 +89,18 @@ type Conn struct {
 	tokens float64
 	last   time.Time
 
-	mu      sync.Mutex
-	queue   []batch
-	queued  int // the size of what is in the queue or being written
-	counted int // how much of it is in waiting
-	ended   bool
-	wake    chan struct{}
-	closing bool
-	held    bool // see Hold
-	done    chan struct{}
-	once    sync.Once
-	reason  atomic.Pointer[string]
+	mu        sync.Mutex
+	queue     []batch
+	queued    int // the size of what is in the queue or being written
+	counted   int // how much of it is in waiting
+	ended     bool
+	wake      chan struct{}
+	closing   bool
+	held      bool // see Hold
+	done      chan struct{}
+	whenEnded func() // or nil
+	once      sync.Once
+	reason    atomic.Pointer[string]
 }
 
 // batch is one thing to send: packets, something shared or a ready batch.
@@ -589,9 +590,27 @@ func (c *Conn) finish() {
 		c.mu.Lock()
 		c.ended, c.closing = true, true
 		c.count()
+		f := c.whenEnded
 		c.mu.Unlock()
 		c.t.Close()
+		if f != nil {
+			f()
+		}
 	})
+}
+
+// WhenEnded has f called once when the connection is closed, or now if it is. Read may take some seconds longer to end, because RakNet
+// waits for an answer of the client. f may run in any goroutine and mustn't wait for anything.
+func (c *Conn) WhenEnded(f func()) {
+	c.mu.Lock()
+	over := c.ended
+	if !over {
+		c.whenEnded = f
+	}
+	c.mu.Unlock()
+	if over {
+		f()
+	}
 }
 
 // Reason tells why the server closed the connection, or "" if it was the player.

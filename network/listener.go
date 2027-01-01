@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -46,6 +47,7 @@ type Listener struct {
 	ipv4, ipv6 string
 	conf       Config
 	raknet     *raknet.Listener // or nil
+	socket     *listening       // of raknet
 	nether     *netherNet       // or nil
 	key        *ecdsa.PrivateKey
 }
@@ -79,7 +81,7 @@ func Listen(conf Config) (*Listener, error) {
 			if err != nil {
 				return nil, err
 			}
-			return c.(*raknet.Conn), nil
+			return l.socket.conn(c.(*raknet.Conn)), nil
 		})
 	}
 	return l, nil
@@ -109,7 +111,8 @@ func (r socketReporter) ListenPacket(network, address string) (net.PacketConn, e
 			r.l.ipv4 = mappedAddress(c.(*net.UDPConn), a.Port)
 		}
 	}
-	return c, nil
+	r.l.socket = &listening{PacketConn: c, heard: map[netip.AddrPort]*atomic.Int64{}}
+	return r.l.socket, nil
 }
 
 // ID is the server's number in the list of LAN games.
@@ -164,6 +167,9 @@ func (l *Listener) accept(next func() (Transport, error)) {
 		c := newConn(t, l.conf.Compression)
 		c.bytes = &l.bytes
 		c.limits = l.conf.Limits.orDefault()
+		if r, ok := t.(*rakNetConn); ok {
+			c.watch(r.quiet, mostQuiet)
+		}
 		go l.handle(c)
 	}
 }

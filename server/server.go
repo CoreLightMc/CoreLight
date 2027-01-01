@@ -31,7 +31,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.8.1"
+	Version = "0.8.2"
 )
 
 // Server is a running server.
@@ -492,6 +492,14 @@ func (s *Server) accept(c *network.Conn) {
 		}
 	}
 	p.fetchData()
+	leave := func() {
+		reason := c.Reason()
+		if reason == "" {
+			reason = "left"
+		}
+		p.Do(func() { p.leave(reason) })
+	}
+	c.WhenEnded(leave)
 	waiting := make(chan struct{}, 256) // a player can't fill the loop's queue
 	problems := 0
 	err := c.Read(func(pk packet.Packet) {
@@ -516,12 +524,10 @@ func (s *Server) accept(c *network.Conn) {
 		}
 		return nil
 	})
-	reason := c.Reason()
-	if reason == "" {
-		reason = "left"
+	if c.Reason() == "" {
 		s.Log.Debug("connection ended", "player", p.Name(), "err", err)
 	}
-	p.Do(func() { p.leave(reason) })
+	leave()
 }
 
 // login checks whether the player may come in, and starts with the resource packs. It returns nil if not.
