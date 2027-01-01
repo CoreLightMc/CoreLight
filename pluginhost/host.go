@@ -31,6 +31,7 @@ import (
 type Host struct {
 	log     *slog.Logger
 	limits  server.PluginLimits
+	unsaved unsaved
 	players table[*server.Player]
 	worlds  table[*server.World]
 
@@ -73,6 +74,7 @@ func Load(dir string, log *slog.Logger) *Host {
 		return h // the server says so itself
 	}
 	h.limits = conf.PluginLimits()
+	h.unsaved.budget.Limit, h.unsaved.patience = h.limits.Unsaved, patience
 	list := h.find(filepath.Join(dir, "plugins"))
 	list = slices.DeleteFunc(list, func(p *Plugin) bool {
 		return slices.ContainsFunc(conf.DisabledPlugins, func(n string) bool { return strings.EqualFold(n, p.Name) })
@@ -82,7 +84,7 @@ func Load(dir string, log *slog.Logger) *Host {
 	}
 	list = h.compile(list, filepath.Join(dir, "cache", "wasm"))
 	for _, p := range h.order(list) {
-		p.files.dir = filepath.Join(dir, "plugin_data", p.Name)
+		p.files.dir, p.files.shared = filepath.Join(dir, "plugin_data", p.Name), &h.unsaved
 		if err := p.load(); err != nil {
 			log.Error("the plugin "+p.Name+" can't be loaded", "plugin", p.Name, "err", err)
 			p.module.Close()

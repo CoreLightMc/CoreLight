@@ -24,7 +24,8 @@ func TestFilesSurviveFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { s.Stop(); <-s.Stopped() }()
-	f := &files{dir: filepath.Join(dir, "plugin_data", "files")}
+	f := &files{dir: filepath.Join(dir, "plugin_data", "files"), shared: &unsaved{patience: patience}}
+	f.shared.budget.Limit = 1 << 20
 	content := func(name string) string {
 		b, err := f.read(name)
 		if errors.Is(err, os.ErrNotExist) {
@@ -42,7 +43,7 @@ func TestFilesSurviveFailures(t *testing.T) {
 	}
 	change("old.txt", []byte("1"))
 	change("gone/x.txt", []byte("1"))
-	if err := f.waiting.Finish(0); err != nil {
+	if err := f.waiting.Finish(5 * time.Second); err != nil {
 		t.Fatal(err)
 	}
 
@@ -61,6 +62,9 @@ func TestFilesSurviveFailures(t *testing.T) {
 		t.Error("read", got)
 	}
 	change("old.txt", []byte("3"))
+	if err := f.change(ctx, "old.txt", make([]byte, 1<<20)); err == nil || content("old.txt") != "3" {
+		t.Error("too much was accepted:", err)
+	}
 	if got, err := f.list(""); err != nil || fmt.Sprint(got) != "[gone/ old.txt old.txt.tmp/]" {
 		t.Error(got, err)
 	}

@@ -31,7 +31,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.8.4"
+	Version = "0.8.5"
 )
 
 // Server is a running server.
@@ -62,7 +62,8 @@ type Server struct {
 	cancelled    atomic.Int64               // tasks that are still in tasks
 	due          []*Task                    // for runTasks
 	loading      sync.Mutex                 // held while a world is opened
-	open         sync.WaitGroup             // the worlds whose loop hasn't ended
+	open         pending                    // the worlds that aren't closed
+	moved        stamp                      // when something was written last, for a world or player
 	roster       sync.Mutex                 // held while the clients' lists of players are changed
 	book         atomic.Pointer[recipeBook] // nil for the game's own recipes
 	bookChange   sync.Mutex
@@ -82,8 +83,9 @@ type Server struct {
 
 	mu          sync.RWMutex // for what follows
 	worlds      map[string]*World
-	players     map[string]*Player // everyone who has logged in, by lower-case name
-	online      []*Player          // those who have joined, in that order. It's replaced, never changed.
+	folders     map[string]struct{} // of worlds whose files are open, also those that are being closed
+	players     map[string]*Player  // everyone who has logged in, by lower-case name
+	online      []*Player           // those who have joined, in that order. It's replaced, never changed.
 	tasks       taskHeap
 	taskNumber  int64
 	plugins     []*Context
@@ -118,7 +120,7 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	}
 	log.Info("Default Game Mode: " + conf.GameMode.String())
 	budget := cpus.Use(int(conf.Performance.CPU))
-	s := &Server{budget: budget, worldGate: newGate(budget.CPUs), Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, players: map[string]*Player{},
+	s := &Server{budget: budget, worldGate: newGate(budget.CPUs), Path: path, Conf: conf, Log: log, started: begin, worlds: map[string]*World{}, folders: map[string]struct{}{}, players: map[string]*Player{},
 		permissions: map[string]Default{}}
 	if s.gameplay, err = loadGameplay(path, log); err != nil {
 		return nil, err
@@ -278,6 +280,9 @@ func (s *Server) Stop() { s.Do(func() { s.stopping.Store(true) }) }
 // Stopped is closed when the server has stopped.
 func (s *Server) Stopped() <-chan struct{} { return s.ended }
 
+// mostLeaving is how long players get to leave when the server stops, all together.
+const mostLeaving = 15 * time.Second
+
 func (s *Server) shutdown() {
 	defer close(s.ended)
 	s.stopping.Store(true) // whoever comes to a world now has to leave
@@ -289,21 +294,31 @@ func (s *Server) shutdown() {
 		p.Disconnect("Server closed")
 		p.Do(func() { p.leave("Server closed") })
 	}
-	late := time.After(15 * time.Second)
+	late := make(chan struct{})
+	defer time.AfterFunc(mostLeaving, func() { close(late) }).Stop()
 	s.work(s, time.Time{}, false) // the loop may have ended in the middle of it
+	var stuck []string
 	for _, p := range players {
 		for gone := false; !gone; {
+			select {
+			case <-p.hasLeft:
+				gone = true
+				continue
+			default:
+			}
 			select {
 			case <-p.hasLeft:
 				gone = true
 			case <-s.wake: // players who are still loading leave in this loop
 				s.work(s, time.Time{}, false)
 			case <-late:
-				s.Log.Error("a player couldn't be saved in time", "player", p.Name())
-				late = time.After(time.Second)
+				stuck = append(stuck, p.Name())
 				gone = true
 			}
 		}
+	}
+	if len(stuck) > 0 {
+		s.Log.Error("players couldn't be saved in time", "count", len(stuck), "players", strings.Join(stuck[:min(20, len(stuck))], ", "))
 	}
 	s.mu.RLock()
 	plugins := slices.Clone(s.plugins)
@@ -316,13 +331,25 @@ func (s *Server) shutdown() {
 	for _, w := range s.Worlds() {
 		w.end()
 	}
-	s.open.Wait()
-	if err := s.files.Finish(s.patience); err != nil {
-		s.Log.Error("the data of players couldn't be saved and is lost", "err", err)
+	// The players' files and the worlds are written at the same time, so a disk that hangs doesn't hold up the end twice.
+	saved := make(chan error, 1)
+	go func() { saved <- s.files.Finish(s.patience) }()
+	// Worlds give up by themselves, after trying to close the database too. This is for one whose loop hangs.
+	if !await(s.open.until(0), 2*s.patience+time.Second, s.moved.last) {
+		s.Log.Error("not all worlds could be closed", "count", s.open.left())
 	}
+	if err := <-saved; err != nil {
+		s.Log.Error("the data of players couldn't be saved", "err", err)
+	}
+	s.files.Stop()
 	for _, w := range s.Worlds() {
-		if w.err != nil {
-			s.Log.Error("world couldn't be saved", "world", w.Name(), "err", w.err)
+		select {
+		case <-w.ended:
+			if w.err != nil {
+				s.Log.Error("world couldn't be saved", "world", w.Name(), "err", w.err)
+			}
+		default:
+			s.Log.Error("world didn't close, so nobody knows whether it was saved", "world", w.Name())
 		}
 	}
 	s.finish(s)

@@ -50,6 +50,20 @@ const autoMemory = 4 << 30
 func newMemory(want memorySize, have cpus.Memory) *memory {
 	m := &memory{samples: []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"},
 		{Name: "/memory/classes/heap/free:bytes"}, {Name: "/memory/classes/heap/unused:bytes"}, {Name: "/memory/classes/heap/objects:bytes"}, {Name: "/gc/cycles/total:gc-cycles"}}}
+	m.limit, m.reason = memoryLimit(want, have)
+	if m.limit > 0 {
+		cpus.KeepTo(m.limit)
+	} else { // nobody knows how much there is
+		m.reason = "unknown"
+		cpus.KeepTo(math.MaxInt64)
+	}
+	used, _ := m.used()
+	m.need.Store(used)
+	return m
+}
+
+// memoryLimit is how much memory the server should use, and why. It's 0 if nobody knows how much there is.
+func memoryLimit(want memorySize, have cpus.Memory) (limit int64, reason string) {
 	auto, why := have.Bytes/4*3, "75% of all memory"
 	if auto > autoMemory {
 		auto, why = autoMemory, "4 GB are enough for most servers; see memory in corelight.yml"
@@ -60,23 +74,17 @@ func newMemory(want memorySize, have cpus.Memory) *memory {
 	if n := cpus.Kept(); os.Getenv("GOMEMLIMIT") != "" && n > 0 {
 		auto, why = n, "GOMEMLIMIT"
 	}
-	m.limit, m.reason = want.of(have.Bytes, auto), "corelight.yml"
+	limit, reason = want.of(have.Bytes, auto), "corelight.yml"
 	switch most := have.Bytes / 100 * 95; {
 	case want == memorySize{}:
-		m.reason = why
-	case most > 0 && m.limit > most:
-		m.limit, m.reason = most, "corelight.yml wants more than there is"
+		reason = why
+	case most > 0 && limit > most:
+		limit, reason = most, "corelight.yml wants more than there is"
 	}
-	if m.limit > 0 {
-		m.limit = max(m.limit, leastMemory)
-		cpus.KeepTo(m.limit)
-	} else { // nobody knows how much there is
-		m.reason = "unknown"
-		cpus.KeepTo(math.MaxInt64)
+	if limit > 0 {
+		limit = max(limit, leastMemory)
 	}
-	used, _ := m.used()
-	m.need.Store(used)
-	return m
+	return limit, reason
 }
 
 // used is what can't be given back: objects that are in use, stacks, and what Go needs itself.

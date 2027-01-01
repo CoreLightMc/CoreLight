@@ -26,13 +26,23 @@ type files struct {
 	ctx     atomic.Pointer[server.Context] // who has work done in the background
 	waiting keep.Files
 	writing sync.Mutex // one at a time
+	shared  *unsaved
+}
+
+// unsaved is what the files of all plugins have in common.
+type unsaved struct {
+	budget   keep.Budget
+	mu       sync.Mutex
+	patience time.Duration // what is left of it
 }
 
 const (
 	// mostUnsaved is how many files of a plugin may fail to be written before it can't make new ones.
 	mostUnsaved = 1000
-	// patience is how long the server tries to write the last files of a plugin when it stops.
-	patience = 3 * time.Second
+	// patience is how long the server tries in vain to write the last files of plugins when it stops, for all of them together.
+	// Each one gets a moment in any case.
+	patience      = 3 * time.Second
+	leastPatience = 100 * time.Millisecond
 )
 
 // later returns the files that wait, ready for more.
@@ -43,6 +53,7 @@ func (f *files) later(ctx *server.Context) *keep.Files {
 			server.Async(f.ctx.Load(), func() struct{} { work(); return struct{}{} }, nil)
 		}
 		f.waiting.Write = f.write
+		f.waiting.Budget, f.waiting.Share = &f.shared.budget, f.shared.budget.Limit/2
 		f.waiting.Report = func(n int, name string, err error) {
 			log := f.ctx.Load().Log
 			if n == 0 {
@@ -60,9 +71,13 @@ func (f *files) finish(ctx *server.Context) {
 	if n, _ := f.waiting.Count(); n == 0 {
 		return
 	}
-	if err := f.later(ctx).Finish(patience); err != nil {
-		ctx.Log.Error("files of the plugin couldn't be written and are lost", "err", err)
+	f.shared.mu.Lock()
+	defer f.shared.mu.Unlock()
+	if err := f.later(ctx).Finish(max(leastPatience, f.shared.patience)); err != nil {
+		f.shared.patience = 0
+		ctx.Log.Error("files of the plugin couldn't be written", "err", err)
 	}
+	f.waiting.Stop()
 }
 
 var errPath = errors.New("only files in the plugin's own folder can be used, with names such as data/kits.json")
@@ -168,8 +183,7 @@ func (f *files) change(ctx *server.Context, name string, data []byte) error {
 			return fmt.Errorf("%d files of the plugin couldn't be written yet, so there can't be new ones", failing)
 		}
 	}
-	f.later(ctx).Put(name, data)
-	return nil
+	return f.later(ctx).Offer(name, data)
 }
 
 func (f *files) write(name string, data []byte) error {

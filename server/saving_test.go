@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"corelight/block"
+	"corelight/internal/keep"
 	"corelight/item"
 	"corelight/world"
 )
@@ -115,7 +117,7 @@ func TestPlayerFiles(t *testing.T) {
 		t.Error("it was written already")
 	}
 	close(free)
-	s.files.Finish(0)
+	s.files.Finish(5 * time.Second)
 	if e, err := loadPlayerData(s.Path, "Steve"); err != nil || e.new || e.tag.GetInt("test") != 49 {
 		t.Error("not the newest on the disk:", e, err)
 	}
@@ -262,7 +264,7 @@ func TestPlayerDataSurvivesFailures(t *testing.T) {
 		if name == "Known" {
 			d.tag.SetInt("test", 1)
 			s.files.Put(d.path, d.encode())
-			if err := s.files.Finish(0); err != nil {
+			if err := s.files.Finish(5 * time.Second); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -302,7 +304,7 @@ func TestTooManyUnsaved(t *testing.T) {
 	for i := range mostUnsaved {
 		s.files.Put(filepath.Join(s.Path, "players", fmt.Sprint("p", i, ".dat")), d.encode())
 	}
-	s.files.Finish(0)
+	s.files.Finish(300 * time.Millisecond)
 	if _, err := s.files.load(s.Path, "Alex"); err == nil {
 		t.Error("someone new came in")
 	}
@@ -400,5 +402,215 @@ func TestChunksSurviveFailures(t *testing.T) {
 	}
 	if err := <-gone; err == nil || !strings.Contains(err.Error(), "a chunk") {
 		t.Error("the failure isn't reported:", err)
+	}
+}
+
+// hang makes the disk hang: what is being written or read doesn't end until the function it returns is called.
+func hang(t *testing.T, s *Server) (free func()) {
+	t.Helper()
+	hung := make(chan struct{})
+	free = sync.OnceFunc(func() { close(hung) })
+	t.Cleanup(free)
+	var in sync.WaitGroup
+	for range s.disk.limit {
+		in.Add(1)
+		s.disk.add(soon, func() { in.Done(); <-hung })
+	}
+	in.Wait()
+	return free
+}
+
+// The server stops in time even if the disk hangs, whatever is waiting for it, and says what isn't saved.
+func TestStopWithHangingDisk(t *testing.T) {
+	var log strings.Builder
+	var mu sync.Mutex
+	s := start(t, t.TempDir())
+	s.Log = slog.New(slog.NewTextHandler(writer(func(b []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return log.Write(b)
+	}), nil))
+	ws := worlds(t, s, 5)
+	d, err := s.files.load(s.Path, "Steve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range ws {
+		w.disk.Wait()
+		w.Wait(func() { w.SetBlock(world.BlockPos{X: 5, Y: 20, Z: 5}, block.Of("stone")) })
+	}
+	free := hang(t, s)
+	s.files.Put(d.path, d.encode())
+	s.patience = time.Second
+	begin := time.Now()
+	s.Stop()
+	select {
+	case <-s.Stopped():
+	case <-time.After(20 * time.Second):
+		t.Fatal("it doesn't stop")
+	}
+	if all := time.Since(begin); all < time.Second || all > 4*time.Second {
+		t.Errorf("stopping took %v", all)
+	}
+	mu.Lock()
+	said := log.String()
+	log.Reset()
+	mu.Unlock()
+	for _, want := range []string{"steve.dat", "world=w1", "world=w4", keep.ErrUnfinished.Error()} {
+		if !strings.Contains(strings.ToLower(said), want) {
+			t.Errorf("the log doesn't have %q:\n%s", want, said)
+		}
+	}
+	// If the process lives on, the files are closed when the disk works again, and what it was given is written.
+	free()
+	for _, w := range ws {
+		for begin := time.Now(); ; time.Sleep(5 * time.Millisecond) {
+			if !s.folderOpen(w.folder) {
+				break
+			} else if time.Since(begin) > 5*time.Second {
+				t.Fatal(w.folder, "stays open")
+			}
+		}
+	}
+	if d, err := loadPlayerData(s.Path, "Steve"); err != nil || d.new {
+		t.Error("the player's file wasn't written:", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if log.Len() > 0 {
+		t.Error("later the log says:", log.String())
+	}
+}
+
+type writer func([]byte) (int, error)
+
+func (w writer) Write(b []byte) (int, error) { return w(b) }
+
+// Unloading a world whose disk hangs ends too. What was given to the disk is written when it works again, and only then the world
+// can be loaded.
+func TestUnloadWithHangingDisk(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	w, err := s.CreateWorld("slow", "flat", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := world.BlockPos{X: 5, Y: 20, Z: 5}
+	w.disk.Wait()
+	w.Wait(func() { w.SetBlock(at, block.Of("stone")) })
+	free := hang(t, s)
+	w.Wait(w.Save)
+	s.patience = 500 * time.Millisecond
+	gone := make(chan error, 2)
+	begin := time.Now()
+	if err := s.UnloadWorld(w, func(err error) { gone <- err }); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-gone; !errors.Is(err, keep.ErrUnfinished) {
+		t.Error("the failure isn't reported:", err)
+	}
+	if all := time.Since(begin); all > 2*time.Second {
+		t.Errorf("it took %v", all)
+	}
+	if _, err := s.LoadWorld("slow"); err == nil || !strings.Contains(err.Error(), "still being closed") {
+		t.Fatal("it was loaded although the old one still writes:", err)
+	}
+	free()
+	s.patience = defaultPatience
+	for begin := time.Now(); ; time.Sleep(5 * time.Millisecond) {
+		if w, err = s.LoadWorld("slow"); err == nil {
+			break
+		} else if time.Since(begin) > 5*time.Second {
+			t.Fatal(err)
+		}
+	}
+	w.Wait(func() {
+		if id := w.Block(at); id != block.Of("stone") {
+			t.Error("what was given to the disk is lost:", id)
+		}
+	})
+	if len(gone) > 0 {
+		t.Error("the result came twice")
+	}
+}
+
+// Closing a big world doesn't copy everything at once, and a slow disk gets the time it needs.
+func TestClosingSlowly(t *testing.T) {
+	dir := t.TempDir()
+	s := start(t, dir)
+	w, err := s.CreateWorld("big", "flat", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.maxWrites = 20
+	s.patience = 400 * time.Millisecond
+	at := func(i int) world.BlockPos { return world.BlockPos{X: int32(i%20) * 16, Y: 20, Z: int32(i/20) * 16} }
+	const chunks = 300
+	w.Wait(func() {
+		for i := range chunks {
+			w.SetBlock(at(i), block.Of("stone"))
+		}
+	})
+	w.disk.Wait()
+	slow, most := atomic.Bool{}, 0
+	slow.Store(true)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for slow.Load() { // half of the time the disk does something else
+			w.writes.add(func() { time.Sleep(5 * time.Millisecond) })
+			most = max(most, w.disk.left())
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	gone := make(chan error, 1)
+	if err := s.UnloadWorld(w, func(err error) { gone <- err }); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-gone; err != nil {
+		t.Error(err)
+	}
+	slow.Store(false)
+	<-done
+	if most > s.maxWrites+3 {
+		t.Errorf("%d writes waited at once", most)
+	}
+	if w, err = s.LoadWorld("big"); err != nil {
+		t.Fatal(err)
+	}
+	w.Wait(func() {
+		for i := range chunks {
+			if w.Block(at(i)) != block.Of("stone") {
+				t.Fatalf("chunk %d is lost", i)
+			}
+		}
+	})
+	stop(t, s)
+}
+
+// What the status says about saving.
+func TestSavingStatus(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	s.defaultWorld.disk.Wait()
+	s.files.Finish(5 * time.Second)
+	if got := s.savingLine(); got != "nothing waits for the disk" {
+		t.Error(got)
+	}
+	free := hang(t, s)
+	s.files.Put(filepath.Join(s.Path, "players", "steve.dat"), make([]byte, 3000))
+	if got := s.savingLine(); !strings.HasPrefix(got, "1 files of players wait (4 KiB, up to ") {
+		t.Error(got)
+	}
+	s.files.Budget.Limit = 3000
+	if _, err := s.files.load(s.Path, "Alex"); err == nil || !strings.Contains(s.savingLine(), "nobody new can join") {
+		t.Error("someone new can come in:", s.savingLine())
+	}
+	free()
+	if err := s.files.Finish(5 * time.Second); err != nil {
+		t.Error(err)
+	}
+	if _, err := s.files.load(s.Path, "Alex"); err != nil {
+		t.Error(err)
 	}
 }

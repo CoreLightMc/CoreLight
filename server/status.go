@@ -127,5 +127,30 @@ func (s *Server) statusLines() string {
 		fmt.Sprintf("OS threads: %s | Goroutines: %d", threads, runtime.NumGoroutine()),
 		"Memory: RSS " + formatMiB(u.rss) + " | Go heap " + formatMiB(heap[0].Value.Uint64()),
 		"Virtual memory: " + formatMiB(u.virtual),
+		"Saving: " + s.savingLine(),
 	}, "\n") + worlds.String()
+}
+
+// savingLine says what waits for the disk.
+func (s *Server) savingLine() string {
+	var parts []string
+	if f := s.files.State(); f.Waiting > 0 {
+		part := fmt.Sprintf("%d files of players wait (%d KiB, up to %v)", f.Waiting, (f.Bytes+1023)>>10, f.Oldest.Round(100*time.Millisecond))
+		if f.Failing > 0 {
+			part += fmt.Sprintf(", %d of them failed: %v", f.Failing, f.Err)
+		}
+		parts = append(parts, part)
+	}
+	for _, w := range s.Worlds() {
+		if n := w.writes.waiting(); n > 0 {
+			parts = append(parts, fmt.Sprintf("%d writes of world %s wait", n, w.Name()))
+		}
+	}
+	if s.files.full() != nil {
+		parts = append(parts, "nobody new can join until the disk works")
+	}
+	if len(parts) == 0 {
+		return "nothing waits for the disk"
+	}
+	return strings.Join(parts, " | ")
 }

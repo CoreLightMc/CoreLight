@@ -1,6 +1,7 @@
 package server
 
 import (
+	"corelight/cpus"
 	"errors"
 	"slices"
 	"sync"
@@ -122,11 +123,19 @@ type PluginLimits struct {
 	Call    time.Duration // for one call, such as an event
 	Start   time.Duration // for loading, enabling and disabling
 	Restart int           // how often it's started again after crashes within ten minutes
+	Unsaved int64         // bytes of files that wait for the disk, for all plugins together
 }
 
 // PluginLimits returns the limits from the settings.
 func (c *Config) PluginLimits() PluginLimits {
-	return PluginLimits{int(max(16, min(4096, c.Plugins.Memory.of(4096<<20, 128<<20)>>20))), time.Duration(c.Plugins.Call) * time.Millisecond, time.Duration(c.Plugins.Start) * time.Second, c.Plugins.Restarts}
+	memory, _ := memoryLimit(c.Performance.Memory, cpus.Available())
+	return PluginLimits{
+		Memory:  int(max(16, min(4096, c.Plugins.Memory.of(4096<<20, 128<<20)>>20))),
+		Call:    time.Duration(c.Plugins.Call) * time.Millisecond,
+		Start:   time.Duration(c.Plugins.Start) * time.Second,
+		Restart: c.Plugins.Restarts,
+		Unsaved: unsavedLimit(memory),
+	}
 }
 
 var addedPacks struct {

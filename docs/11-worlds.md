@@ -20,7 +20,7 @@ arena.Do(func() {
 })
 ```
 
-`s.CreateWorld(name, "flat", "", seed)` creates a new world (`normal`, `flat`, `void`, or `nether`). `s.UnloadWorld(w, done)` saves and unloads it, moving its players to the default world. `done` gets an error if something couldn't be saved, even after trying again for 10 seconds. These operations access files; do not call them in a player event. Use `s.Do(…)` instead.
+`s.CreateWorld(name, "flat", "", seed)` creates a new world (`normal`, `flat`, `void`, or `nether`). `s.UnloadWorld(w, done)` saves and unloads it, moving its players to the default world. `done` gets an error if something couldn't be saved, even after trying again for 10 seconds. If the disk didn't answer at all in that time, the error says that it didn't finish in time; the world can be loaded again when its files are closed. These operations access files; do not call them in a player event. Use `s.Do(…)` instead.
 
 ## Blocks
 

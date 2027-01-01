@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -61,7 +60,9 @@ type World struct {
 	chunks         map[world.ChunkPos]*column
 	entities       map[int64]Entity
 	writes         serial
-	disk           sync.WaitGroup                     // reads and writes that aren't done
+	disk           pending                            // reads and writes that aren't done
+	moved          stamp                              // when something was written last
+	levelSaved     atomic.Bool                        // the last level.dat could be written
 	coming         map[world.ChunkPos][]func(*column) // chunks that are being read or made, and who waits for them
 	leaving        []world.ChunkPos                   // chunks to remove from the memory, a few in every tick
 	leavingPerTick int
@@ -147,6 +148,9 @@ func (s *Server) openWorld(name string) (w *World, fresh bool, err error) {
 	if err != nil {
 		return nil, false, err
 	}
+	if s.folderOpen(name) {
+		return nil, false, fmt.Errorf("world %s is still being closed", name)
+	}
 	if _, err := os.Stat(filepath.Join(path, "level.dat")); err != nil {
 		return nil, false, err
 	}
@@ -212,9 +216,18 @@ func (s *Server) addWorld(name string, st *world.Storage) *World {
 	s.mu.Lock()
 	w.saveAt = int64(len(s.worlds)) * 7
 	s.worlds[strings.ToLower(name)] = w
+	s.folders[strings.ToLower(name)] = struct{}{}
 	s.mu.Unlock()
 	go w.live()
 	return w
+}
+
+// folderOpen tells whether the files of a world are in use. Nobody else may read or write them until then.
+func (s *Server) folderOpen(name string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, open := s.folders[strings.ToLower(name)]
+	return open
 }
 
 // World returns the loaded world with the name of its folder, or nil.
@@ -240,7 +253,8 @@ func (s *Server) Worlds() []*World {
 
 // UnloadWorld saves and closes a world. Its players are sent to the default world. It doesn't wait; done is called in the
 // server's loop when the world is closed, and may be nil. Its error says that something couldn't be saved, although it was tried for
-// a while.
+// a while. If it's a keep.ErrUnfinished, the disk didn't answer: what is left may still be written later, and the world can't be
+// loaded until then.
 func (s *Server) UnloadWorld(w *World, done func(error)) error {
 	if w == s.defaultWorld {
 		return errors.New("the default world can't be unloaded")
