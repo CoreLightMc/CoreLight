@@ -125,12 +125,13 @@ func (p *Player) useDecoration(pos world.BlockPos, id block.ID) (done bool) {
 		t := w.tileOf(pos, id)
 		if t.GetCompoundTag("RecordItem").Len() > 0 {
 			s, _, err := item.Load(t.GetCompoundTag("RecordItem"))
+			if err != nil {
+				return true // it stays there until the server knows it again
+			}
 			t.Remove("RecordItem")
 			w.SetTile(pos, t)
 			w.stopRecord(pos)
-			if err == nil {
-				w.DropItem(Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 1, Z: float64(pos.Z) + 0.5}, s, nil)
-			}
+			w.DropItem(Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 1, Z: float64(pos.Z) + 0.5}, s, nil)
 		} else if sound, name := record(held); sound != "" && p.useUp(held) {
 			w.SetTile(pos, t.SetTag("RecordItem", held.WithCount(1).Save(-1)))
 			w.playRecord(pos, sound)
@@ -201,12 +202,15 @@ func (p *Player) takeFromFrame(pos world.BlockPos, id block.ID) bool {
 		return false
 	}
 	s, _, err := item.Load(tag)
+	if err != nil {
+		return true // it stays there until the server knows it again
+	}
 	t.Remove("Item", "ItemRotation", "ItemDropChance")
 	w.SetTile(pos, t)
 	if id.Bit("item_frame_map_bit") {
 		w.change(pos, id.WithBit("item_frame_map_bit", false))
 	}
-	if err == nil && p.mode != Creative {
+	if p.mode != Creative {
 		w.spill(pos, []item.Stack{s})
 	}
 	w.levelEvent(pos, types.LevelEvent_SOUND_ITEMFRAME_REMOVE_ITEM, 0)

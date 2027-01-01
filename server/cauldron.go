@@ -193,9 +193,9 @@ func (p *Player) useCauldron(pos world.BlockPos, id block.ID) bool {
 	keep := func(*nbt.Compound) {}
 	switch {
 	case colorable(held) && colored:
-		return do(held.WithTag(leatherColor, nbt.Int(int32(0xff000000|color))), liquid, level-1, types.LevelEvent_CAULDRON_DYE_ARMOR, keep)
+		return do(held.WithCount(1).WithTag(leatherColor, nbt.Int(int32(0xff000000|color))), liquid, level-1, types.LevelEvent_CAULDRON_DYE_ARMOR, keep)
 	case colorable(held) && held.NBT.Has(leatherColor):
-		return do(held.WithTag(leatherColor, nil), liquid, level-1, types.LevelEvent_CAULDRON_CLEAN_ARMOR, keep)
+		return do(held.WithCount(1).WithTag(leatherColor, nil), liquid, level-1, types.LevelEvent_CAULDRON_CLEAN_ARMOR, keep)
 	case held.Name == "minecraft:banner" && !colored:
 		if l := held.NBT.GetListTag("Patterns"); l.Len() > 0 {
 			var left nbt.Tag

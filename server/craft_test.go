@@ -59,7 +59,7 @@ const (
 func (c *client) find(station, makes string, of item.Ingredient) int64 {
 	c.t.Helper()
 	for id, r := range c.p.s.recipeBook().forProtocol(c.p.Protocol()).byID {
-		if r.Station != station || makes != "" && (len(r.Output) == 0 || r.Output[0].Name != "minecraft:"+makes) {
+		if r == nil || r.Station != station || makes != "" && (len(r.Output) == 0 || r.Output[0].Name != "minecraft:"+makes) {
 			continue
 		}
 		for _, i := range r.Input {

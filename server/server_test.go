@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -39,11 +41,37 @@ func start(t *testing.T, dir string, plugins ...Plugin) *Server {
 	t.Helper()
 	os.WriteFile(filepath.Join(dir, "server.properties"), []byte("server-ip=127.0.0.1\nserver-port=0\nlevel-name=home\n"), 0o644)
 	registered = plugins
-	s, err := Start(dir, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := Start(dir, slog.New(crashes{slog.NewTextHandler(io.Discard, nil), t}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// crashes makes a test fail when something in the server crashes, which otherwise only the log tells: also the test itself,
+// as most of it runs in the loop of a world.
+type crashes struct {
+	slog.Handler
+	t *testing.T
+}
+
+func (c crashes) Enabled(context.Context, slog.Level) bool { return true }
+
+func (c crashes) Handle(_ context.Context, r slog.Record) error {
+	if !strings.HasSuffix(r.Message, " crashed") {
+		return nil
+	}
+	bad, text := strings.HasPrefix(r.Message, "work "), r.Message
+	r.Attrs(func(a slog.Attr) bool {
+		_, mistake := a.Value.Any().(runtime.Error) // the others are on purpose
+		bad = bad || mistake
+		text += fmt.Sprintf(" %s: %v", a.Key, a.Value)
+		return true
+	})
+	if bad {
+		c.t.Error(text)
+	}
+	return nil
 }
 
 func stop(t *testing.T, s *Server) {
@@ -57,8 +85,10 @@ func stop(t *testing.T, s *Server) {
 }
 
 func fake(s *Server, name string) *Player {
-	p := &Player{s: s, login: &network.Login{Name: name}, attachments: map[string]bool{}, stage: stagePacks, conn: network.Nobody(protocol.CURRENT_PROTOCOL), hasLeft: make(chan struct{})}
-	p.SetDisplayName(name)
+	c := network.Nobody(protocol.CURRENT_PROTOCOL)
+	c.Login = &network.Login{Name: name}
+	p := newPlayer(s, c)
+	p.stage = stagePacks
 	return p
 }
 

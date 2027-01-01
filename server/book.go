@@ -176,11 +176,12 @@ func (p *Player) takeBook(pos world.BlockPos, id block.ID) bool {
 		return false
 	}
 	s, _, err := item.Load(tag)
+	if err != nil {
+		return true // it stays there until the server knows it again
+	}
 	t.Remove("book", "page", "totalPages")
 	w.SetTile(pos, t.SetByte("hasBook", 0))
-	if err == nil {
-		w.DropItem(Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 1, Z: float64(pos.Z) + 0.5}, s, nil)
-	}
+	w.DropItem(Vec3{X: float64(pos.X) + 0.5, Y: float64(pos.Y) + 1, Z: float64(pos.Z) + 0.5}, s, nil)
 	return true
 }
 
@@ -258,6 +259,9 @@ func (p *Player) useShelf(pos world.BlockPos, id block.ID, face block.Face, hit 
 	bit := 1 << slot
 	if id.Int("books_stored")&bit != 0 {
 		s, _, err := item.Load(items[slot].(*nbt.Compound))
+		if err != nil && items[slot].(*nbt.Compound).GetString("Name") != "" {
+			return true // it stays there until the server knows it again
+		}
 		items[slot] = item.Stack{}.Save(-1)
 		if err == nil && !s.Empty() {
 			if held.Empty() {

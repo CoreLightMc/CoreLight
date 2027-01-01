@@ -107,3 +107,12 @@ func TestOldNumbers(t *testing.T) {
 		}
 	}
 }
+
+// Plugins may make stacks that are bigger than the game allows. Saving them must not lose anything.
+func TestBigStacks(t *testing.T) {
+	for _, n := range []int{1, 64, 127, 128, 255, 256, 1000, 100000} {
+		if s, _, err := Load(Must("diamond", n).Save(3)); err != nil || s.Count != n || s.NBT.Len() > 0 {
+			t.Errorf("%d became %v, %v", n, s, err)
+		}
+	}
+}

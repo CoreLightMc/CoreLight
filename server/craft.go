@@ -228,6 +228,7 @@ func (t *transaction) craft(id, times int64) error {
 	for _, s := range r.Output {
 		m.output = append(m.output, s.WithCount(s.Count*int(times)))
 	}
+	var keep item.Stack
 	if r.KeepsData {
 		in, err := t.ingredients(int(times))
 		if err != nil {
@@ -238,13 +239,16 @@ func (t *transaction) craft(id, times int64) error {
 				if times != 1 || s.Count != 1 {
 					return errors.New("one at a time")
 				}
-				m.output[0].NBT = s.NBT
+				m.output[0].NBT, keep = s.NBT, s.Stack
 			}
 		}
 	}
 	m.right = func(used []item.Stack) error {
 		if !r.Uses(used, int(times)) {
 			return fmt.Errorf("%v isn't what %d times %s takes", used, times, r.Output[0].Name)
+		}
+		if r.KeepsData && !slices.ContainsFunc(used, keep.SameType) { // another one was put in its place meanwhile
+			return fmt.Errorf("%s has the data of something that wasn't used", r.Output[0].Name)
 		}
 		return nil
 	}

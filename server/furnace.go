@@ -166,7 +166,7 @@ func (f *furnace) tick(b *blockInventory) bool {
 	}
 	if f.left <= 0 && fits && fuel.FuelTime() > 0 {
 		e := emit(b.w, &FurnaceBurnEvent{World: b.w, Pos: b.pos, Fuel: fuel, Time: fuel.FuelTime()})
-		if !e.Cancelled() && e.Time > 0 {
+		if !e.Cancelled() && e.Time > 0 && b.Item(slotFuel).Equal(fuel) { // a plugin may have taken it
 			f.left = min(e.Time, 32767)
 			f.max = f.left
 			b.SetItem(slotFuel, fuel.FuelResidue())
@@ -189,7 +189,8 @@ func (f *furnace) tick(b *blockInventory) bool {
 		if !done.Empty() {
 			out = done.WithCount(done.Count + out.Count)
 		}
-		if e := emit(b.w, &FurnaceSmeltEvent{World: b.w, Pos: b.pos, Source: raw, Result: out}); !e.Cancelled() {
+		if e := emit(b.w, &FurnaceSmeltEvent{World: b.w, Pos: b.pos, Source: raw, Result: out}); !e.Cancelled() &&
+			b.Item(slotSmelting).Equal(raw) && b.Item(slotSmelted).Equal(done) { // a plugin may have taken them
 			b.SetItem(slotSmelted, e.Result)
 			f.earn(r.Output[0])
 			if raw.Name == "minecraft:wet_sponge" && b.Item(slotFuel).Name == "minecraft:bucket" {
@@ -305,7 +306,12 @@ func (f *brewing) tick(b *blockInventory) bool {
 		if made[i].Empty() {
 			continue
 		}
-		if e := emit(b.w, &BrewItemEvent{World: b.w, Pos: b.pos, Ingredient: with, Source: b.Item(i), Result: made[i]}); !e.Cancelled() {
+		from := b.Item(i)
+		e := emit(b.w, &BrewItemEvent{World: b.w, Pos: b.pos, Ingredient: with, Source: from, Result: made[i]})
+		if !b.Item(slotIngredient).Equal(with) { // a plugin has taken it
+			return true
+		}
+		if !e.Cancelled() && b.Item(i).Equal(from) {
 			b.SetItem(i, e.Result)
 		}
 	}

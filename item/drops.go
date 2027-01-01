@@ -236,7 +236,7 @@ func Drops(b block.ID, tool Stack) []Stack {
 	}
 	if silk && !noSilk[n] && !strings.Contains(n, "infested_") {
 		switch {
-		case strings.HasSuffix(n, "_double_slab"), n == "bed", strings.HasSuffix(n, "_door"), n == "snow_layer", strings.HasSuffix(n, "candle_cake"):
+		case strings.HasSuffix(n, "_double_slab"), n == "bed", n == "straw_bed", strings.HasSuffix(n, "_door"), n == "snow_layer", strings.HasSuffix(n, "candle_cake"):
 		case b.Property("growth") != nil, b.Property("age") != nil && n != "chorus_flower", b.Property("upper_block_bit") != nil:
 		case strings.HasSuffix(n, "candle"), n == "sea_pickle":
 		default:

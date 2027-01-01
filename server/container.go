@@ -110,6 +110,10 @@ func (w *World) box(p world.BlockPos) *blockInventory {
 		b.accepts = b.machine.accepts
 		b.OnChange(func(int, item.Stack) { w.machines[p] = struct{}{} })
 	}
+	if len(b.unknown) > 0 { // nothing may take the place of what comes back with its plugin
+		also := b.accepts
+		b.accepts = func(slot int, s item.Stack) bool { return b.unknown[slot] == nil && (also == nil || also(slot, s)) }
+	}
 	c.boxes[p] = b
 	return b
 }

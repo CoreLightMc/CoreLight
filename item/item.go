@@ -263,8 +263,14 @@ func (s Stack) Save(slot int) *nbt.Compound {
 	if slot >= 0 {
 		c.SetByte("Slot", int64(int8(slot)))
 	}
+	if s.Count > 255 { // only plugins make such stacks
+		c.SetInt(bigCount, int64(s.Count))
+	}
 	return c
 }
+
+// bigCount is the size of a stack that is too big for the format of the game.
+const bigCount = "CoreLightCount"
 
 // ErrBadItem is returned for NBT that isn't an item.
 var ErrBadItem = errors.New("invalid item NBT")
@@ -293,6 +299,9 @@ func Load(c *nbt.Compound) (s Stack, slot int, err error) {
 	}
 	s, err = fromSaved(name, int(c.GetShort("Damage")), c.GetCompoundTag("Block"))
 	s.Count = int(uint8(c.GetByte("Count")))
+	if n := c.GetInt(bigCount); n > 255 {
+		s.Count = int(n)
+	}
 	if t := c.GetCompoundTag("tag"); t.Len() > 0 {
 		s.NBT = t.Clone()
 	}

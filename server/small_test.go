@@ -474,7 +474,7 @@ func TestSpecialRecipes(t *testing.T) {
 		box := m("undyed_shulker_box").WithCustomName("Box")
 		c.grid(box, m("red_dye"))
 		if proto >= 748 {
-			dye := c.find(item.CraftingTable, "red_shulker_box", item.Any("undyed_shulker_box"))
+			dye := c.find(item.CraftingTable, "red_shulker_box", item.Ingredient{Name: "minecraft:undyed_shulker_box"})
 			if !c.makes(dye, 1) || p.inv.Item(0).Name != "minecraft:red_shulker_box" || p.inv.Item(0).CustomName() != "Box" {
 				t.Error("the box is", p.inv.Item(0))
 			}
