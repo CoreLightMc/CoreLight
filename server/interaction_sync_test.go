@@ -21,7 +21,7 @@ func TestItemUseSlotCorrections(t *testing.T) {
 				p := c.p
 				w := field(p)
 				var sent []packet.Packet
-				On(&Context{Server: s}, Monitor, func(e *PacketSendEvent) { sent = append(sent, e.Packet) })
+				collect(s, Monitor, &sent)
 
 				p.inv.SetItem(12, item.Must("diamond", 1))
 				p.inv.SetItem(20, item.Must("arrow", 3))

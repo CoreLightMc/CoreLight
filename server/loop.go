@@ -378,7 +378,7 @@ func (p *Player) arrive(to Location) {
 		defer p.call()
 	}
 	w.players = append(w.players, p)
-	p.trail = trail{owner: p, id: p.id} // every world counts its ticks by itself
+	p.trail = &trail{owner: p, id: p.id} // every world counts its ticks by itself, and the last one may still look at the old one
 	p.stay()
 	to = p.landing(to)
 	p.setPlace(to)

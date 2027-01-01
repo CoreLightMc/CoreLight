@@ -172,6 +172,7 @@ func TestCrashOfAPlugin(t *testing.T) {
 	defer stop(t, s)
 	var log strings.Builder
 	w := s.DefaultWorld()
+	s.Wait(func() {}) // it may still be writing to the log
 	w.Wait(func() {
 		s.Log = slog.New(slog.NewTextHandler(&log, nil))
 		emit(w, &timingsEvent{})

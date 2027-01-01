@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"corelight/block"
@@ -19,8 +20,13 @@ const (
 	networkVersion = 2168
 )
 
-// Level is the content of level.dat: the world's name, time, spawn and other settings.
-type Level struct{ Tag *nbt.Compound }
+// Level is the content of level.dat: the world's name, time, spawn and other settings. Its methods can be used from anywhere, as worlds
+// are saved while others ask for the spawn or the seed.
+type Level struct {
+	Tag *nbt.Compound
+
+	mu sync.RWMutex
+}
 
 // NewLevel makes the settings of a new world. The generator is "flat", "void" or one a plugin adds.
 func NewLevel(name, generator, options string, seed int64, spawn BlockPos) *Level {
@@ -28,7 +34,7 @@ func NewLevel(name, generator, options string, seed int64, spawn BlockPos) *Leve
 	if generator == "flat" {
 		kind = 2
 	}
-	return &Level{nbt.NewCompound().
+	return &Level{Tag: nbt.NewCompound().
 		SetInt("DayCycleStopTime", -1).
 		SetInt("Difficulty", 2).
 		SetByte("ForceGameType", 0).
@@ -67,7 +73,7 @@ func readLevel(path string) (*Level, error) {
 	if v := t.GetInt("NetworkVersion", -1); v > block.LatestProtocol {
 		return nil, fmt.Errorf("the world is from a newer version of the game (%d)", v)
 	}
-	l := &Level{t}
+	l := &Level{Tag: t}
 	if _, ok := t.Get("generatorName").(nbt.String); !ok {
 		name, options := "default", ""
 		if t.GetInt("Generator", 1) == 2 {
@@ -82,6 +88,8 @@ func (l *Level) save(path string) error { return writeLevel(path, l.Encode()) }
 
 // Encode returns the content of level.dat.
 func (l *Level) Encode() []byte {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.Tag.SetInt("StorageVersion", storageVersion)
 	l.Tag.SetInt("NetworkVersion", max(networkVersion, l.Tag.GetInt("NetworkVersion")))
 	raw := nbt.Write(l.Tag, nbt.LittleEndian)
@@ -95,25 +103,44 @@ func writeLevel(path string, b []byte) error {
 	}
 	// Write next to it and rename, so that a crash can't leave half a file.
 	tmp := filepath.Join(path, "level.dat.tmp")
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(b); err == nil {
+		err = f.Sync() // after a power failure the new file could be empty otherwise, and the world wouldn't open
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(path, "level.dat"))
 }
 
 // Name is the world's name as saved, which may differ from its folder.
-func (l *Level) Name() string { return l.Tag.GetString("LevelName") }
+func (l *Level) Name() string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.Tag.GetString("LevelName")
+}
 
 // Generator is the name of what makes new chunks, and its options.
 func (l *Level) Generator() (name, options string) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
 	return l.Tag.GetString("generatorName"), l.Tag.GetString("generatorOptions")
 }
 
 // Seed is the number the world was made from.
-func (l *Level) Seed() int64 { return l.Tag.GetLong("RandomSeed") }
+func (l *Level) Seed() int64 {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.Tag.GetLong("RandomSeed")
+}
 
 // Time is the time of day in ticks, counting on over the days.
 func (l *Level) Time() int64 {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
 	if v, ok := l.Tag.Get("Time").(nbt.Int); ok { // some older worlds
 		return int64(v)
 	}
@@ -121,20 +148,36 @@ func (l *Level) Time() int64 {
 }
 
 // SetTime changes the time.
-func (l *Level) SetTime(t int64) { l.Tag.SetLong("Time", t) }
+func (l *Level) SetTime(t int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.Tag.SetLong("Time", t)
+}
 
 // Spawn is where players start.
 func (l *Level) Spawn() BlockPos {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
 	return BlockPos{int32(l.Tag.GetInt("SpawnX")), int32(l.Tag.GetInt("SpawnY")), int32(l.Tag.GetInt("SpawnZ"))}
 }
 
 // SetSpawn changes where players start.
 func (l *Level) SetSpawn(p BlockPos) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	l.Tag.SetInt("SpawnX", int64(p.X)).SetInt("SpawnY", int64(p.Y)).SetInt("SpawnZ", int64(p.Z))
 }
 
 // Difficulty is 0 (peaceful) to 3 (hard).
-func (l *Level) Difficulty() int { return int(l.Tag.GetInt("Difficulty", 2)) }
+func (l *Level) Difficulty() int {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return int(l.Tag.GetInt("Difficulty", 2))
+}
 
 // SetDifficulty changes the difficulty.
-func (l *Level) SetDifficulty(d int) { l.Tag.SetInt("Difficulty", int64(d)) }
+func (l *Level) SetDifficulty(d int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.Tag.SetInt("Difficulty", int64(d))
+}

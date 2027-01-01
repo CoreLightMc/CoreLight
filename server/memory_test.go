@@ -41,7 +41,11 @@ func TestMemoryRunsOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	was := make(chan int64)
-	s.Do(func() { was <- s.memory.limit; n, _ := s.memory.used(); s.memory.limit = n })
+	s.Do(func() {
+		limit := s.memory.limit
+		s.memory.limit, _ = s.memory.used()
+		was <- limit
+	})
 	limit := <-was
 	if used, _ := s.Memory(); used < 1<<20 {
 		t.Error(used, "bytes in use")

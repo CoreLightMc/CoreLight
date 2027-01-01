@@ -33,9 +33,19 @@ func duel(t *testing.T, proto int64) (s *Server, a, b *Player, sent *[]packet.Pa
 		a.see(b)
 		b.see(a)
 		a.known[a.loc.Block().Chunk()], b.known[a.loc.Block().Chunk()] = struct{}{}, struct{}{}
-		On(&Context{Server: s}, Monitor, func(e *PacketSendEvent) { *sent = append(*sent, e.Packet) })
+		collect(s, Monitor, sent)
 	})
 	return s, a, b, sent
+}
+
+// collect keeps what is sent from the loop that calls it. What other loops send meanwhile isn't part of a test.
+func collect(s *Server, p Priority, sent *[]packet.Packet) {
+	here := goroutine()
+	On(&Context{Server: s}, p, func(e *PacketSendEvent) {
+		if goroutine() == here {
+			*sent = append(*sent, e.Packet)
+		}
+	})
 }
 
 func second(s *Server, proto int64) *Player {

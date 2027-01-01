@@ -20,7 +20,7 @@ func TestInteractionSounds(t *testing.T) {
 				p := c.p
 				w := field(p)
 				var sent []packet.Packet
-				On(&Context{Server: s}, Monitor, func(e *PacketSendEvent) { sent = append(sent, e.Packet) })
+				collect(s, Monitor, &sent)
 
 				at := pos(8, 64, 10)
 				for _, tc := range []struct{ name, on, off string }{

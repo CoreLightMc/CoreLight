@@ -72,7 +72,10 @@ func (d *Death) state() []string {
 	n := d.Notes
 	out := []string{fmt.Sprintf("It was %s, %v after the start. At most %v before the end, %d players were online at %.1f TPS", n.Doing, n.At.Sub(n.Started).Round(time.Second),
 		Every, n.Players, n.TPS)}
-	m := fmt.Sprintf("Memory: CoreLight needed %d MB and held %d MB", n.Used>>20, n.Held>>20)
+	m := "Memory: nothing was measured yet"
+	if n.Held > 0 {
+		m = fmt.Sprintf("Memory: CoreLight needed %d MB and held %d MB", n.Used>>20, n.Held>>20)
+	}
 	if n.Limit > 0 {
 		m += fmt.Sprintf(" (its limit was %d MB)", n.Limit>>20)
 	}

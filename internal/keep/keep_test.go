@@ -169,22 +169,27 @@ func TestNoStarving(t *testing.T) {
 		time.Sleep(2 * time.Minute)
 		d.set(false)
 		k.Put("new", []byte("x"))
+		synctest.Wait()
 		if d.files["new"] != "x" {
 			t.Error("a new file had to wait")
 		}
 		time.Sleep(Most * 5 / 4)
+		synctest.Wait()
 		if len(d.files) != 101 {
 			t.Errorf("only %d files are written", len(d.files))
 		}
+		synctest.Wait()
 		bad = 0
 		for range 1000 { // healthy files don't have the bad ones tried all the time
 			k.Put("new", []byte("y"))
 		}
+		synctest.Wait()
 		if bad > 0 {
 			t.Errorf("%d tries of bad files", bad)
 		}
 		k.Stop()
 		time.Sleep(time.Hour)
+		synctest.Wait()
 		if bad > 0 {
 			t.Errorf("%d tries after the end", bad)
 		}

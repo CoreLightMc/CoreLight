@@ -28,7 +28,7 @@ func TestBedPosition(t *testing.T) {
 			t.Error("a bed position while awake")
 		}
 		var sent []packet.Packet
-		On(&Context{Server: w.s}, Normal, func(e *PacketSendEvent) { sent = append(sent, e.Packet) })
+		collect(w.s, Normal, &sent)
 		use(foot, item.Stack{})
 		if !p.Sleeping() || blockAt(p.loc.Pos) != head || p.height() != 0.2 {
 			t.Fatal("sleeps at", p.loc.Pos, p.height())

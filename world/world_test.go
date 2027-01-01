@@ -167,7 +167,7 @@ func TestRealMaps(t *testing.T) {
 			}
 			defer src.Close()
 			src.Report = func(p string) { t.Log(p) }
-			dst, err := Create(filepath.Join(t.TempDir(), "copy"), &Level{src.Level.Tag.Clone()})
+			dst, err := Create(filepath.Join(t.TempDir(), "copy"), &Level{Tag: src.Level.Tag.Clone()})
 			if err != nil {
 				t.Fatal(err)
 			}

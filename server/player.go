@@ -115,7 +115,7 @@ type Player struct {
 	seen     map[*Player]struct{}
 	watchers []*Player // those who have this player in seen
 	hidden   map[int64]struct{}
-	trail    trail
+	trail    *trail
 	frame    []*network.Shared // the movements for the end of the tick
 	steps    int               // how many there were lately
 	crowded  int               // see stepsApart
@@ -195,7 +195,7 @@ func newPlayer(s *Server, c *network.Conn) *Player {
 		known: map[world.ChunkPos]struct{}{}, loading: map[world.ChunkPos]struct{}{}, seen: map[*Player]struct{}{}, hidden: map[int64]struct{}{},
 		attachments: map[string]bool{}, forms: map[int64]Form{}, joinedAt: time.Now(),
 		health: 20, maxHealth: 20, food: 20, saturation: 20, air: fullAir, effects: map[effect.Type]effect.Effect{}}
-	p.trail = trail{owner: p, id: p.id}
+	p.trail = &trail{owner: p, id: p.id}
 	p.SetDisplayName(c.Login.Name)
 	p.makeInventories()
 	return p
@@ -835,7 +835,7 @@ func (p *Player) broadcastMove(teleport bool) {
 	}
 	pk := packet.MoveActorAbsolutePacket_Create(p.id, p.shownPos(), p.loc.Pitch, p.loc.Yaw, p.headYaw, flags)
 	w := p.loc.World
-	t := &p.trail
+	t := p.trail
 	t.at = w.now
 	c := w.chunks[p.loc.Block().Chunk()]
 	if teleport || c == nil || p.mode == Spectator || p.gone() || p.s.oneByOne() { // at once, or not to everyone

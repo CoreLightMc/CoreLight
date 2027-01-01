@@ -26,8 +26,18 @@ When something goes wrong, the log now says what it was and what to do, even if 
 ## Fixed
 
 - If a part of what a world had saved last was damaged on the disk, it was left out without a word. Now the log says so.
+- The whole server could crash if a world was saved while a map, `/seed` or another world asked for its settings.
+- After a power failure, `level.dat` could be empty, and the world didn't open.
 - The lists of operators, white list and bans could be empty after a power failure. Now they are on the disk before the old ones are replaced, and only those that changed are written.
 - Lists and settings that an editor had saved with a byte order mark weren't read correctly.
 - Errors of commands that don't begin with a Latin letter, such as those of plugins in Persian, were shown with a broken first letter.
 - `/op` and `/deop` said that it was done even if the file couldn't be written.
 
+## Validation
+
+- `go test ./...` on Windows: everything passes; two tests need MySQL and were skipped. `go vet ./...` and the compatibility check are clean.
+- Race detector on Linux, for the first time: it found the crash while saving mentioned above and an old record of movements that two worlds looked at; after the fixes, the tests of the server have no data race.
+- Real servers on Windows and Linux: killed, killed together with the copy that waits, ended by the system at a memory limit, stopped by a signal and by closing the terminal. On Windows also crashes and endless loops in a plugin, a port in use, wrong settings, damaged worlds, and a second server in the same folder.
+- Random actions of changed clients for several minutes each: no items appeared or were lost.
+- Bots on several versions in nine scenarios. The bot for 1.20.60 doesn't work, as before.
+- Not tried: a real full disk and a real power failure (only simulated in tests), and the game client itself.
