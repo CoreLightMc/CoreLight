@@ -11,6 +11,8 @@
 ![Architecture](https://img.shields.io/badge/Architecture-Multi--Threaded-8B5CF6?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-LGPL--3.0-A78BFA?style=for-the-badge)
 
+[**Download Public Beta 1**](https://github.com/CoreLightMc/CoreLight/releases/tag/v0.9.0-beta.1) · [Windows](https://github.com/CoreLightMc/CoreLight/releases/download/v0.9.0-beta.1/CoreLight-v0.9.0-windows-amd64.zip) · [Linux](https://github.com/CoreLightMc/CoreLight/releases/download/v0.9.0-beta.1/CoreLight-v0.9.0-linux-amd64.tar.gz)
+
 [**Actions**](https://github.com/CoreLightMc/CoreLight/actions) · [**Documentation**](docs/GUIDE.md) · [**Roadmap**](docs/ROADMAP.md) · [**Changelog**](changelog)
 
 </div>
@@ -32,9 +34,17 @@ CoreLight is a Minecraft: Bedrock Edition server engine built for performance, f
 
 ## Getting Started
 
-CoreLight is in development. When authorized, run the manual Build workflow in [Actions](https://github.com/CoreLightMc/CoreLight/actions) and download its Windows or Linux artifact within one day. No new releases are published until the project is ready. To write plugins, start with the [plugin API guide](docs/api/guide.md); its pages for [Go](docs/api/go.md) and [Rust](docs/api/rust.md), the [reference](docs/api/reference.md) and the [events](docs/api/events.md) have the details. To modify the engine, see the [developer guide](docs/GUIDE.md), [examples](examples) and [AI reference](AI.md).
+Download the [Public Beta 1](https://github.com/CoreLightMc/CoreLight/releases/tag/v0.9.0-beta.1) for [Windows](https://github.com/CoreLightMc/CoreLight/releases/download/v0.9.0-beta.1/CoreLight-v0.9.0-windows-amd64.zip) or [Linux](https://github.com/CoreLightMc/CoreLight/releases/download/v0.9.0-beta.1/CoreLight-v0.9.0-linux-amd64.tar.gz) (64-bit Intel or AMD), extract it into an empty folder and start it there. Nothing has to be installed or compiled.
 
-> **Development status:** CoreLight is currently in pre-release development. See the [roadmap](docs/ROADMAP.md) for feature coverage and known limitations.
+| Windows, in PowerShell | Linux |
+|---|---|
+| `.\corelight.exe run` | `./corelight run` |
+
+The [installation guide](docs/01-start.md) has the next steps. Development builds of newer code are made by hand in [Actions](https://github.com/CoreLightMc/CoreLight/actions) and can be downloaded for one day.
+
+To write plugins, start with the [plugin API guide](docs/api/guide.md); its pages for [Go](docs/api/go.md) and [Rust](docs/api/rust.md), the [reference](docs/api/reference.md) and the [events](docs/api/events.md) have the details. To modify the engine, see the [developer guide](docs/GUIDE.md), [examples](examples) and [AI reference](AI.md).
+
+> **Development status:** CoreLight is a public beta. Use a new server or one that you can afford to lose, and keep backups. See the [roadmap](docs/ROADMAP.md) for feature coverage and known limitations.
 
 ## License
 

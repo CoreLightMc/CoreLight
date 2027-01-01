@@ -2,6 +2,9 @@
 
 Each distinct software version, including development versions, has its own English changelog file. See [AGENTS.md](../AGENTS.md) for the versioning and release policy.
 
+- [v0.9.0](CHANGELOG-v0.9.0.md), also as [Public Beta 1](https://github.com/CoreLightMc/CoreLight/releases/tag/v0.9.0-beta.1)
+- [v0.8.9](CHANGELOG-v0.8.9.md)
+- [v0.8.8](CHANGELOG-v0.8.8.md)
 - [v0.8.7](CHANGELOG-v0.8.7.md)
 - [v0.8.6](CHANGELOG-v0.8.6.md)
 - [v0.8.5](CHANGELOG-v0.8.5.md)

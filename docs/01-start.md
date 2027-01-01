@@ -4,9 +4,33 @@
 
 ## I just want to run the server
 
-Download an appropriate binary artifact from a successful manual build in the [Actions](https://github.com/CoreLightMc/CoreLight/actions) tab, extract it, and run the binary with the server directory as its argument. Development builds are temporary; no new GitHub Releases are published until the project is ready.
+1. Download the [Public Beta 1](https://github.com/CoreLightMc/CoreLight/releases/tag/v0.9.0-beta.1) for [Windows](https://github.com/CoreLightMc/CoreLight/releases/download/v0.9.0-beta.1/CoreLight-v0.9.0-windows-amd64.zip) or [Linux](https://github.com/CoreLightMc/CoreLight/releases/download/v0.9.0-beta.1/CoreLight-v0.9.0-linux-amd64.tar.gz). Both are for 64-bit processors by Intel or AMD. [SHA256SUMS.txt](https://github.com/CoreLightMc/CoreLight/releases/download/v0.9.0-beta.1/SHA256SUMS.txt) has the checksums.
+2. Extract the whole archive into an empty folder, and open a terminal in it.
+3. Start the server. On Windows, in PowerShell:
 
-## I want to use plugins
+   ```powershell
+   .\corelight.exe run
+   ```
+
+   On Linux:
+
+   ```sh
+   ./corelight run
+   ```
+
+   If Linux says `Permission denied`, run `chmod +x ./corelight` once.
+
+Nothing has to be installed or compiled. The server is ready when the console says `Ready in ... seconds`. `run` is the directory of the server with all its files; it is created the first time. Always start from the same place.
+
+Next: [connecting](#connecting), [settings](02-settings.md), [permissions](02-settings.md#permissions), [when something goes wrong](02-settings.md#when-something-goes-wrong) and [backups](#updating-corelight).
+
+This is a beta: use a new server or one that you can afford to lose. Builds of newer code are made by hand in [Actions](https://github.com/CoreLightMc/CoreLight/actions). They can be downloaded for one day, with a GitHub account.
+
+## I want to use finished plugins
+
+A finished plugin is a `.wasm` file. Put it into `run/plugins` and restart the server; nothing else is needed. [Building and loading plugins](api/building.md) explains more.
+
+## I want to use plugins that come as Go source
 
 1. Install Go (version 1.26 or later) from `go.dev/dl`, once. Where you can't install anything, such as in a panel, unpack Go for that system into the server's directory, so that `go/bin/go` exists there.
 2. Put the plugin's folder into the folder `plugins` of the server's directory, for example `plugins/gift/gift.go`.
