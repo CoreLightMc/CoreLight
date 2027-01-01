@@ -108,7 +108,18 @@ World world: 20.0 TPS, 31.4% busy, 1200 ticks, 5.90 ms on average, 14.20 ms at m
 | `blocks: …`, `systems: …` | Water, sand, furnaces, growing plants |
 | `chunks: …`, `saving: …` | Loading, sending and saving the land |
 | `chunks: needed at once, so the world waited for the disk` | A plugin or command wants a block where nothing is loaded |
+| `waiting: for plugin …` | The world stood still because another one was using this WebAssembly plugin |
 | `other: …` | What isn't listed on its own |
+
+Worlds take turns in a WebAssembly plugin. If any had to wait, a list near the end of the file shows for how long, and which world waited for which when it took the longest:
+
+```
+Waiting for plugins that another world was using, in all loops together
+     Total ms      Calls   Average ms   Longest ms   Plugin
+      478.977          4      119.744      120.479   slow (the longest: World arena waited for World home)
+```
+
+What kept the plugin busy is in the table of the other world: look there for the lines of this plugin with a high **Longest**. Waits of less than a millisecond are normal and don't matter. Plugins that are built into the server don't take turns, so they aren't in this list; what they wait for with locks of their own counts as their time.
 
 What the network does, such as compressing and encrypting, runs outside the loops and isn't measured. Times are real time, so they are too long if other programs take the CPU away. On Windows the clock goes in steps of about half a millisecond, so single short calls show 0 there; over many calls the sum is still about right. Measuring costs about 0.1 µs for each call in the list, and some more for events that a plugin calls itself with `server.Call`; without it, the server only checks that nobody is measuring. `SCALE_TIMINGS=1` lets `TestScale` measure all the time, to see the difference.
 
@@ -139,6 +150,7 @@ Take timings first; they name the part. These are the usual cases:
 | What you see | Likely cause |
 |---|---|
 | One world is slow, and the others are fine | Too much in this world: entities, or a plugin that does too much in one callback |
+| `waiting: for plugin …` is high | The plugin is slow in another world; the list of waits at the end of the file names it |
 | All worlds are late, but their ticks are short | There are not enough CPUs, or another program uses them |
 | `a tick took very long` in the log | A callback in this loop is slow: a database, a file, or a long calculation. Use `AsyncFor` or `Compute`. |
 | `work has to wait for very long` in the log | More work arrives for this world than it can do |

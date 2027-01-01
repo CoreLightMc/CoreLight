@@ -237,6 +237,51 @@ func TestEachOther(t *testing.T) {
 	}
 }
 
+// TryEnter must name who is really in the way, also if that one is in another plugin.
+func TestTryEnter(t *testing.T) {
+	m := compile(t, Limits{Call: time.Second}, io.Discard, nil)
+	a, b, c := Caller{Name: "a"}, Caller{Name: "b"}, Caller{Name: "c"}
+	p, q := begin(t, m, &a), begin(t, m, &a)
+	for range 2 { // the same one can come in again
+		if in, ok := p.TryEnter(&a); !ok || in != "" {
+			t.Fatal("a can't come in because of", in)
+		}
+	}
+	if in, ok := p.TryEnter(&b); ok || in != "a" {
+		t.Errorf("b is in: %v, and %q is in the way", ok, in)
+	}
+	if in, ok := q.TryEnter(&b); !ok || in != "" {
+		t.Fatal("b can't come in because of", in)
+	}
+	waited := make(chan error)
+	go func() { waited <- q.Enter(&a) }() // a is in p and waits for b
+	for waiting := 0; waiting == 0; time.Sleep(time.Millisecond) {
+		turns.Lock()
+		waiting = turns.waiting
+		turns.Unlock()
+	}
+	if in, ok := p.TryEnter(&c); ok || in != "b" {
+		t.Errorf("c is in: %v, and %q is in the way", ok, in)
+	}
+	if _, ok := p.TryEnter(&b); !ok { // a can't go on before b is out
+		t.Error("b can't come in although a waits for it")
+	} else {
+		p.Leave()
+	}
+	q.Leave()
+	if err := <-waited; err != nil {
+		t.Error(err)
+	}
+	q.Leave()
+	p.Leave()
+	p.Leave()
+	if in, ok := p.TryEnter(&c); !ok {
+		t.Error("c can't come in because of", in)
+	} else {
+		p.Leave()
+	}
+}
+
 func TestWrongModules(t *testing.T) {
 	code, err := guest()
 	if err != nil {

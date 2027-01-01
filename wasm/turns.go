@@ -8,7 +8,8 @@ import (
 
 // Caller is someone who calls plugins and only does one thing at a time, such as the loop of a world.
 type Caller struct {
-	waits *turn // what it waits for
+	Name  string // for whoever has to wait for this one; it must not change
+	waits *turn  // what it waits for
 }
 
 // turn lets one Caller at a time into a plugin, because a module can't do two things at once.
@@ -34,6 +35,28 @@ var ErrBusy = errors.New("the plugin is busy")
 
 // mostWait is longer than anything in a plugin may take. It only counts if there's a mistake.
 const mostWait = 15 * time.Second
+
+// try is take if that's possible at once. If not, it returns the name of the one that is in the way.
+func (t *turn) try(c *Caller) (in string, ok bool) {
+	turns.Lock()
+	defer turns.Unlock()
+	if t.freeFor(c) {
+		t.in = append(t.in, c)
+		return "", true
+	}
+	for range 1000 { // the last one in the row is the one that does something
+		if len(t.in) == 0 {
+			break
+		}
+		top := t.in[len(t.in)-1]
+		in = top.Name
+		if top.waits == nil {
+			break
+		}
+		t = top.waits
+	}
+	return in, false
+}
 
 func (t *turn) take(c *Caller) error {
 	turns.Lock()

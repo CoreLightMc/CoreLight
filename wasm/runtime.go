@@ -239,6 +239,10 @@ func (i *Instance) Depth() int { return i.depth }
 // Enter waits until nobody else is in the plugin. It can be entered again by the same Caller. After it Leave must be called.
 func (i *Instance) Enter(by *Caller) error { return i.turn.take(by) }
 
+// TryEnter is Enter without waiting. If somebody else is in the plugin, it returns the name of that Caller, or of the one that it waits
+// for in turn.
+func (i *Instance) TryEnter(by *Caller) (in string, ok bool) { return i.turn.try(by) }
+
 // Leave lets others in.
 func (i *Instance) Leave() { i.turn.leave() }
 

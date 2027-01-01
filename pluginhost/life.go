@@ -90,7 +90,7 @@ func callerAt(at server.Spot) *caller {
 	}
 	c, ok := (*kept).(*caller)
 	if !ok {
-		c = &caller{}
+		c = &caller{Caller: wasm.Caller{Name: at.Name()}}
 		*kept = c
 	}
 	return c
@@ -164,7 +164,7 @@ func (l *life) send(at server.Spot, kind, id uint32, write, read func(c *call)) 
 	}
 	by := callerAt(at)
 	below, begin := by.in, time.Now()
-	if err := l.i.Enter(&by.Caller); err != nil {
+	if err := l.enter(at, by); err != nil {
 		l.p.log.Error("the plugin was busy for too long, so a call to it is left out", "err", err)
 		return err
 	}
@@ -200,6 +200,16 @@ func (l *life) send(at server.Spot, kind, id uint32, write, read func(c *call)) 
 		c.err = c.r.err
 	}
 	return c.err
+}
+
+// enter waits until no other world is in the plugin, and has the timings show for how long.
+func (l *life) enter(at server.Spot, by *caller) error {
+	in, ok := l.i.TryEnter(&by.Caller)
+	if ok {
+		return nil
+	}
+	defer at.Waits(l.p.Name, in)()
+	return l.i.Enter(&by.Caller)
 }
 
 // settle is called when nothing of the plugin runs any more.

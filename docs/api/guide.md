@@ -102,4 +102,4 @@ A plugin that uses something wrongly gets an error. In Go, functions without an 
 
 If a plugin runs too long, uses too much memory or ends itself, it's stopped and started again after a second. After several crashes within ten minutes it stays off. [The limits](building.md#limits) are in `corelight.yml`.
 
-`/timings` shows how much time each plugin needs, event by event and task by task.
+`/timings` shows how much time each plugin needs, event by event and task by task, and how long worlds had to [wait for each other](../20-performance.md#timings-what-needs-the-time) because of it.

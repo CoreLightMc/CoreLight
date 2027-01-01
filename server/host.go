@@ -44,6 +44,23 @@ func (s Spot) World() *World {
 	return s.l.world
 }
 
+// Name says for people where this is. It's empty outside of the loops.
+func (s Spot) Name() string {
+	if s.l == nil {
+		return ""
+	}
+	return title(s.l.name)
+}
+
+// Waits is for hosts whose plugins can't be used in two places at once. It's called when code in this spot has to wait for a plugin,
+// with the Name of the spot that is using it, and what it returns when the waiting is over. The timings show it.
+func (s Spot) Waits(plugin, in string) (over func()) {
+	if s.l == nil || s.l.clock == nil {
+		return func() {}
+	}
+	return s.l.clock.waits(plugin, in)
+}
+
 // Kept is a place for something that a host wants to keep for each loop. Only code in that loop may use it. It's nil outside.
 func (s Spot) Kept() *any {
 	if s.l == nil {

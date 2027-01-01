@@ -51,7 +51,8 @@ type clock struct {
 	began, ended time.Time
 	parts        map[part]*spent
 	open         []openPart
-	last         openPart // so that a thousand zombies in a row are looked up once
+	last         openPart           // so that a thousand zombies in a row are looked up once
+	waited       map[string]*waited // for plugins that were in use elsewhere
 
 	ticks, long      int64 // long ones took more time than there is for a tick
 	ticking, slowest time.Duration
@@ -62,6 +63,33 @@ type openPart struct {
 	spent *spent
 	begun time.Time
 	inner time.Duration // of the parts within it
+}
+
+// waited is how long a loop has waited for a plugin.
+type waited struct {
+	spent
+	who, in string // the loop that waited the longest at once, and the one that it waited for
+}
+
+// waits starts a part that lasts until a plugin is free, which is in use in another loop.
+func (c *clock) waits(plugin, in string) (over func()) {
+	at, begun := c.begin("waiting", "for plugin "+plugin), time.Now()
+	return func() {
+		c.end(at)
+		if c.waited == nil {
+			c.waited = map[string]*waited{}
+		}
+		w := c.waited[plugin]
+		if w == nil {
+			w = &waited{}
+			c.waited[plugin] = w
+		}
+		took := time.Since(begun)
+		if took >= w.longest {
+			w.who, w.in = title(c.name), in
+		}
+		w.add(took)
+	}
 }
 
 // begin starts a part, within the one that is running. Its result is for end.
@@ -283,6 +311,7 @@ const aboutTimings = `How to read this
   Time      how much of the time the loop was occupied with this part, without other parts that ran within it
   ms/tick   the same, spread over the ticks
   Longest   the longest single call. A plugin that takes long in one call delays everyone in that world.
+  Waiting   a WebAssembly plugin does one thing at a time. While another world uses it, a world that needs it stands still.
   The parts of a loop add up to its "busy". What the network does outside the loops isn't measured.
 
 `
@@ -296,7 +325,7 @@ func (s *Server) report(r *recording, took time.Duration) (short, long string) {
 	file.WriteString(aboutTimings)
 
 	slices.SortStableFunc(r.clocks, func(a, b *clock) int { return cmp.Compare(b.load(), a.load()) })
-	plugins := map[string]time.Duration{}
+	plugins, waits := map[string]time.Duration{}, map[string]*waited{}
 	for i, c := range r.clocks {
 		head := fmt.Sprintf("%.1f TPS, %.1f%% busy", c.tps(), c.load()*100)
 		fmt.Fprintf(&file, "%s: %s, %d ticks, %.2f ms on average, %.2f ms at most, %d longer than 50 ms\n", c.title(), head, c.ticks, ms(c.ticking)/float64(max(1, c.ticks)), ms(c.slowest), c.long)
@@ -310,6 +339,17 @@ func (s *Server) report(r *recording, took time.Duration) (short, long string) {
 			}
 		}
 		file.WriteByte('\n')
+		for name, v := range c.waited {
+			w := waits[name]
+			if w == nil {
+				w = &waited{}
+				waits[name] = w
+			}
+			if v.longest >= w.longest {
+				w.who, w.in = v.who, v.in
+			}
+			w.calls, w.total, w.longest = w.calls+v.calls, w.total+v.total, max(w.longest, v.longest)
+		}
 		if i < 5 {
 			fmt.Fprintf(&chat, "\n§6%s:§f %s", c.title(), head)
 			for _, p := range list[:min(3, len(list))] {
@@ -342,6 +382,24 @@ func (s *Server) report(r *recording, took time.Duration) (short, long string) {
 		file.WriteString("  none had anything to do\n")
 	}
 
+	if len(waits) > 0 {
+		file.WriteString("\nWaiting for plugins that another world was using, in all loops together\n     Total ms      Calls   Average ms   Longest ms   Plugin\n")
+		names := slices.SortedFunc(maps.Keys(waits), func(a, b string) int {
+			return cmp.Or(cmp.Compare(waits[b].total, waits[a].total), strings.Compare(a, b))
+		})
+		for i, n := range names {
+			w := waits[n]
+			fmt.Fprintf(&file, "  %11.3f  %9d  %11.3f  %11.3f   %s", ms(w.total), w.calls, ms(w.total)/float64(w.calls), ms(w.longest), n)
+			if w.in != "" {
+				fmt.Fprintf(&file, " (the longest: %s waited for %s)", w.who, w.in)
+			}
+			file.WriteByte('\n')
+			if i < 3 && w.longest >= time.Millisecond { // less than that, nobody can notice
+				fmt.Fprintf(&chat, "\n§6Worlds waited for plugin %s:§f %.1f ms, %.1f ms at most", n, ms(w.total), ms(w.longest))
+			}
+		}
+	}
+
 	file.WriteString("\nOutside the loops. This doesn't hold up a world, and with plugins and files much of it is waiting.\n    Total s      Calls   Average ms   Longest ms   Part\n")
 	for _, p := range byTime(r.aside) {
 		v := r.aside[p]
@@ -356,11 +414,13 @@ func byTime(m map[part]*spent) []part {
 	})
 }
 
-func (c *clock) title() string {
-	if c.name == "server" {
+func (c *clock) title() string { return title(c.name) }
+
+func title(loop string) string {
+	if loop == "server" {
 		return "The server's own loop"
 	}
-	return "World " + c.name
+	return "World " + loop
 }
 
 func (c *clock) share(d time.Duration) float64 {
