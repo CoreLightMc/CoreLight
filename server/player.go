@@ -67,24 +67,27 @@ const eyeHeight = 1.62
 
 // Player is someone on the server. Its methods may only be used in the main loop (see Server.Do).
 type Player struct {
-	s        *Server
-	conn     *network.Conn
-	login    *network.Login
-	id       int64
-	loc      Location
-	home     atomic.Pointer[World] // nil before the first world
-	mail     mailbox
-	away     atomic.Bool // between two worlds
-	to       *Location   // another world to go to
-	now      int64       // ticks in the game
-	headYaw  float64
-	mode     GameMode
-	data     *playerData
-	fetch    func() (*playerData, error) // gives what was read from the player's file
-	display  atomic.Pointer[string]      // name in chat
-	nameTag  string
-	scoreTag string
-	joinedAt time.Time
+	s           *Server
+	conn        *network.Conn
+	login       *network.Login
+	id          int64
+	loc         Location
+	home        atomic.Pointer[World] // nil before the first world
+	mail        mailbox
+	away        atomic.Bool // between two worlds
+	to          *Location   // another world to go to
+	now         int64       // ticks in the game
+	headYaw     float64
+	mode        GameMode
+	data        *playerData
+	exchanged   map[*column]struct{} // see exchange
+	itemChanges int                  // counts what has changed in the inventory, the armour and the other hand
+	savedAt     time.Time
+	fetch       func() (*playerData, error) // gives what was read from the player's file
+	display     atomic.Pointer[string]      // name in chat
+	nameTag     string
+	scoreTag    string
+	joinedAt    time.Time
 
 	stage    stage
 	joined   atomic.Bool
@@ -530,11 +533,13 @@ func (p *Player) Transfer(address string, port int) {
 	p.Send(packet.TransferPacket_Create(address, int64(port), false, nil, nil))
 }
 
-func (p *Player) save() {
+// store gives the player's data to the disk.
+func (p *Player) store() {
 	if p.data == nil || !p.s.Conf.SavePlayerData || p.Simulated() {
 		return
 	}
 	p.data.set(p)
+	p.savedAt = time.Now()
 	p.s.files.Put(p.data.path, p.data.encode())
 }
 

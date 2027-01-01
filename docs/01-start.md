@@ -58,7 +58,7 @@ $env:GOOS="linux"; $env:GOARCH="amd64"; ./bin/bundle.exe -o bin/corelight; $env:
 
 - The address on this computer is `127.0.0.1`; the port is the value of `server-port` in `run/server.properties`.
 - Enter `op YourName` in the server console to become an operator.
-- Enter `stop` to shut down. Do not close the window directly, since recent changes may not be saved.
+- Enter `stop` to shut down. Do not close the window directly, since everything since the last autosave may be lost. Players and the chests they used are saved together, so items are not duplicated.
 
 ## Trying the examples
 

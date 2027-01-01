@@ -25,6 +25,7 @@ type playerData struct {
 	path string
 	tag  *nbt.Compound
 	new  bool
+	lost *nbt.List // see lostItems
 }
 
 func playerPath(dir, name string) (string, error) {
@@ -160,6 +161,7 @@ func (d *playerData) loadItems(p *Player) {
 	if h := d.tag.GetInt("SelectedInventorySlot"); h >= 0 && h < 9 {
 		p.held = int(h)
 	}
+	d.lost = lost
 	d.tag.Remove(lostItems)
 	if lost.Len() > 0 {
 		d.tag.SetTag(lostItems, lost)
@@ -182,6 +184,7 @@ func (d *playerData) setItems(p *Player) {
 	if s := p.offHand.Item(0); !s.Empty() {
 		d.tag.SetTag("OffHandItem", s.Save(-1))
 	}
+	d.setHands(p)
 }
 
 // loadLife reads health, hunger, experience and effects.

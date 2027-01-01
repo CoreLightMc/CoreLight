@@ -553,6 +553,7 @@ func (p *Player) die() {
 		for _, s := range e.Drops {
 			p.loc.World.DropItem(Vec3{X: p.loc.Pos.X, Y: p.loc.Pos.Y + 0.5, Z: p.loc.Pos.Z}, s, nil)
 		}
+		p.exchange(p.loc.World.chunks[blockAt(p.loc.Pos).Chunk()])
 	}
 	if !e.KeepXP {
 		p.loc.World.DropXP(p.loc.Pos, e.XP)

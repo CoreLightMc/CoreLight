@@ -103,7 +103,7 @@ func (w *World) newProjectile(kind string, by *Player, at, motion Vec3, s item.S
 		return nil
 	}
 	a := &Projectile{body: w.newBody(kind, k.saveAs, Location{Pos: at}, k.size, k.height, k.gravity, 0.01), Damage: k.damage, owner: by, item: s, Pickup: PickupAny}
-	a.motion = motion
+	a.motion, a.goods = motion, kind == TridentProjectile
 	if kind == WindChargeProjectile {
 		a.drag = 0
 	}
@@ -126,7 +126,13 @@ func (w *World) launch(a *Projectile) bool {
 	if emit(w, &ProjectileLaunchEvent{Projectile: a, Player: a.owner}).Cancelled() || a.owner != nil && a.owner.closed.Load() {
 		return false
 	}
-	return w.spawn(a)
+	if !w.spawn(a) {
+		return false
+	}
+	if a.owner != nil && a.owner.loc.World == w && a.kind == TridentProjectile {
+		a.owner.exchange(a.col)
+	}
+	return true
 }
 
 // aim turns it to where it flies.
@@ -531,6 +537,7 @@ func (a *Projectile) collect() {
 			continue
 		}
 		p.s.send(a.col.watching(), packet.TakeItemActorPacket_Create(p.id, a.id))
+		p.exchange(a.col)
 		a.Remove()
 		if p.mode != Creative || a.kind == TridentProjectile {
 			into.Add(e.Item)

@@ -70,6 +70,7 @@ type body struct {
 	invisible  bool
 	still      bool // the client must not move it itself
 	fire       int  // ticks
+	goods      bool // it is an item of someone
 	heavy      bool // water doesn't carry it along
 	dirty      bool // its looks have changed
 	personal   bool // players may see it move in different ways
@@ -464,6 +465,9 @@ func (b *body) changeColumn() {
 	c.entities[b.id] = b.self
 	b.col = c
 	b.changed()
+	if b.goods {
+		old.join(c)
+	}
 	var come []*Player
 	for _, p := range c.watching() {
 		if _, ok := old.viewers[p]; !ok {

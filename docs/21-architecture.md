@@ -22,6 +22,7 @@ This page is for people who work on CoreLight itself: who owns which data, where
 ## Who owns the data
 
 - Everything in a world (blocks, entities, the players in it) belongs to the world's loop. Nothing else reads or changes it. The tests check this.
+- When items go between a player and a chunk, or from chunk to chunk, this is noted (`exchange` and `join` in `server/together.go`). Whoever is saved takes the others along in the same tick, so a killed process leaves no item twice or nowhere. New ways to move items need the same note.
 - Work outside a loop gets a copy that nobody changes: a clone of a chunk to save or encode it, or an `Area` to look at blocks. Its result comes back through `Do` and must be checked, because the world has gone on.
 - Between loops there are only messages. No loop waits for another one.
 

@@ -332,6 +332,9 @@ func (p *Player) cross() {
 	}
 	if p.home.Load() != nil {
 		p.s.protect("world change", p.disappear) // whatever happens, the player must arrive somewhere
+		if len(p.exchanged) > 0 {
+			p.s.protect("saving a player", p.save)
+		}
 	}
 	p.mail.mu.Lock()
 	p.mail.moving = true

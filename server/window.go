@@ -337,6 +337,20 @@ func (v *inventoryView) openBlock(kind int64, at world.BlockPos, parts []*blockI
 	})
 }
 
+// exchangeBox notes that the player has put something into the open chest or taken something out.
+func (v *inventoryView) exchangeBox(changes []SlotChange) {
+	if v.box == nil {
+		return
+	}
+	for _, c := range changes {
+		for _, b := range v.box.parts {
+			if c.Inventory == b.Inventory {
+				v.p.exchange(b.col)
+			}
+		}
+	}
+}
+
 // forgetBox ends looking into a chest or a menu, or working at a table.
 func (v *inventoryView) forgetBox() {
 	v.forgetMenu()

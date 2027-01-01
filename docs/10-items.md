@@ -59,6 +59,8 @@ Prevent item movement with `server.InventoryTransactionEvent` and item dropping 
 
 ## Saving Items
 
+Players are saved together with the chunks they exchanged items with by playing: chests, dropped items, and blocks they used. After a crash, both sides are as old as each other. The server does not know about items that a plugin moves itself, for example from `w.Container(pos)` to `p.Inventory()`. These are saved at the next autosave, or earlier if one side is saved for another reason.
+
 ```go
 saved := p.HeldItem().Save(0) // *nbt.Compound, including all details.
 back, _, err := item.Load(saved)

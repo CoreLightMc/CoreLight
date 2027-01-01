@@ -102,6 +102,7 @@ func (p *Player) startBreaking(pos world.BlockPos, face int64) {
 		p.resend(pos, id)
 		return
 	}
+	defer p.trades(pos.Chunk())()
 	if p.takeFromFrame(pos, id) || p.hitSmall(pos, id) {
 		p.broke, p.brokeAt = pos, p.now
 		p.resend(pos, w.Block(pos))
@@ -260,6 +261,7 @@ func (p *Player) breakBlock(pos world.BlockPos) bool {
 	}
 	for _, at := range parts {
 		w.set(at, w.left(at))
+		w.column(at.Chunk()).join(w.column(pos.Chunk()))
 	}
 	w.spill(pos, e.Drops)
 	w.DropXP(middle(pos), e.XP)

@@ -128,6 +128,7 @@ func (t *transaction) run(request int64) error {
 	for _, c := range t.changes {
 		c.Inventory.SetItem(c.Slot, c.After)
 	}
+	v.exchangeBox(t.changes)
 	p.smelted(t.changes)
 	for _, s := range t.dropped {
 		p.throw(s)
@@ -399,7 +400,13 @@ func (p *Player) inventoryTransaction(pk *packet.InventoryTransactionPacket) {
 		p.useItem(d)
 	case *types.UseItemOnEntityTransactionData:
 		p.clientSelects(d.HotbarSlot)
+		at := p.loc.Pos
+		if e := p.loc.World.entities[d.ActorRuntimeId]; e != nil {
+			at = e.get().pos
+		}
+		done := p.trades(blockAt(at).Chunk())
 		p.clickEntity(d)
+		done()
 	case *types.ReleaseItemTransactionData:
 		p.clientSelects(d.HotbarSlot)
 		p.release()

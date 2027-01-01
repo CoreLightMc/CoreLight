@@ -23,12 +23,13 @@ const (
 // unsaved is what a world still has to save.
 type unsaved struct {
 	players []*Player
+	since   time.Time // who was saved after this has been saved with others
 	chunks  []world.ChunkPos
 }
 
 // saveAll saves the world and the players in it. What doesn't fit into this tick follows in the next ones.
 func (w *World) saveAll() {
-	w.unsaved.players = w.here()
+	w.unsaved.players, w.unsaved.since = w.here(), time.Now()
 	w.Save()
 }
 
@@ -62,7 +63,7 @@ func (w *World) saveMore() {
 		case len(u.players) > 0:
 			p := u.players[0]
 			u.players = u.players[1:]
-			if p.in(w) && p.joined.Load() && !p.left { // otherwise they were saved when they left, or will be with the other world
+			if p.in(w) && p.joined.Load() && !p.left && !p.savedAt.After(u.since) { // otherwise they were saved when they left, or will be with the other world
 				w.s.protect("saving a player", p.save)
 			}
 		case len(u.chunks) > 0:
@@ -72,7 +73,7 @@ func (w *World) saveMore() {
 			pos := u.chunks[0]
 			u.chunks = u.chunks[1:]
 			if c := w.chunks[pos]; c != nil && c.Changed() && !c.damaged && !w.ReadOnly() {
-				w.saveChunk(pos, c)
+				w.saveColumn(c)
 			}
 		default:
 			*u = unsaved{}

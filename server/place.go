@@ -58,6 +58,7 @@ func (p *Player) clickBlock(d *types.UseItemTransactionData) {
 		in := func(v float64) float64 { return math.Max(0, math.Min(1, v)) }
 		hit = Vec3{X: in(h.X), Y: in(h.Y), Z: in(h.Z)}
 	}
+	defer p.trades(pos.Chunk(), side(pos, face).Chunk())()
 	now := click{at: time.Now(), pos: pos, face: d.Face, feet: p.loc.Pos, hit: hit}
 	last := p.lastClick
 	// A retry after a refusal can be a new placement. Prediction is only a hint

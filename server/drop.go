@@ -50,7 +50,7 @@ func (w *World) DropItem(pos Vec3, s item.Stack, motion *Vec3) *DroppedItem {
 
 func (w *World) newItem(pos Vec3, s item.Stack, motion Vec3) *DroppedItem {
 	d := &DroppedItem{body: w.newBody("minecraft:item", "Item", Location{Pos: pos}, itemSize, itemSize, itemGravity, itemDrag), stack: s, life: itemLife, delay: 10}
-	d.up, d.motion = itemSize/2, motion
+	d.up, d.motion, d.goods = itemSize/2, motion, true
 	return d
 }
 
@@ -62,6 +62,7 @@ func (p *Player) throw(s item.Stack) {
 	p.swing()
 	if d := l.World.DropItem(Vec3{X: l.Pos.X, Y: l.Pos.Y + 1.3, Z: l.Pos.Z}, s, &motion); d != nil {
 		d.delay = 40
+		p.exchange(d.col)
 	}
 }
 
@@ -184,6 +185,7 @@ func (d *DroppedItem) merge() bool {
 				}
 				into.delay, into.life = max(into.delay, from.delay), max(into.life, from.life)
 				n := into.stack.Count + from.stack.Count
+				from.col.join(into.col)
 				from.Remove()
 				into.SetCount(n)
 				return from == d
@@ -206,8 +208,9 @@ func (d *DroppedItem) pickUp(p *Player) {
 		return
 	}
 	p.s.send(d.col.watching(), packet.TakeItemActorPacket_Create(p.id, d.id))
-	pos, s := d.pos, d.stack
+	pos, s, c := d.pos, d.stack, d.col
 	d.Remove()
+	p.exchange(c)
 	left := into.Add(s)
 	if p.mode != Creative {
 		for _, s := range left {

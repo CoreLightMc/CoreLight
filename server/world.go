@@ -101,10 +101,12 @@ type column struct {
 	online   []*Player // see watching
 	listed   int       // the number of viewers when online was made, or 0
 	entities map[int64]Entity
-	idle     int64       // the tick since when nobody has used it
-	saving   int         // how often it's waiting for the disk
-	failed   atomic.Bool // it couldn't be written
-	damaged  bool        // couldn't be read, so it must not be written either
+	idle     int64                // the tick since when nobody has used it
+	by       map[*Player]struct{} // who has exchanged items with it since it was saved
+	with     map[*column]struct{} // the same for other chunks
+	saving   int                  // how often it's waiting for the disk
+	failed   atomic.Bool          // it couldn't be written
+	damaged  bool                 // couldn't be read, so it must not be written either
 	encoded  map[int64]encodedChunk
 	encoding map[int64]*chunkWait               // by version
 	boxes    map[world.BlockPos]*blockInventory // what is in the chests that were opened
@@ -542,7 +544,7 @@ func (w *World) cleanUp() {
 		}
 		if c.Changed() && !c.damaged {
 			if !w.ReadOnly() && w.writes.waiting() < w.s.maxWrites { // otherwise it stays in memory, or the change would be lost too early
-				w.saveChunk(pos, c)
+				w.saveColumn(c)
 			}
 			continue // it's removed when that is done
 		}
