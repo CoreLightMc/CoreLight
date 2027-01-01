@@ -2,6 +2,7 @@
 
 Each distinct software version, including development versions, has its own English changelog file. See [AGENTS.md](../AGENTS.md) for the versioning and release policy.
 
+- [v0.8.4](CHANGELOG-v0.8.4.md)
 - [v0.8.3](CHANGELOG-v0.8.3.md)
 - [v0.8.2](CHANGELOG-v0.8.2.md)
 - [v0.8.1](CHANGELOG-v0.8.1.md)

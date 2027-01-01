@@ -140,25 +140,29 @@ func decodeMap(w *World, id int64, b []byte) *Map {
 	return m
 }
 
-// saveMaps writes the maps of a world. closing also forgets them.
-func (w *World) saveMaps(closing bool) {
-	w.s.maps.Range(func(k, v any) bool {
+// saveMaps writes the maps of a world that have changed.
+func (w *World) saveMaps() {
+	w.s.maps.Range(func(_, v any) bool {
 		m := v.(*Map)
 		if m.w != w {
 			return true
 		}
-		if closing {
-			w.s.maps.Delete(k)
+		if w.ReadOnly() {
+			return true
 		}
 		m.mu.Lock()
 		changed := m.changed
 		m.changed = false
 		m.mu.Unlock()
-		if changed && !w.ReadOnly() {
-			w.write(func() {
-				if err := w.storage.SaveMap(m.id, m.encode()); err != nil {
-					w.s.Log.Error("a map couldn't be saved", "world", w.folder, "err", err)
+		if changed {
+			w.write("a map", func() error {
+				err := w.storage.SaveMap(m.id, m.encode())
+				if err != nil {
+					m.mu.Lock()
+					m.changed = true
+					m.mu.Unlock()
 				}
+				return err
 			})
 		}
 		return true

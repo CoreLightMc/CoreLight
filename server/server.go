@@ -31,7 +31,7 @@ import (
 // Name and Version of the software.
 const (
 	Name    = "CoreLight"
-	Version = "0.8.3"
+	Version = "0.8.4"
 )
 
 // Server is a running server.
@@ -78,6 +78,7 @@ type Server struct {
 	recording    atomic.Pointer[recording] // nil unless timings are being taken
 	disk         *pool                     // work that waits for files
 	files        playerFiles
+	patience     time.Duration // see defaultPatience
 
 	mu          sync.RWMutex // for what follows
 	worlds      map[string]*World
@@ -137,7 +138,8 @@ func Start(path string, log *slog.Logger) (*Server, error) {
 	log.Info("Workers:", "category", "SYSTEM", "chunks", s.workers.limit, "calculations", s.calculations.limit, "files", s.disk.limit)
 	s.memory = newMemory(conf.Performance.Memory, cpus.Available())
 	log.Info(fmt.Sprintf("Memory limit: %d MiB (%s)", s.memory.limit>>20, s.memory.reason))
-	s.files = playerFiles{pool: s.disk, waiting: map[string]*playerFile{}}
+	s.files.init(s)
+	s.patience = defaultPatience
 	s.loop.main, s.loop.name = true, "server"
 	s.loop.init()
 	s.whitelist.Store(conf.Whitelist)
@@ -315,7 +317,9 @@ func (s *Server) shutdown() {
 		w.end()
 	}
 	s.open.Wait()
-	s.files.all.Wait()
+	if err := s.files.Finish(s.patience); err != nil {
+		s.Log.Error("the data of players couldn't be saved and is lost", "err", err)
+	}
 	for _, w := range s.Worlds() {
 		if w.err != nil {
 			s.Log.Error("world couldn't be saved", "world", w.Name(), "err", w.err)

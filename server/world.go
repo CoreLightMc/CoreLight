@@ -66,7 +66,9 @@ type World struct {
 	leaving        []world.ChunkPos                   // chunks to remove from the memory, a few in every tick
 	leavingPerTick int
 	unsaved        unsaved
-	saveAt         int64 // so that not all worlds save in the same tick
+	failures       failures
+	told           func() // for who unloads the world, in the server's loop after the end
+	saveAt         int64  // so that not all worlds save in the same tick
 	time           int64
 	readOnly       atomic.Bool
 	// TimeStopped keeps the time as it is.
@@ -98,9 +100,10 @@ type column struct {
 	online   []*Player // see watching
 	listed   int       // the number of viewers when online was made, or 0
 	entities map[int64]Entity
-	idle     int64 // the tick since when nobody has used it
-	saving   int   // how often it's waiting for the disk
-	damaged  bool  // couldn't be read, so it must not be written either
+	idle     int64       // the tick since when nobody has used it
+	saving   int         // how often it's waiting for the disk
+	failed   atomic.Bool // it couldn't be written
+	damaged  bool        // couldn't be read, so it must not be written either
 	encoded  map[int64]encodedChunk
 	encoding map[int64]*chunkWait               // by version
 	boxes    map[world.BlockPos]*blockInventory // what is in the chests that were opened
@@ -236,7 +239,8 @@ func (s *Server) Worlds() []*World {
 }
 
 // UnloadWorld saves and closes a world. Its players are sent to the default world. It doesn't wait; done is called in the
-// server's loop when the world is closed, and may be nil.
+// server's loop when the world is closed, and may be nil. Its error says that something couldn't be saved, although it was tried for
+// a while.
 func (s *Server) UnloadWorld(w *World, done func(error)) error {
 	if w == s.defaultWorld {
 		return errors.New("the default world can't be unloaded")
@@ -247,18 +251,19 @@ func (s *Server) UnloadWorld(w *World, done func(error)) error {
 	s.mu.Lock()
 	delete(s.worlds, strings.ToLower(w.folder))
 	s.mu.Unlock()
-	w.end()
-	go func() {
-		<-w.ended
-		s.Do(func() {
+	if !w.Do(func() {
+		w.told = func() {
 			if w.err != nil {
 				s.Log.Error("world couldn't be saved", "world", w.folder, "err", w.err)
 			}
 			if done != nil {
 				done(w.err)
 			}
-		})
-	}()
+		}
+	}) {
+		return errors.New("the world is closed already")
+	}
+	w.end()
 	return nil
 }
 
@@ -283,11 +288,15 @@ func (w *World) live() {
 	w.run(w.s, w.tick, func() bool { return w.over })
 	w.stopGameplay()
 	w.finish(w.s)
+	w.err = errors.New("it crashed")
 	w.s.protect("closing world "+w.folder, func() { w.err = w.close() })
 	// Nothing may keep the closed world in memory.
 	loops.Delete(w.id.Load())
 	w.s.forgetTasks(w)
 	close(w.ended)
+	if w.told != nil {
+		w.s.Do(w.told) // before the server can go on stopping, or it might be too late
+	}
 	w.s.open.Done()
 }
 

@@ -535,7 +535,7 @@ func (p *Player) save() {
 		return
 	}
 	p.data.set(p)
-	p.s.files.write(p.data.path, p.data.encode())
+	p.s.files.Put(p.data.path, p.data.encode())
 }
 
 // ---- the world around the player

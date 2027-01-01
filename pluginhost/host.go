@@ -406,6 +406,7 @@ func (p *Plugin) enable(ctx *server.Context) error {
 }
 
 func (p *Plugin) disable(ctx *server.Context) {
+	defer p.files.finish(ctx)
 	l := p.life
 	if l == nil {
 		return

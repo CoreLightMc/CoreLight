@@ -161,7 +161,7 @@ Take timings first; they name the part. These are the usual cases:
 - Each world and the server have one loop each. Their data belongs to that loop, so game code needs no locks.
 - As many loops and calculations work at the same time as there are CPUs. If more want to work, the one whose tick has been due the longest goes first. Chunks and `Compute` come after ticks that are due, but after waiting for 50 ms they count as much as a tick, so that they always go on.
 - Whoever keeps a CPU for more than 20 ms while others wait goes on, but another one may start as well. No world can block the others.
-- Files are read and written by separate workers. The writes of one world keep their order.
+- Files are read and written by separate workers. The writes of one world keep their order. What can't be written, for example because the disk is full, stays in memory and is tried again; the log says so.
 - `Async` work that waits is nearly free. While the CPUs are busy, only a little new `Async` work is started.
 - Queues have limits, which are in the settings above. When too many chunks wait for the disk or too much `Async` work runs, the rest waits where it is. Only players whose connection is too slow are disconnected.
 

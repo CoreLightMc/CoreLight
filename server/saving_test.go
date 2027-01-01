@@ -1,9 +1,11 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -103,7 +105,7 @@ func TestPlayerFiles(t *testing.T) {
 	}
 	for i := range 50 {
 		d.tag.SetInt("test", int64(i))
-		s.files.write(d.path, d.encode())
+		s.files.Put(d.path, d.encode())
 	}
 	d.tag.SetInt("test", 1000) // must not reach what was given before
 	if e, err := s.files.load(s.Path, "STEVE"); err != nil || e.new || e.tag.GetInt("test") != 49 {
@@ -113,11 +115,11 @@ func TestPlayerFiles(t *testing.T) {
 		t.Error("it was written already")
 	}
 	close(free)
-	s.files.all.Wait()
+	s.files.Finish(0)
 	if e, err := loadPlayerData(s.Path, "Steve"); err != nil || e.new || e.tag.GetInt("test") != 49 {
 		t.Error("not the newest on the disk:", e, err)
 	}
-	if len(s.files.waiting) != 0 {
+	if n, _ := s.files.Count(); n != 0 {
 		t.Error("files stay in memory")
 	}
 }
@@ -238,3 +240,165 @@ type counting struct {
 }
 
 func (c *counting) chunk(p world.ChunkPos) *world.Chunk { c.n.Add(1); return c.generator.chunk(p) }
+
+// obstruct makes writing a file impossible, until the function it returns is called.
+func obstruct(t *testing.T, path string) (free func()) {
+	t.Helper()
+	if err := os.MkdirAll(path+".tmp", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return func() { os.Remove(path + ".tmp") }
+}
+
+// What couldn't be written isn't forgotten: who comes back has the newest, and it's written when the disk works again.
+func TestPlayerDataSurvivesFailures(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	for _, name := range []string{"Known", "Fresh"} {
+		d, err := s.files.load(s.Path, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "Known" {
+			d.tag.SetInt("test", 1)
+			s.files.Put(d.path, d.encode())
+			if err := s.files.Finish(0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		free := obstruct(t, d.path)
+		d.tag.SetInt("test", 2)
+		s.files.Put(d.path, d.encode())
+		if err := s.files.Finish(800 * time.Millisecond); err == nil || !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(name)) {
+			t.Error("the failure isn't reported:", err)
+		}
+		if e, err := s.files.load(s.Path, name); err != nil || e.new || e.tag.GetInt("test") != 2 {
+			t.Errorf("%s comes back with %v %v", name, e, err)
+		}
+		free()
+		if err := s.files.Finish(5 * time.Second); err != nil {
+			t.Error(err)
+		}
+		if e, err := loadPlayerData(s.Path, name); err != nil || e.new || e.tag.GetInt("test") != 2 {
+			t.Errorf("%s on the disk: %v %v", name, e, err)
+		}
+	}
+}
+
+// The memory isn't used up when the disk doesn't work: at some point nobody new comes in, but who was there does.
+func TestTooManyUnsaved(t *testing.T) {
+	s := start(t, t.TempDir())
+	broken := atomic.Bool{}
+	broken.Store(true)
+	write := s.files.Write
+	s.files.Write = func(path string, b []byte) error {
+		if broken.Load() {
+			return errors.New("the disk is full")
+		}
+		return write(path, b)
+	}
+	d, _ := s.files.load(s.Path, "Steve")
+	s.files.Put(d.path, d.encode())
+	for i := range mostUnsaved {
+		s.files.Put(filepath.Join(s.Path, "players", fmt.Sprint("p", i, ".dat")), d.encode())
+	}
+	s.files.Finish(0)
+	if _, err := s.files.load(s.Path, "Alex"); err == nil {
+		t.Error("someone new came in")
+	}
+	if _, err := s.files.load(s.Path, "Steve"); err != nil {
+		t.Error(err)
+	}
+	broken.Store(false)
+	if err := s.files.Finish(5 * time.Second); err != nil {
+		t.Error(err)
+	}
+	if _, err := s.files.load(s.Path, "Alex"); err != nil {
+		t.Error(err)
+	}
+	stop(t, s)
+}
+
+// Unloading a world says whether everything was saved, and a short trouble does no harm.
+func TestUnloadWithFailures(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	s.patience = 700 * time.Millisecond
+	unload := func(w *World) error {
+		gone := make(chan error, 2)
+		if err := s.UnloadWorld(w, func(err error) { gone <- err }); err != nil {
+			t.Fatal(err)
+		}
+		err := <-gone
+		time.Sleep(20 * time.Millisecond)
+		if len(gone) > 0 {
+			t.Error("the result came twice")
+		}
+		return err
+	}
+	make := func(name string) (*World, string) {
+		w, err := s.CreateWorld(name, "flat", "", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.disk.Wait()
+		w.Wait(func() { w.SetTime(4321) })
+		return w, filepath.Join(w.storage.Path, "level.dat")
+	}
+	w, path := make("bad")
+	obstruct(t, path)
+	if err := unload(w); err == nil || !strings.Contains(err.Error(), "level.dat") {
+		t.Error("the failure isn't reported:", err)
+	}
+	w, path = make("short")
+	free := obstruct(t, path)
+	time.AfterFunc(150*time.Millisecond, free)
+	if err := unload(w); err != nil {
+		t.Error("it would have worked at the second try:", err)
+	}
+	w, err := s.LoadWorld("short")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Wait(func() {
+		if w.Time() < 4321 || w.Time() > 4400 {
+			t.Error("the time was lost:", w.Time())
+		}
+	})
+	w, _ = make("good")
+	if err := unload(w); err != nil {
+		t.Error(err)
+	}
+}
+
+// Chunks that couldn't be written are written later, with everything in them, and closing says if that didn't work.
+func TestChunksSurviveFailures(t *testing.T) {
+	s := start(t, t.TempDir())
+	defer stop(t, s)
+	s.patience = 300 * time.Millisecond
+	w, err := s.CreateWorld("lost", "flat", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := world.BlockPos{X: 5, Y: 20, Z: 5}
+	w.Wait(func() {
+		w.SetBlock(at, block.Of("stone"))
+		w.chunks[at.Chunk()].BiomesChanged = true
+		w.storage.Close() // now every write fails
+		w.Save()
+	})
+	w.disk.Wait()
+	w.Wait(func() {})
+	w.Wait(func() {
+		if c := w.chunks[at.Chunk()]; !c.BlocksChanged || !c.BiomesChanged || !c.OtherChanged || c.saving != 0 || c.Stored {
+			t.Errorf("it isn't tried again: %v %v %v %d", c.BlocksChanged, c.BiomesChanged, c.OtherChanged, c.saving)
+		}
+	})
+	gone := make(chan error, 1)
+	if err := s.UnloadWorld(w, func(err error) { gone <- err }); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-gone; err == nil || !strings.Contains(err.Error(), "a chunk") {
+		t.Error("the failure isn't reported:", err)
+	}
+}

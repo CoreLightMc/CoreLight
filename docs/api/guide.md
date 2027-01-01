@@ -45,7 +45,7 @@ With Go or Rust on the server, you can skip building: if the source in `plugins/
 | Enable | The server runs. Listen to events, add commands, plan tasks. An error keeps the plugin off, and the reason is in the log. |
 | Disable | The server stops. Save what you need. Listeners, commands and tasks end by themselves. |
 
-After a crash the plugin starts again with fresh memory: Load and Enable are called once more. So keep what must survive in files, and don't count on Disable being called.
+After a crash the plugin starts again with fresh memory: Load and Enable are called once more. So keep what must survive in files, and don't count on Disable being called. Files are written in the background. If that fails, the server tries again until it works, and reading gives the newest content meanwhile.
 
 ## Where code runs
 

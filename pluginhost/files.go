@@ -10,7 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
+	"corelight/internal/keep"
 	"corelight/server"
 )
 
@@ -19,12 +22,48 @@ import (
 type files struct {
 	dir string
 
-	mu      sync.Mutex
-	waiting map[string]*pendingFile
-	writing sync.Mutex // one at a time, so that nothing overtakes
+	once    sync.Once
+	ctx     atomic.Pointer[server.Context] // who has work done in the background
+	waiting keep.Files
+	writing sync.Mutex // one at a time
 }
 
-type pendingFile struct{ data []byte } // nil to delete it
+const (
+	// mostUnsaved is how many files of a plugin may fail to be written before it can't make new ones.
+	mostUnsaved = 1000
+	// patience is how long the server tries to write the last files of a plugin when it stops.
+	patience = 3 * time.Second
+)
+
+// later returns the files that wait, ready for more.
+func (f *files) later(ctx *server.Context) *keep.Files {
+	f.ctx.Store(ctx)
+	f.once.Do(func() {
+		f.waiting.Run = func(work func()) {
+			server.Async(f.ctx.Load(), func() struct{} { work(); return struct{}{} }, nil)
+		}
+		f.waiting.Write = f.write
+		f.waiting.Report = func(n int, name string, err error) {
+			log := f.ctx.Load().Log
+			if n == 0 {
+				log.Info("all files of the plugin are written again")
+				return
+			}
+			log.Error("a file of the plugin couldn't be written; it's kept in memory and tried again", "files", n, "file", name, "err", err)
+		}
+	})
+	return &f.waiting
+}
+
+// finish writes what is left when the plugin ends.
+func (f *files) finish(ctx *server.Context) {
+	if n, _ := f.waiting.Count(); n == 0 {
+		return
+	}
+	if err := f.later(ctx).Finish(patience); err != nil {
+		ctx.Log.Error("files of the plugin couldn't be written and are lost", "err", err)
+	}
+}
 
 var errPath = errors.New("only files in the plugin's own folder can be used, with names such as data/kits.json")
 
@@ -51,14 +90,11 @@ func (f *files) read(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f.mu.Lock()
-	p := f.waiting[name]
-	f.mu.Unlock()
-	if p != nil {
-		if p.data == nil {
+	if data, ok := f.waiting.Get(name); ok {
+		if data == nil {
 			return nil, os.ErrNotExist
 		}
-		return bytes.Clone(p.data), nil
+		return bytes.Clone(data), nil
 	}
 	root, err := f.open(false)
 	if err != nil {
@@ -92,26 +128,24 @@ func (f *files) list(folder string) ([]string, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for name, p := range f.waiting {
+	f.waiting.Each(func(name string, data []byte) {
 		rest := name
 		if folder != "." {
 			var ok bool
 			if rest, ok = strings.CutPrefix(name, folder+"/"); !ok {
-				continue
+				return
 			}
 		}
 		if sub, _, ok := strings.Cut(rest, "/"); ok {
-			if p.data != nil {
+			if data != nil {
 				names[sub+"/"] = true
 			}
-		} else if p.data == nil {
+		} else if data == nil {
 			delete(names, rest)
 		} else {
 			names[rest] = true
 		}
-	}
+	})
 	return sortedKeys(names), nil
 }
 
@@ -127,40 +161,20 @@ func (f *files) change(ctx *server.Context, name string, data []byte) error {
 		return fmt.Errorf("names can't end with %s", temporary)
 	}
 	if ctx == nil {
-		f.writing.Lock()
-		defer f.writing.Unlock()
 		return f.write(name, data)
 	}
-	p := &pendingFile{data}
-	f.mu.Lock()
-	if f.waiting == nil {
-		f.waiting = map[string]*pendingFile{}
+	if _, ok := f.waiting.Get(name); !ok {
+		if _, failing := f.waiting.Count(); failing >= mostUnsaved {
+			return fmt.Errorf("%d files of the plugin couldn't be written yet, so there can't be new ones", failing)
+		}
 	}
-	f.waiting[name] = p
-	f.mu.Unlock()
-	server.Async(ctx, func() struct{} {
-		f.writing.Lock()
-		defer f.writing.Unlock()
-		f.mu.Lock()
-		now := f.waiting[name]
-		f.mu.Unlock()
-		if now == nil { // someone has written this and what came later
-			return struct{}{}
-		}
-		if err := f.write(name, now.data); err != nil {
-			ctx.Log.Error("a file of the plugin couldn't be written", "file", name, "err", err)
-		}
-		f.mu.Lock()
-		if f.waiting[name] == now {
-			delete(f.waiting, name)
-		}
-		f.mu.Unlock()
-		return struct{}{}
-	}, nil)
+	f.later(ctx).Put(name, data)
 	return nil
 }
 
 func (f *files) write(name string, data []byte) error {
+	f.writing.Lock()
+	defer f.writing.Unlock()
 	root, err := f.open(true)
 	if err != nil {
 		return err

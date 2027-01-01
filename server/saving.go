@@ -1,9 +1,12 @@
 package server
 
 import (
+	"errors"
+	"fmt"
 	"sync"
 	"time"
 
+	"corelight/internal/keep"
 	"corelight/world"
 )
 
@@ -30,7 +33,10 @@ func (w *World) saveAll() {
 
 // Save writes what has changed to the disk, in the background.
 func (w *World) Save() {
-	w.saveMaps(false)
+	if err := w.failures.take(); err != nil { // what has failed is among the changes again
+		w.s.Log.Warn("the last saving of a world wasn't complete", "world", w.folder, "err", err)
+	}
+	w.saveMaps()
 	w.saveLevel()
 	w.unsaved.chunks = w.unsaved.chunks[:0]
 	if !w.ReadOnly() {
@@ -72,27 +78,93 @@ func (w *World) saveMore() {
 	}
 }
 
+// close saves everything and closes the files. What can't be written is tried again for a while. The error says what is lost.
 func (w *World) close() error {
 	w.closed.Store(true)
-	w.saveMaps(true)
-	w.saveLevel()
-	if !w.ReadOnly() {
-		for pos, c := range w.chunks {
-			if c.Changed() && !c.damaged {
-				w.saveChunk(pos, c)
+	w.disk.Wait()
+	w.failures.take() // what this was about is among the changes again
+	var err error
+	for begin, wait := time.Now(), firstWait; ; wait = min(2*wait, time.Second) {
+		w.saveMaps()
+		w.saveLevel()
+		if !w.ReadOnly() {
+			for pos, c := range w.chunks {
+				if c.failed.Load() { // the loop has ended, so nobody else looks at it
+					c.fail()
+				}
+				if c.Changed() && !c.damaged {
+					w.saveChunk(pos, c)
+				}
 			}
 		}
+		w.disk.Wait()
+		if err = w.failures.take(); err == nil || time.Since(begin)+wait > w.s.patience {
+			break
+		}
+		time.Sleep(wait)
 	}
-	w.disk.Wait()
-	return w.storage.Close()
+	w.s.maps.Range(func(k, v any) bool {
+		if v.(*Map).w == w {
+			w.s.maps.Delete(k)
+		}
+		return true
+	})
+	return errors.Join(err, w.storage.Close())
 }
 
-// write has something written after all that was given to it before.
-func (w *World) write(f func()) {
+const (
+	firstWait = 100 * time.Millisecond
+	// defaultPatience is how long the server tries to write the last things before it gives up.
+	defaultPatience = 10 * time.Second
+)
+
+// failures are the things of a world that couldn't be written.
+type failures struct {
+	mu    sync.Mutex
+	n     int
+	first error
+	said  bool // it's in the log that writing fails
+}
+
+// add returns whether the log should have it: only the first one since everything worked.
+func (f *failures) add(err error) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.n++; f.n == 1 {
+		f.first = err
+	}
+	news := !f.said
+	f.said = true
+	return news
+}
+
+// take returns the failures since the last time as one error, or nil.
+func (f *failures) take() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n, err := f.n, f.first
+	f.n, f.first, f.said = 0, nil, n > 0
+	if n > 1 {
+		return fmt.Errorf("%w (and %d more failures)", err, n-1)
+	}
+	return err
+}
+
+// write has something written after all that was given to it before. Only the first of many failures is in the log.
+func (w *World) write(what string, f func() error) {
 	w.disk.Add(1)
 	w.writes.add(func() {
 		defer w.disk.Done()
-		f()
+		err := errors.New("it crashed")
+		defer func() {
+			if err == nil {
+				return
+			}
+			if err = fmt.Errorf("%s: %w", what, err); w.failures.add(err) {
+				w.s.Log.Error("a world couldn't be saved; it's tried again", "world", w.folder, "err", err)
+			}
+		}()
+		err = f()
 	})
 }
 
@@ -102,11 +174,7 @@ func (w *World) saveLevel() {
 	}
 	w.storage.Level.SetTime(w.time)
 	b := w.storage.Level.Encode()
-	w.write(func() {
-		if err := w.storage.WriteLevel(b); err != nil {
-			w.s.Log.Error("level.dat couldn't be saved", "world", w.folder, "err", err)
-		}
-	})
+	w.write("level.dat", func() error { return w.storage.WriteLevel(b) })
 }
 
 func (w *World) saveChunk(pos world.ChunkPos, c *column) {
@@ -121,71 +189,50 @@ func (w *World) saveChunk(pos world.ChunkPos, c *column) {
 	}
 	c.BlocksChanged, c.BiomesChanged, c.OtherChanged = false, false, false
 	c.saving++
-	w.write(func() {
-		var err error
-		w.s.timed("saving", "writing chunks", func() { err = w.storage.Save(pos, snapshot, false) })
-		if err != nil {
-			w.s.Log.Error("chunk couldn't be saved", "world", w.folder, "err", err)
-		}
-		w.Do(func() {
-			c.saving--
+	w.write("a chunk", func() error {
+		err := errors.New("it crashed")
+		defer func() {
 			if err != nil {
-				c.BlocksChanged, c.OtherChanged = true, true // try again next time
-				return
+				c.failed.Store(true)
 			}
-			c.Stored = true
-		})
+			w.Do(func() {
+				c.saving--
+				if err == nil {
+					c.Stored = true
+				} else if c.failed.Load() {
+					c.fail()
+				}
+			})
+		}()
+		w.s.timed("saving", "writing chunks", func() { err = w.storage.Save(pos, snapshot, false) })
+		return err
 	})
+}
+
+// fail is called after the chunk couldn't be written: everything in it has to be written again.
+func (c *column) fail() {
+	c.failed.Store(false)
+	c.BlocksChanged, c.BiomesChanged, c.OtherChanged = true, true, true
 }
 
 // ---- players
 
+// mostUnsaved is how many files of players may fail to be written before nobody else can join. They stay in memory until the disk
+// works again.
+const mostUnsaved = 1000
+
 // playerFiles writes the files of players in the background. Until a file is written, its new content is read from here.
-type playerFiles struct {
-	pool    *pool
-	mu      sync.Mutex
-	waiting map[string]*playerFile // by path
-	all     sync.WaitGroup
-}
+type playerFiles struct{ keep.Files } // by path
 
-type playerFile struct{ nbt []byte }
-
-func (f *playerFiles) write(path string, nbt []byte) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	_, queued := f.waiting[path]
-	f.waiting[path] = &playerFile{nbt}
-	if !queued {
-		f.all.Add(1)
-		f.pool.add(later, func() { f.flush(path) })
-	}
-}
-
-func (f *playerFiles) flush(path string) {
-	defer f.all.Done()
-	for {
-		f.mu.Lock()
-		now := f.waiting[path]
-		f.mu.Unlock()
-		var err error
-		for try := range 4 { // another program, such as a backup, may have the file open for a moment
-			time.Sleep(time.Duration(try) * 100 * time.Millisecond)
-			if err = writePlayer(path, now.nbt); err == nil {
-				break
-			}
-		}
-		if err != nil {
-			f.pool.s.Log.Error("player data couldn't be saved", "file", path, "err", err)
-		}
-		f.mu.Lock()
-		done := f.waiting[path] == now // or else it has changed again
-		if done {
-			delete(f.waiting, path)
-		}
-		f.mu.Unlock()
-		if done {
+func (f *playerFiles) init(s *Server) {
+	f.Run = func(work func()) { s.disk.add(later, work) }
+	f.Write = writePlayer
+	f.Report = func(n int, path string, err error) {
+		if n == 0 {
+			s.Log.Info("the data of all players is saved again")
 			return
 		}
+		s.Log.Error("player data couldn't be saved; it's kept in memory and tried again", "players", n, "file", path, "err", err)
 	}
 }
 
@@ -195,11 +242,11 @@ func (f *playerFiles) load(dir, name string) (*playerData, error) {
 	if err != nil {
 		return nil, err
 	}
-	f.mu.Lock()
-	now := f.waiting[path]
-	f.mu.Unlock()
-	if now != nil {
-		return parsePlayer(path, now.nbt)
+	if b, ok := f.Get(path); ok {
+		return parsePlayer(path, b)
+	}
+	if _, failing := f.Count(); failing >= mostUnsaved {
+		return nil, fmt.Errorf("the data of %d players couldn't be saved, so nobody else can join until the disk works again", failing)
 	}
 	return loadPlayerData(dir, name)
 }

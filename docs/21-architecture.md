@@ -43,7 +43,7 @@ All limits come from `performance` in `corelight.yml`. New work belongs to one o
 | Part of the game that can wait for the next tick | A system |
 | Calculations | `Compute`, or the pools in `server/pool.go`. They share the CPUs with the worlds; ticks go first. |
 | Waiting for something | `Async`, `AsyncFor` |
-| Files of the server | `s.disk`; the writes of a world keep their order |
+| Files of the server | `s.disk`; the writes of a world keep their order. Files that must not get lost go through `internal/keep`, which tries again until they are written. |
 
 ## Systems
 
