@@ -20,8 +20,12 @@ func status() (s memoryStatus) {
 
 func physical() int64 { return int64(status().total) }
 
-// unused counts the page file as well: programs get no more memory when both are used up, not before.
+// Respect both physical RAM and the remaining commit limit. Free page file
+// space alone can make an already swapping machine look idle.
 func unused(string) (left, all int64) {
 	s := status()
+	if s.free < s.freePage {
+		return int64(s.free), int64(s.total)
+	}
 	return int64(s.freePage), int64(s.totalPage)
 }

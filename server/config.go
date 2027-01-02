@@ -182,10 +182,10 @@ plugins:
 # What the server may use. auto fits itself to the CPUs and the memory that there really are, also in a container, and is best for
 # almost everyone. The server works with one CPU as well; none of the numbers below reserves a CPU for anything.
 performance:
-  # How many logical CPUs may work at the same time, for everything together. Set a number to leave some for other programs.
+  # How many logical CPUs may work at the same time. auto uses up to 4 within the system and container limits.
   cpu: auto
-  # How much memory the server should get along with: 2048M, 2G or 50%. auto is 75% of all memory, but
-  # not more than 4G because other programs run there as well. In a container it's 90% of its limit.
+  # Soft memory budget: 2048M, 2G or 50% of total memory. auto takes half the memory available at startup,
+  # between 256M and 2G, including in containers. GOMAXPROCS and GOMEMLIMIT override the respective auto defaults.
   # When it becomes tight, unused chunks are dropped sooner, then players see less far, and at last no more players can join.
   # Nothing is lost and nobody is thrown out for it. What is needed at the least can still be more than the limit.
   memory: auto

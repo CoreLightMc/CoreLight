@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,7 +68,48 @@ func die(how, dir string) {
 	case "wait":
 		os.Stdout.WriteString("ready\n")
 		time.Sleep(time.Minute)
+	case "stuck":
+		// A fatal runtime error was written but the process did not exit.
+		c, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			panic(err)
+		}
+		defer c.Close()
+		if err := os.WriteFile(filepath.Join(dir, "addr"), []byte(c.LocalAddr().String()), 0o600); err != nil {
+			panic(err)
+		}
+		f, err := os.OpenFile(filepath.Join(dir, "cache", "crash.txt"), os.O_WRONLY, 0)
+		if err != nil {
+			panic(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteString("runtime: failed to create new OS thread\nfatal error: newosproc\n"); err != nil {
+			panic(err)
+		}
+		time.Sleep(time.Minute)
 	}
+}
+
+func TestStuckCrashReleasesPort(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0])
+	cmd.Env = deathOf(t, "stuck", dir).Env
+	cmd.WaitDelay = 3 * time.Second
+	out, err := cmd.CombinedOutput()
+	if err == nil || ctx.Err() != nil || !strings.Contains(string(out), "pids.max") {
+		t.Fatalf("expected the monitor to end the stuck process and explain the thread limit: %v, %s", err, out)
+	}
+	addr, err := os.ReadFile(filepath.Join(dir, "addr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := net.ListenPacket("udp4", string(addr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
 }
 
 func deathOf(t *testing.T, how, dir string) *exec.Cmd {

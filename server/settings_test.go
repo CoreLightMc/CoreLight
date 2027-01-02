@@ -191,6 +191,7 @@ func TestWrongSettings(t *testing.T) {
 }
 
 func TestMemorySetting(t *testing.T) {
+	t.Setenv("GOMEMLIMIT", "")
 	before := cpus.Kept()
 	defer func() {
 		if before == 0 {
@@ -204,10 +205,10 @@ func TestMemorySetting(t *testing.T) {
 		have cpus.Memory
 		want int64
 	}{
-		{"auto", cpus.Memory{Bytes: 4 * gb}, 3 * gb},
-		{"auto", cpus.Memory{Bytes: 128 * gb}, 4 * gb}, // others use the computer as well
-		{"auto", cpus.Memory{Bytes: 20 * gb, Container: true}, 18 * gb},
-		{"auto", cpus.Memory{Bytes: 2000 << 20, Container: true}, 1800 << 20},
+		{"auto", cpus.Memory{Bytes: 4 * gb}, 2 * gb},
+		{"auto", cpus.Memory{Bytes: 128 * gb}, 2 * gb},
+		{"auto", cpus.Memory{Bytes: 20 * gb, Container: true}, 2 * gb},
+		{"auto", cpus.Memory{Bytes: 2000 << 20, Container: true}, 1000 << 20},
 		{"auto", cpus.Memory{}, 0},
 		{"3G", cpus.Memory{Bytes: 8 * gb}, 3 * gb},
 		{"3GB", cpus.Memory{}, 3 * gb},
@@ -220,8 +221,21 @@ func TestMemorySetting(t *testing.T) {
 		if err := yaml.Unmarshal([]byte(c.set), &m); err != nil {
 			t.Fatal(c.set, err)
 		}
-		if got := newMemory(m, c.have); got.limit != c.want || cpus.Kept() != c.want {
-			t.Errorf("%s of %+v: %d (%s), Go keeps to %d, not %d", c.set, c.have, got.limit, got.reason, cpus.Kept(), c.want)
+		if got, why := memoryLimitAt(m, c.have, 0); got != c.want {
+			t.Errorf("%s of %+v: %d (%s), expected %d", c.set, c.have, got, why, c.want)
 		}
+		if got := newMemory(m, c.have); got.limit != cpus.Kept() {
+			t.Errorf("Go keeps to %d, expected %d", cpus.Kept(), got.limit)
+		}
+	}
+	have := cpus.Memory{Bytes: 8 * gb, Container: true}
+	if n, _ := memoryLimitAt(memorySize{}, have, 768<<20); n != 384<<20 {
+		t.Errorf("shared container budget: %d", n)
+	}
+	if n, _ := memoryLimitAt(memorySize{}, have, 300<<20); n != leastMemory {
+		t.Errorf("minimum budget: %d", n)
+	}
+	if n, _ := memoryLimitAt(memorySize{share: 0.5}, have, gb); n != 4*gb {
+		t.Errorf("explicit percentage: %d", n)
 	}
 }

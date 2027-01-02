@@ -48,12 +48,52 @@ func TestUse(t *testing.T) {
 	if b := Use(1); b.CPUs != 1 || runtime.GOMAXPROCS(0) != 1 {
 		t.Errorf("%+v", b)
 	}
-	if b := Use(1000000); b.CPUs != runtime.NumCPU() || runtime.GOMAXPROCS(0) != b.CPUs {
+	if b := Use(1000000); b.CPUs > runtime.NumCPU() || b.CPUs < 1 || b.Quota == 0 && b.CPUs != runtime.NumCPU() || runtime.GOMAXPROCS(0) != b.CPUs {
 		t.Errorf("%+v", b)
 	}
 	t.Setenv("GOMAXPROCS", "1")
 	runtime.GOMAXPROCS(1)
 	if b := Use(0); b.CPUs != 1 || b.Reason != "GOMAXPROCS" {
 		t.Errorf("%+v", b)
+	}
+}
+
+func TestAutoBudget(t *testing.T) {
+	t.Setenv("GOMAXPROCS", "")
+	for _, c := range []struct {
+		want, have int
+		quota      float64
+		expect     int
+	}{{0, 64, 0, 4}, {0, 64, 8, 4}, {0, 8, 1.5, 2}, {0, 2, 0.2, 1}, {0, 1, 0, 1}, {8, 16, 0, 8}, {6, 16, 2, 2}} {
+		if got := budget(c.want, c.have, c.have, c.quota); got.CPUs != c.expect {
+			t.Errorf("%+v: %+v", c, got)
+		}
+	}
+}
+
+func TestStartupResources(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, data string) {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("proc/self/cgroup", "0::/panel/world")
+	write("proc/self/mountinfo", "30 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup2 rw")
+	write("sys/fs/cgroup/panel/world/pids.max", "max")
+	write("sys/fs/cgroup/panel/pids.max", "128")
+	write("sys/fs/cgroup/panel/pids.current", "126")
+	if n := threadSlots(root); n != 2 || checkStart(0, Memory{}, n) == nil {
+		t.Errorf("parent group with 2 slots left: %d", n)
+	}
+	if checkStart(0, Memory{}, -1) != nil || checkStart(0, Memory{Bytes: 1 << 30}, -1) == nil {
+		t.Error("unknown memory and zero available memory must be distinct")
+	}
+	if err := checkStart(256<<20, Memory{Bytes: 1 << 30}, 5); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -117,15 +117,15 @@ func (d *Death) crashed(moreMemory string) {
 	}
 	report := "if it happens again, report it with the file below."
 	switch {
+	case in("runtime.newosproc", "failed to create new OS thread", "thread exhaustion", "-thread limit", "fatal error: newosproc"):
+		d.Reason = "the system didn't let it start more threads"
+		d.Advice = "check available memory and the process/thread limit (ulimit -u or pids.max); reduce performance.cpu if it is set manually."
 	case message != "":
 		d.Reason = "the program crashed: " + message
 		d.Advice = report
 		if strings.Contains(message, "out of memory") || strings.Contains(message, "cannot allocate memory") {
 			d.Reason, d.Advice = noMemory, moreMemory
 		}
-	case in("runtime.newosproc"):
-		d.Reason = "the system didn't let it start more threads"
-		d.Advice = "raise the limit for processes and threads (ulimit -u, or pids of the container)."
 	case in("runtime.sysUsedOS", "runtime.sysMapOS", "runtime.sysAllocOS", "runtime.sysReserveOS", "runtime.(*mheap).sysAlloc", "runtime.(*mheap).grow", "runtime.persistentalloc"):
 		d.Reason, d.Advice = noMemory, moreMemory
 	case in("maps.fatal(", "runtime.mapassign", "runtime.mapaccess"):

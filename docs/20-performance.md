@@ -23,8 +23,8 @@ performance:
 
 | Key | Meaning | `auto` |
 |---|---|---|
-| `cpu` | How many logical CPUs may work at the same time, for everything together. Set a number to leave CPUs for other programs. | All that the system or the container allows |
-| `memory` | How much memory the server should get along with, such as `2048M`, `2G` or `50%`. At least 256M. | 75% of all memory, but not more than `4G`, because other programs run on the same computer as well. In a container, 90% of its limit. |
+| `cpu` | How many logical CPUs may work at the same time, for everything together. | Up to 4, within CPU affinity and container quotas. |
+| `memory` | Soft memory budget, such as `2048M`, `2G` or `50%` of total memory. At least 256M. | Half of the memory available at startup, from 256M to 2G, including in containers. When free memory is unknown, the calculation uses total memory. |
 | `workers.chunks` | How many chunks are generated and encoded at the same time | Three quarters of the CPUs, at least 2 |
 | `workers.calculations` | How many calculations of plugins (`Compute`) run at the same time | Half of the CPUs, at least 1 |
 | `workers.files` | How many files are read and written at the same time | As many as CPUs, from 2 to 8 |
@@ -33,6 +33,8 @@ performance:
 | `queues.slow-player`, `queues.slow-players` | How much may wait for one player who is too slow, and for all of them together | 64M and 512M, or less if the memory limit is below 4G |
 
 Workers do not reserve CPUs. Chunks and calculations share `cpu` with the worlds, and ticks go first, so eight workers on one CPU are safe, only useless. The log shows the result at startup. Leave everything at `auto` unless a measurement on your server shows that another value is better.
+
+With `auto`, an explicit `GOMAXPROCS` or `GOMEMLIMIT` takes precedence over the respective default. Go can use more operating system threads than the number of CPUs performing work. The executable checks available memory and, on Linux, remaining process and thread slots before plugin preparation and crash monitoring. If it detects less than 256 MiB available or fewer than five free slots, it explains the shortage and exits before opening the game port. The checks cannot predict a later spike in usage.
 
 ### When memory runs out
 

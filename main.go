@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"corelight/cpus"
 	"corelight/crash"
 	"corelight/internal/computer"
 	"corelight/launcher"
@@ -51,6 +52,16 @@ func main() {
 	if d := crash.Last(dir); d != nil {
 		d.Log(log, true)
 	}
+	// Plugin preparation starts workers before server.Start reads corelight.yml.
+	cpus.Use(0)
+	checkStart := func() {
+		if err := cpus.CheckStart(); err != nil {
+			log.Error("the server couldn't start", "err", err)
+			closeLog()
+			os.Exit(1)
+		}
+	}
+	checkStart()
 	if built == "" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		program := launcher.Prepare(ctx, dir, log)
@@ -83,6 +94,7 @@ func main() {
 		closeLog()
 		return
 	}
+	checkStart()
 	watch, err := crash.Start(dir, server.Version)
 	if errors.Is(err, computer.ErrHeld) {
 		log.Error("the server couldn't start, because another CoreLight is already running in this folder. Stop that one first")
@@ -134,6 +146,8 @@ func tellDeath(dir string) {
 	if out, closeLog, err := openLog(dir); err == nil {
 		d.Log(slog.New(out), false)
 		closeLog()
+	} else {
+		d.Log(slog.New(slog.NewTextHandler(os.Stderr, nil)), false)
 	}
 }
 

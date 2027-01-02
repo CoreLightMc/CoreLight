@@ -2,6 +2,7 @@
 package cpus
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"path"
@@ -29,25 +30,66 @@ type Budget struct {
 func Use(want int) Budget {
 	have := runtime.NumCPU() // those that the affinity allows
 	now := runtime.GOMAXPROCS(0)
-	b := Budget{CPUs: have, Quota: quota("/"), Reason: "all CPUs that the system allows"}
+	b := budget(want, have, now, quota("/"))
+	// Keep worker counts and the scheduler in sync even if Go would later refresh its own default.
+	runtime.GOMAXPROCS(b.CPUs)
+	return b
+}
+
+func budget(want, have, now int, quota float64) Budget {
+	b := Budget{CPUs: have, Quota: quota, Reason: "all CPUs that the system allows"}
+	if quota > 0 && quota < float64(have) {
+		b.CPUs, b.Reason = max(1, int(math.Ceil(quota-0.05))), "the container's limit"
+	}
 	switch {
 	case want > 0:
-		most := have
-		if b.Quota > 0 { // more would only be stopped by the container again and again
-			most = min(have, max(1, int(math.Ceil(b.Quota-0.05))))
-		}
-		if b.CPUs, b.Reason = min(want, most), "corelight.yml"; want > most {
+		if want > b.CPUs {
 			b.Reason = "corelight.yml wants more than there are"
+		} else {
+			b.CPUs, b.Reason = want, "corelight.yml"
 		}
 	case os.Getenv("GOMAXPROCS") != "":
-		b.CPUs, b.Reason = now, "GOMAXPROCS"
-	case b.Quota > 0 && b.Quota < float64(have):
-		b.CPUs, b.Reason = max(1, int(math.Ceil(b.Quota-0.05))), "the container's limit"
-	}
-	if b.CPUs != now { // otherwise Go goes on looking for changes by itself
-		runtime.GOMAXPROCS(b.CPUs)
+		if now <= b.CPUs {
+			b.CPUs, b.Reason = now, "GOMAXPROCS"
+		}
+	case b.CPUs > 4:
+		b.CPUs, b.Reason = 4, "auto; set performance.cpu to use more"
 	}
 	return b
+}
+
+// CheckStart runs before starting compilers or the crash monitor. Go needs multiple OS
+// threads even with one logical CPU. A cgroup's PID limit includes all of these threads.
+func CheckStart() error {
+	left, all := Free()
+	return checkStart(left, all, threadSlots("/"))
+}
+
+func checkStart(left int64, all Memory, slots int64) error {
+	if all.Bytes > 0 && left < 256<<20 {
+		return fmt.Errorf("only %d MiB of memory available at startup; free at least 256 MiB or increase the container memory limit", left>>20)
+	}
+	if slots >= 0 && slots < 5 {
+		return fmt.Errorf("only %d process/thread slots available for startup and crash monitoring; raise the container's pids.max or stop other processes", slots)
+	}
+	return nil
+}
+
+// threadSlots returns -1 for unknown or unlimited, and zero for a full group.
+func threadSlots(root string) int64 {
+	left := int64(-1)
+	groups(root, "pids", func(dir string, _ bool) {
+		read := func(name string) (int64, error) {
+			b, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(dir), name))
+			return strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+		}
+		limit, a := read("pids.max")
+		used, b := read("pids.current")
+		if a == nil && b == nil && limit >= 0 && used >= 0 && (left < 0 || limit-used < left) {
+			left = max(0, limit-used)
+		}
+	})
+	return left
 }
 
 // quota is the smallest limit of the control groups that this process is in, in CPUs, or 0 without any. root is "/" but for tests.

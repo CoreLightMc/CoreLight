@@ -45,9 +45,8 @@ const (
 // memorySteps is which part of the limit is in use when each level begins. It ends 10% below.
 var memorySteps = [...]float64{tight: 0.7, scarce: 0.8, full: 0.9}
 
-// autoMemory is the most that the server takes by itself. Other programs run on the same computer, and even hundreds of players in
-// one world don't need so much. The limit of a container is meant for this server alone.
-const autoMemory = 4 << 30
+// A container can be shared by several processes, including plugin compilers.
+const autoMemory = 2 << 30
 
 func newMemory(want memorySize, have cpus.Memory) *memory {
 	m := &memory{samples: []metrics.Sample{{Name: "/gc/heap/live:bytes"}, {Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"},
@@ -66,15 +65,23 @@ func newMemory(want memorySize, have cpus.Memory) *memory {
 
 // memoryLimit is how much memory the server should use, and why. It's 0 if nobody knows how much there is.
 func memoryLimit(want memorySize, have cpus.Memory) (limit int64, reason string) {
-	auto, why := have.Bytes/4*3, "75% of all memory"
+	var free int64
+	if want == (memorySize{}) {
+		free, _ = cpus.Free()
+	}
+	return memoryLimitAt(want, have, free)
+}
+
+func memoryLimitAt(want memorySize, have cpus.Memory, free int64) (limit int64, reason string) {
+	auto, why := have.Bytes/2, "half of total memory"
+	if free > 0 && (free < have.Bytes || have.Bytes == 0) {
+		auto, why = free/2, "half of available memory at startup"
+	}
 	if auto > autoMemory {
-		auto, why = autoMemory, "4 GB are enough for most servers; see memory in corelight.yml"
+		auto, why = autoMemory, "auto; set performance.memory to use more"
 	}
-	if have.Container {
-		auto, why = have.Bytes/10*9, "90% of the container's limit"
-	}
-	if n := cpus.Kept(); os.Getenv("GOMEMLIMIT") != "" && n > 0 {
-		auto, why = n, "GOMEMLIMIT"
+	if n := cpus.Kept(); want == (memorySize{}) && os.Getenv("GOMEMLIMIT") != "" && n > 0 {
+		return n, "GOMEMLIMIT"
 	}
 	limit, reason = want.of(have.Bytes, auto), "corelight.yml"
 	switch most := have.Bytes / 100 * 95; {
@@ -83,8 +90,8 @@ func memoryLimit(want memorySize, have cpus.Memory) (limit int64, reason string)
 	case most > 0 && limit > most:
 		limit, reason = most, "corelight.yml wants more than there is"
 	}
-	if limit > 0 {
-		limit = max(limit, leastMemory)
+	if limit > 0 && limit < leastMemory {
+		limit, reason = leastMemory, "minimum memory budget"
 	}
 	return limit, reason
 }

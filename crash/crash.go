@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -26,7 +27,8 @@ import (
 
 const (
 	// Variable tells the program to be the one that waits. Its value is the folder of the server.
-	Variable = "CORELIGHT_WATCH"
+	Variable       = "CORELIGHT_WATCH"
+	parentVariable = "CORELIGHT_WATCH_PID"
 	// Every is how often Note should be called.
 	Every = 5 * time.Second
 	// Folder is where the reports are, in the folder of the server.
@@ -113,13 +115,14 @@ func (w *Watch) follow() error {
 		return err
 	}
 	cmd := exec.Command(program)
-	cmd.Env = append(os.Environ(), Variable+"="+dir, "GOMAXPROCS=1", "GOMEMLIMIT=off")
+	cmd.Env = append(os.Environ(), Variable+"="+dir, parentVariable+"="+strconv.Itoa(os.Getpid()), "GOMAXPROCS=1", "GOMEMLIMIT=off")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	pipe, err := cmd.StdinPipe()
 	if err != nil {
 		return err
 	}
 	if err := cmd.Start(); err != nil {
+		pipe.Close()
 		return err
 	}
 	w.pipe = pipe
@@ -131,6 +134,16 @@ func (w *Watch) follow() error {
 func Wait(dir string) *Death {
 	// Who ends the server this way means the server, and this one is still needed until then.
 	signal.Ignore(os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	// Keep a handle to the actual server. After its death Getppid can return
+	// an unrelated process if the pipe and timer become ready together.
+	pid, _ := strconv.Atoi(os.Getenv(parentVariable))
+	var server *os.Process
+	if pid > 0 && pid == os.Getppid() {
+		server, _ = os.FindProcess(pid)
+		if server != nil {
+			defer server.Release()
+		}
+	}
 	gone := make(chan struct{})
 	go func() {
 		io.Copy(io.Discard, os.Stdin)
@@ -145,7 +158,14 @@ func Wait(dir string) *Death {
 			return Last(dir)
 		case <-t.C:
 		}
-		st, err := os.Stat(out)
+		// Windows may cache the directory entry's size until the writer
+		// closes its handle. Inspect the open file even when the writer hangs.
+		f, err := os.Open(out)
+		if err != nil {
+			continue
+		}
+		st, err := f.Stat()
+		f.Close()
 		if err != nil || st.Size() == 0 {
 			continue
 		}
@@ -154,8 +174,10 @@ func Wait(dir string) *Death {
 			continue
 		}
 		// It has crashed but doesn't end. Without any memory, Windows can't even do that sometimes.
-		if p, err := os.FindProcess(os.Getppid()); err == nil {
-			p.Kill()
+		if server != nil && os.Getppid() == pid {
+			if err := server.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+				fmt.Fprintf(os.Stderr, "CoreLight crashed but could not be terminated: %v\n", err)
+			}
 		}
 	}
 }
