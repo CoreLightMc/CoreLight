@@ -126,6 +126,8 @@ type Player struct {
 	speed, flySpeed                                                    float64
 	moved                                                              bool
 	awaiting                                                           *Vec3 // where a teleport goes, until the client is there
+	inputTick                                                          int64 // client movement tick for position corrections
+	teleportUntil                                                      int64 // deadline for sending the destination chunks in this world
 	lastChat                                                           []time.Time
 	breaking                                                           *breaking
 	lastClick                                                          click
@@ -495,6 +497,7 @@ func (p *Player) vanish() {
 
 // disappear removes everything of the old world when the player goes to another one.
 func (p *Player) disappear() {
+	p.teleportUntil = 0
 	p.stopBreaking()
 	p.stopUsing()
 	p.signEdit = nil
@@ -561,6 +564,9 @@ func (p *Player) tick() {
 	p.sendChunks()
 	c.end(at)
 	p.checkArrival()
+	if p.teleportUntil != 0 && (p.now >= p.teleportUntil || p.destinationReady()) {
+		p.sendPosition(packet.MovePlayerPacket_MODE_TELEPORT)
+	}
 	if p.joined.Load() {
 		if p.live(); p.closed.Load() {
 			return
@@ -818,11 +824,21 @@ func (p *Player) relocate(to Vec3) {
 	}
 }
 
+func (p *Player) destinationReady() bool {
+	for _, o := range chunkOffsets(2) {
+		if _, ok := p.known[world.ChunkPos{X: p.center.X + o.X, Z: p.center.Z + o.Z}]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *Player) sendPosition(mode int64) {
+	p.teleportUntil = 0
 	l := p.loc
 	to := l.Pos
 	p.awaiting = &to
-	p.Send(packet.MovePlayerPacket_Simple(p.id, offset(l.Pos), l.Pitch, l.Yaw, p.headYaw, mode, p.onGround, 0, 0))
+	p.Send(packet.MovePlayerPacket_Simple(p.id, offset(l.Pos), l.Pitch, l.Yaw, p.headYaw, mode, p.onGround, 0, p.inputTick))
 }
 
 func (p *Player) broadcastMove(teleport bool) {
@@ -913,8 +929,13 @@ func (p *Player) teleport(to Location, force bool) bool {
 		}
 		return true
 	}
-	p.sendPosition(packet.MovePlayerPacket_MODE_TELEPORT)
 	p.orderChunks()
+	if _, known := p.known[to.Block().Chunk()]; !known && p.joined.Load() {
+		// Don't place the client in empty space while the floor is loading.
+		p.hurry, p.teleportUntil = true, p.now+arrivalTicks
+	} else {
+		p.sendPosition(packet.MovePlayerPacket_MODE_TELEPORT)
+	}
 	if p.joined.Load() {
 		p.updateSeen()
 		p.broadcastMove(true)

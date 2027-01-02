@@ -661,6 +661,9 @@ func loadCrystal(w *World, t *nbt.Compound, at Location) Entity {
 
 func (c *EndCrystal) struck(*Player) {
 	w, at := c.w, c.pos
+	// Cast from the crystal's centre. At its feet the supporting block can
+	// intercept both the exposure rays and all downward blast rays.
+	at.Y += c.height * c.scale / 2
 	c.Remove()
 	if e := emit(w, &EntityPreExplodeEvent{Entity: c, Radius: 6, Blocks: true}); !e.Cancelled() {
 		w.explode(at, e.Radius, e.Blocks, false, c)

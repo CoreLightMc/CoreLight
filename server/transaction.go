@@ -420,7 +420,7 @@ func (p *Player) inventoryTransaction(pk *packet.InventoryTransactionPacket) {
 			}
 			for _, n := range c.ChangedSlotIndexes {
 				if t, slot, ok := v.locateUI(c.ContainerId, n); ok {
-					v.changed(t, slot)
+					v.correct(t.Inventory, slot)
 				}
 			}
 		}
@@ -431,7 +431,7 @@ func (p *Player) inventoryTransaction(pk *packet.InventoryTransactionPacket) {
 // predict notes how the client's inventory looks after what it did.
 func (p *Player) predict(actions []*types.NetworkInventoryAction) {
 	for _, a := range actions {
-		if a == nil || a.SourceType != types.NetworkInventoryAction_SOURCE_CONTAINER || a.WindowId == nil || a.NewItem == nil {
+		if a == nil || a.SourceType != types.NetworkInventoryAction_SOURCE_CONTAINER || a.WindowId == nil || a.NewItem == nil || a.NewItem.ItemStack == nil {
 			continue
 		}
 		switch *a.WindowId {

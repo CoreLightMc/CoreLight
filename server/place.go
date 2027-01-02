@@ -28,6 +28,15 @@ type click struct {
 
 func (p *Player) useItem(d *types.UseItemTransactionData) {
 	p.clientSelects(d.HotbarSlot)
+	// Holding use repeats the interaction, even after the crossbow has loaded.
+	// A simulation tick can finish a draw, but must never fire or start one.
+	if d.TriggerType == types.TriggerType_SIMULATION_TICK && p.HeldItem().Name == "minecraft:crossbow" &&
+		(d.ActionType == types.UseItemTransactionData_ACTION_CLICK_AIR || d.ActionType == types.UseItemTransactionData_ACTION_CLICK_BLOCK) {
+		if p.using && p.HeldItem().SameType(p.usingItem) {
+			p.useHeld()
+		}
+		return
+	}
 	switch d.ActionType {
 	case types.UseItemTransactionData_ACTION_CLICK_AIR:
 		if p.mode != Spectator {
@@ -103,7 +112,7 @@ func (p *Player) clickBlock(d *types.UseItemTransactionData) {
 	if !p.pour(pos, id, face) && !p.fertilize(pos, id) && !p.light(pos, id, face) && !p.useCopper(pos, id) && !p.useOn(pos, id, face) && !p.hangPainting(pos, face) && !p.placeCrystal(pos, id) && !p.lightRocket(pos, face) && !p.spawnEgg(pos, face) {
 		// World.set and Update already publish every change. Sending unchanged
 		// neighbours here can erase the next block of a bridge on the client.
-		if !p.place(pos, face, hit) && !p.closed.Load() && p.loc.World == w {
+		if !p.place(pos, face, hit, d) && !p.closed.Load() && p.loc.World == w {
 			refuse()
 		}
 		return
@@ -145,7 +154,7 @@ func (p *Player) showAround(pos world.BlockPos, face block.Face) {
 }
 
 // place puts down the block in the player's hand.
-func (p *Player) place(clicked world.BlockPos, face block.Face, hit Vec3) bool {
+func (p *Player) place(clicked world.BlockPos, face block.Face, hit Vec3, d *types.UseItemTransactionData) bool {
 	w, held := p.loc.World, p.HeldItem()
 	id, ok := held.Places()
 	if !ok {
@@ -196,8 +205,8 @@ func (p *Player) place(clicked world.BlockPos, face block.Face, hit Vec3) bool {
 	w.pair(at)
 	w.Update(parts...)
 	w.blockSound(at, types.LevelSoundEvent_PLACE, changes[0].Block)
-	if p.mode != Creative {
-		p.SetHeldItem(held.WithCount(held.Count - 1))
+	if p.mode != Creative && p.HeldItem().Equal(held) {
+		p.view.consumeBlock(held, d)
 	}
 	if strings.HasSuffix(changes[0].Block.Vanilla(), "sign") && w.Block(at).Is(changes[0].Block) {
 		p.writeSign(at, w.Tile(at), false)

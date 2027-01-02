@@ -119,6 +119,21 @@ func (p *Player) input(pk *packet.PlayerAuthInputPacket) {
 		return
 	}
 	in := pk.InputFlags
+	// Check the entire input before applying flags, ground state or actions.
+	// In-flight input can be within a block of a short teleport. Clients
+	// without a tick or an acknowledgement still confirm by position.
+	if p.waitingForPosition(pk) {
+		if r := pk.ItemStackRequest; r != nil {
+			p.Send(packet.ItemStackResponsePacket_Create([]*types.ItemStackResponse{
+				types.NewItemStackResponse(types.ItemStackResponse_RESULT_ERROR, r.RequestId, nil),
+			}))
+		}
+		if pk.ItemInteractionData != nil {
+			p.view.correctHand()
+		}
+		return
+	}
+	p.inputTick = pk.Tick
 	changed := false
 	toggle := func(v *bool, start, stop int64) bool {
 		on, off := in.Get(start), in.Get(stop)
@@ -178,11 +193,12 @@ func (p *Player) input(pk *packet.PlayerAuthInputPacket) {
 		p.view.settle()
 		p.view.request = 0
 	}
-	p.view.mining = 0
 	if pk.ItemStackRequest != nil {
 		for _, a := range pk.ItemStackRequest.Actions {
 			if _, ok := a.(*types.MineBlockStackRequestAction); ok {
 				p.view.mining = pk.ItemStackRequest.RequestId
+				defer func() { p.view.mining = 0 }()
+				break
 			}
 		}
 		answer := p.stackRequest(pk.ItemStackRequest)
@@ -199,6 +215,18 @@ func (p *Player) input(pk *packet.PlayerAuthInputPacket) {
 			}
 		}
 	}
+}
+
+func (p *Player) waitingForPosition(pk *packet.PlayerAuthInputPacket) bool {
+	if p.arriving != nil || p.teleportUntil != 0 {
+		p.inputTick = pk.Tick
+		return true
+	}
+	if p.awaiting == nil {
+		return false
+	}
+	old := pk.Tick > 0 && pk.Tick <= p.inputTick && !pk.InputFlags.Get(types.PlayerAuthInputFlags_HANDLED_TELEPORT)
+	return old || dist2(pk.Position, offset(*p.awaiting)) > 1
 }
 
 func (p *Player) toggleFlight(on bool) {

@@ -55,9 +55,13 @@ type trackedInventory struct {
 	info      []slotInfo
 	predicted map[int]*types.ItemStack // what the client thinks to have
 	pending   map[int]struct{}         // slots to send
+	placing   bool                     // the next change consumes one placed block
 }
 
-type slotInfo struct{ id, request int64 }
+type slotInfo struct {
+	id, request int64
+	sent        bool // the client already has this ID
+}
 
 func newInventoryView(p *Player) *inventoryView {
 	v := &inventoryView{p: p, nextID: 1}
@@ -152,7 +156,36 @@ func (v *inventoryView) renew(t *trackedInventory, slot int, request int64) {
 	}
 }
 
+// consumeBlock confirms a count change in the existing stack. Newer clients
+// may predict placement without listing an inventory action.
+func (v *inventoryView) consumeBlock(held item.Stack, d *types.UseItemTransactionData) {
+	p, next := v.p, held.WithCount(held.Count-1)
+	t, slot := v.of(p.inv), p.held
+	want, explicit := t.predicted[slot]
+	predicted := false
+	if explicit {
+		predicted = want != nil && sameNetworkItem(p.Protocol(), v.network(next), want)
+	} else if h := d.ItemInHand; d.ClientInteractPrediction == types.PredictedResult_SUCCESS && h != nil && h.ItemStack != nil {
+		predicted = sameNetworkItem(p.Protocol(), v.network(held), h.ItemStack)
+	}
+	if !predicted {
+		v.correctHand()
+	}
+	t.placing = true
+	p.SetHeldItem(next)
+}
+
 func (v *inventoryView) changed(t *trackedInventory, slot int) {
+	if t.placing {
+		t.placing = false
+		delete(t.predicted, slot)
+		if t.Item(slot).Empty() {
+			t.info[slot] = slotInfo{}
+		} else {
+			t.info[slot].request = v.request
+		}
+		return
+	}
 	if !v.ready {
 		return // everything is sent when the client is ready for it
 	}
@@ -202,6 +235,7 @@ func (v *inventoryView) flush() {
 			} else {
 				v.sendSlot(t, slot, w)
 			}
+			t.info[slot].sent = true
 		}
 		clear(t.pending)
 	}
@@ -225,6 +259,7 @@ func (v *inventoryView) syncThese(list []*trackedInventory) {
 			if t.uiSlots != nil {
 				v.sendSlot(t, slot, w)
 			}
+			t.info[slot].sent = true
 			all = append(all, w)
 		}
 		if t.uiSlots != nil {
@@ -252,7 +287,7 @@ func (v *inventoryView) sendSlot(t *trackedInventory, slot int, w *types.ItemSta
 	if v.p.Protocol() < protocol.PROTOCOL_1_26_20 {
 		name = types.NewFullContainerName(v.window, nil)
 	}
-	if w.StackId != 0 {
+	if w.StackId != 0 && !t.info[slot].sent {
 		// The client may ignore a new number for an equal item, so the slot is emptied first.
 		v.p.Send(packet.InventorySlotPacket_Create(t.window, n, name, 0, nil, emptyWrapper()))
 	}

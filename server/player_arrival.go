@@ -48,8 +48,8 @@ func (p *Player) appear() {
 		return
 	}
 	if !p.joined.Load() { // the first loading screen is still there
-		p.sendPosition(packet.MovePlayerPacket_MODE_TELEPORT)
 		p.orderChunks()
+		p.sendPosition(packet.MovePlayerPacket_MODE_TELEPORT)
 		return
 	}
 	switch a := p.arriving; {
@@ -73,7 +73,7 @@ func (p *Player) leaveDimension() {
 	far := p.loc.Pos
 	far.X += farAway
 	far.Z += farAway
-	p.changeDimension(types.DimensionIds_NETHER, far, far)
+	p.changeDimension(types.DimensionIds_NETHER, far)
 	p.Send(packet.NetworkChunkPublisherUpdatePacket_Create(netPos(blockAt(far)), 3*16, nil))
 	p.Send(emptyChunks(far, types.DimensionIds_NETHER, p.Protocol())...)
 	p.dimensionDone()
@@ -83,10 +83,7 @@ func (p *Player) enterDimension() {
 	a := p.arriving
 	a.stage, a.until, a.answered, a.at = coming, p.now+arrivalTicks, false, p.loc.Pos
 	p.hurry = true
-	from := a.at
-	from.X -= farAway
-	from.Z -= farAway
-	p.changeDimension(types.DimensionIds_OVERWORLD, from, a.at)
+	p.changeDimension(types.DimensionIds_OVERWORLD, a.at)
 	p.needNearest()
 	p.orderChunks()
 	w := p.loc.World
@@ -97,14 +94,16 @@ func (p *Player) enterDimension() {
 // finishDimension lets the client end the loading screen.
 func (p *Player) finishDimension() {
 	a := p.arriving
-	a.stage, a.until, a.answered = entering, p.now+answerTicks, false
+	// The client can acknowledge the dimension while chunks are in flight.
+	a.stage, a.until = entering, p.now+answerTicks
 	p.Send(packet.PlayStatusPacket_Create(packet.PlayStatusPacket_PLAYER_SPAWN))
 	p.dimensionDone()
 }
 
-func (p *Player) changeDimension(id int64, from, to Vec3) {
-	p.Send(packet.MovePlayerPacket_Simple(p.id, offset(from), p.loc.Pitch, p.loc.Yaw, p.headYaw, packet.MovePlayerPacket_MODE_RESET, false, 0, 0),
-		packet.ChangeDimensionPacket_Create(id, offset(to), true, nil),
+func (p *Player) changeDimension(id int64, to Vec3) {
+	// ChangeDimension already carries the destination. A reset here would
+	// first move the player thousands of blocks in the old dimension.
+	p.Send(packet.ChangeDimensionPacket_Create(id, offset(to), true, nil),
 		packet.StopSoundPacket_Create("", true, true)) // or else it plays the sound of a portal
 }
 
@@ -115,7 +114,7 @@ func (p *Player) dimensionDone() {
 
 // dimensionAnswer is called when the client has changed its dimension.
 func (p *Player) dimensionAnswer() {
-	if a := p.arriving; a != nil && a.stage != coming {
+	if a := p.arriving; a != nil {
 		a.answered = true
 	}
 }

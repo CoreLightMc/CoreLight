@@ -15,12 +15,13 @@ import (
 
 // breaking is a block that a player is hitting.
 type breaking struct {
-	pos      world.BlockPos
-	id       block.ID
-	face     int64
-	progress float64 // 1 when it breaks
-	speed    float64 // per tick
-	ticks    int64
+	pos       world.BlockPos
+	id        block.ID
+	face      int64
+	progress  float64 // 1 when it breaks
+	speed     float64 // per tick
+	ticks     int64
+	stopUntil int64 // STOP may arrive just before the final prediction
 }
 
 // reach returns the position if the player can touch the block there.
@@ -43,7 +44,7 @@ func (p *Player) blockAction(action int64, at *types.BlockPosition, face int64) 
 	switch action {
 	case types.PlayerAction_START_BREAK, types.PlayerAction_CONTINUE_DESTROY_BLOCK:
 		pos, ok := p.reach(at)
-		if !ok || p.breaking != nil && p.breaking.pos == pos && p.breaking.id == p.loc.World.Block(pos) {
+		if !ok || p.breaking != nil && p.breaking.stopUntil == 0 && p.breaking.pos == pos && p.breaking.id == p.loc.World.Block(pos) {
 			return
 		}
 		p.stopBreaking()
@@ -82,7 +83,17 @@ func (p *Player) blockAction(action int64, at *types.BlockPosition, face int64) 
 		p.breakBlock(pos)
 	case types.PlayerAction_STOP_SLEEPING:
 		p.WakeUp()
-	case types.PlayerAction_ABORT_BREAK, types.PlayerAction_STOP_BREAK:
+	case types.PlayerAction_STOP_BREAK:
+		// Freeze completed work through the next tick. STOP has
+		// no position on older clients and never authorises a break itself.
+		if b := p.breaking; b != nil && b.done() {
+			if b.stopUntil == 0 {
+				b.stopUntil = p.now + 2
+			}
+			return
+		}
+		p.stopBreaking()
+	case types.PlayerAction_ABORT_BREAK:
 		p.stopBreaking()
 	}
 }
@@ -176,6 +187,12 @@ func (p *Player) tickBreaking() {
 	w := p.loc.World
 	if w.loaded(b.pos) != b.id || Distance(offset(p.loc.Pos), middle(b.pos)) > 16 {
 		p.stopBreaking()
+		return
+	}
+	if b.stopUntil != 0 {
+		if p.now >= b.stopUntil {
+			p.stopBreaking()
+		}
 		return
 	}
 	if speed := p.breakSpeed(b.id); speed != b.speed {
